@@ -249,9 +249,12 @@ def plan_humidifier(
     modes: tuple[str, ...] = (),
     min_humidity: int = 30,
     max_humidity_device: int = 80,
+    water_low: bool = False,
 ) -> HumidifierCommand:
     if not enabled:
         return HumidifierCommand(False, reason="hygrostat off")
+    if water_low:
+        return HumidifierCommand(False, reason="water tank empty")
     if window_open:
         return HumidifierCommand(False, reason="window open")
     if humidity is None:

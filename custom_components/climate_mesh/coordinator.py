@@ -52,6 +52,7 @@ from .const import (
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
     CONF_HUMIDIFIER,
+    CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
     CONF_OUTDOOR_HUMIDITY,
     CONF_OUTDOOR_PM25,
@@ -516,6 +517,7 @@ class RoomController:
                 self.radiator_conf.get(CONF_RAD_CLIMATE),
                 self.radiator_conf.get(CONF_RAD_VALVE),
                 self.air.get(CONF_HUMIDIFIER),
+                self.air.get(CONF_HUMIDIFIER_WATER_LOW),
                 self.air.get(CONF_PURIFIER),
             ]
         )
@@ -781,6 +783,10 @@ class RoomController:
                 modes=tuple(attrs.get("available_modes") or ()),
                 min_humidity=int(attrs.get("min_humidity", 30)),
                 max_humidity_device=int(attrs.get("max_humidity", 80)),
+                water_low=bool(
+                    self.air.get(CONF_HUMIDIFIER_WATER_LOW)
+                    and _is_on(hass, self.air[CONF_HUMIDIFIER_WATER_LOW])
+                ),
             )
             plan["humidifier"] = (
                 {

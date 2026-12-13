@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-beta.3
+
+- Neue Raum-Option **Befeuchter Wassermangel** (Binärsensor): bei leerem Tank
+  bleibt der Befeuchter aus, Begründung „water tank empty“.
+- Ein Gerät, das einen Befehl ablehnt, wird erst nach 15 min erneut versucht
+  (Status zeigt Fehler und Uhrzeit des nächsten Versuchs).
+
 ## 0.2.0-beta.2
 
 - Die Sollwert-Korrektur der Split-Klima reicht jetzt bis ±6 K (vorher ±3 K)

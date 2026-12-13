@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from .test_integration import _set_house, _setup
@@ -154,6 +155,38 @@ async def test_minimum_cycle_and_window(
     hass.states.async_set("binary_sensor.bedroom_window", "on")
     await hass.async_block_till_done()
     assert _sent(services, "climate.bedroom_split")["climate.set_hvac_mode"] == {"hvac_mode": "off"}
+
+
+async def test_failing_device_backs_off(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    attempts = []
+
+    async def refuse(call) -> None:
+        attempts.append(call)
+        raise HomeAssistantError("Water lock error")
+
+    hass.services.async_register("humidifier", "turn_on", refuse)
+    await _activate(hass)
+    assert len(attempts) == 1
+    status = hass.states.get("select.schlafzimmer_control").attributes["humidifier"]["status"]
+    assert status.startswith("error: Water lock error (retry at")
+
+    freezer.tick(timedelta(minutes=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(attempts) == 1
+
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(attempts) == 2
+    assert services  # other devices still mocked
 
 
 async def test_manual_change_pauses_control(

@@ -160,7 +160,8 @@
               "data": {
                 "humidifier": "Luftbefeuchter",
                 "purifier": "Luftreiniger",
-                "ventilation": "Lüfter"
+                "ventilation": "Lüfter",
+                "humidifier_water_low": "Befeuchter Wassermangel"
               }
             },
             "schedule": {
@@ -238,7 +239,8 @@
               "data": {
                 "humidifier": "Luftbefeuchter",
                 "purifier": "Luftreiniger",
-                "ventilation": "Lüfter"
+                "ventilation": "Lüfter",
+                "humidifier_water_low": "Befeuchter Wassermangel"
               }
             },
             "schedule": {

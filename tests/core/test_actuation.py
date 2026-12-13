@@ -131,6 +131,20 @@ def test_humidifier_hysteresis_and_wall_limit() -> None:
     assert limited.humidity == 40 and limited.mode == "sleep" and "walls" in limited.reason
 
 
+def test_humidifier_water_low() -> None:
+    cmd = plan_humidifier(
+        enabled=True,
+        humidity=30,
+        target=45,
+        max_humidity=None,
+        window_open=False,
+        quiet_hours=False,
+        currently_on=False,
+        water_low=True,
+    )
+    assert not cmd.on and "water" in cmd.reason
+
+
 def test_purifier() -> None:
     presets = ("Auto", "Normal")
     assert not plan_purifier(PurifierInputs({"pm25": 0, "co2": 2}, presets=presets)).on

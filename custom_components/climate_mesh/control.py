@@ -21,7 +21,12 @@ from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import COMMAND_GRACE_SECONDS, MIN_CYCLE_SECONDS, OVERRIDE_SECONDS
+from .const import (
+    COMMAND_GRACE_SECONDS,
+    ERROR_BACKOFF_SECONDS,
+    MIN_CYCLE_SECONDS,
+    OVERRIDE_SECONDS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +89,7 @@ class DeviceControl:
         self.status: str = "idle"
         self._contexts: set[str] = set()
         self._busy = False
+        self._retry_at: datetime | None = None
 
     # --- Override detection -------------------------------------------------
 
@@ -143,6 +149,9 @@ class DeviceControl:
         if self._busy:
             self.status = "sending"
             return
+        if self._retry_at is not None and now < self._retry_at:
+            return  # keep the error status until the retry
+        self._retry_at = None
         if (
             desired == self.last_command
             and self.last_command_at is not None
@@ -186,7 +195,9 @@ class DeviceControl:
                     context=context,
                 )
         except (HomeAssistantError, ValueError) as err:
-            self.status = f"error: {err}"
+            self._retry_at = dt_util.utcnow() + timedelta(seconds=ERROR_BACKOFF_SECONDS)
+            local = dt_util.as_local(self._retry_at).strftime("%H:%M")
+            self.status = f"error: {err} (retry at {local})"
             _LOGGER.warning("ClimateMesh could not control %s: %s", self.entity_id, err)
         finally:
             self._busy = False

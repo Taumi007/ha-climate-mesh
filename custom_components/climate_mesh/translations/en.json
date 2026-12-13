@@ -160,7 +160,8 @@
               "data": {
                 "humidifier": "Humidifier",
                 "purifier": "Air purifier",
-                "ventilation": "Fans"
+                "ventilation": "Fans",
+                "humidifier_water_low": "Humidifier water low"
               }
             },
             "schedule": {
@@ -238,7 +239,8 @@
               "data": {
                 "humidifier": "Humidifier",
                 "purifier": "Air purifier",
-                "ventilation": "Fans"
+                "ventilation": "Fans",
+                "humidifier_water_low": "Humidifier water low"
               }
             },
             "schedule": {

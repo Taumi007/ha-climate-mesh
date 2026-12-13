@@ -35,6 +35,7 @@ from .const import (
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
     CONF_HUMIDIFIER,
+    CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
     CONF_NAME,
     CONF_OUTDOOR_HUMIDITY,
@@ -298,6 +299,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
         vol.Schema(
             {
                 _opt(CONF_HUMIDIFIER, air): _entity("humidifier"),
+                _opt(CONF_HUMIDIFIER_WATER_LOW, air): _entity("binary_sensor"),
                 _opt(CONF_PURIFIER, air): _entity("fan"),
                 _opt(CONF_VENTILATION, air): _entity(["fan", "switch"], multiple=True),
             }

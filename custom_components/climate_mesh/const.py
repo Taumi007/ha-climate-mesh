@@ -65,6 +65,7 @@ SECTION_AIR: Final = "air"
 CONF_HUMIDIFIER: Final = "humidifier"
 CONF_PURIFIER: Final = "purifier"
 CONF_VENTILATION: Final = "ventilation"
+CONF_HUMIDIFIER_WATER_LOW: Final = "humidifier_water_low"
 
 SECTION_SCHEDULE: Final = "schedule"
 CONF_QUIET_START: Final = "quiet_start"
@@ -93,6 +94,8 @@ MIN_CYCLE_SECONDS: Final = 10 * 60
 OVERRIDE_SECONDS: Final = 60 * 60
 # State changes this soon after a command are the device confirming it.
 COMMAND_GRACE_SECONDS: Final = 120
+# A device that refused a command is retried after this long.
+ERROR_BACKOFF_SECONDS: Final = 15 * 60
 
 # A sensor that has not reported for this long is treated as missing.
 STALE_AFTER_SECONDS: Final = 3 * 3600
