@@ -36,7 +36,7 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
 
 | Entität | Bedeutung |
 |---|---|
-| Thermostat (`climate`) | Master-Thermostat: Aus / Heizen / Kühlen / Auto, Presets Komfort, Eco, Schlafen, Abwesend, Boost. `hvac_action` zeigt die Entscheidung. |
+| Thermostat (`climate`) | Master-Thermostat: Aus / Heizen / Kühlen / Auto, Presets Komfort, Eco, Schlafen, Abwesend, Boost, eigene Presets und Manuell; Sollwerte je Raum und Preset im Panel-Reiter **Presets**. `hvac_action` zeigt die Entscheidung. |
 | Hygrostat (`humidifier`) | Ziel-Luftfeuchte; Aktion befeuchten / entfeuchten |
 | Temperatur, Luftfeuchtigkeit | Fusionierter Messwert (Attribut `source`) |
 | Taupunkt, Absolute Luftfeuchtigkeit | Psychrometrie |

@@ -169,4 +169,27 @@ button.item:hover { background: var(--cm-hover); }
 .pill.bad { color: var(--cm-bad); background: color-mix(in srgb, var(--cm-bad) 14%, transparent); }
 .pill.busy { color: var(--cm-accent); background: color-mix(in srgb, var(--cm-accent) 14%, transparent); }
 .pill.best { color: var(--cm-accent); background: var(--cm-sel); }
+.chip.danger, .chip.act.danger { color: var(--cm-bad); border-color: var(--cm-bad); }
+input.text { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-raised); color: var(--cm-text); font: inherit; font-size: 16px; }
+
+/* Presets table: room names stay put while the presets scroll sideways */
+.ptable { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); }
+.ptable table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.ptable th, .ptable td { padding: 0; border-bottom: 1px solid var(--cm-div); text-align: center; }
+.ptable tr:last-child > * { border-bottom: 0; }
+.ptable .rcol { position: sticky; left: 0; z-index: 1; background: var(--cm-card); text-align: left; border-right: 1px solid var(--cm-div); min-width: 112px; max-width: 150px; }
+.ptable thead th { font-size: 12px; font-weight: 500; color: var(--cm-sub); }
+.ptable thead .rcol { padding: 0 12px; }
+.ptable tr.fl td { text-align: left; padding: 10px 12px 4px; font-size: 11px; font-weight: 500; color: var(--cm-sub); text-transform: uppercase; letter-spacing: .6px; background: var(--cm-bg); }
+.phead { min-height: 44px; min-width: 72px; padding: 0 10px; border: 0; background: transparent; color: var(--cm-sub); font-weight: 500; white-space: nowrap; }
+.phead.add { min-width: 48px; color: var(--cm-accent); }
+.rname { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 100%; min-height: 52px; padding: 4px 12px; border: 0; background: transparent; text-align: left; font-weight: 500; }
+.rname .sub { font-size: 11px; font-weight: 400; color: var(--cm-sub); }
+.pcell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 100%; min-width: 72px; min-height: 52px; border: 0; background: transparent; font-variant-numeric: tabular-nums; }
+.pcell .h { color: var(--cm-heat); font-weight: 500; opacity: .75; }
+.pcell .c { color: var(--cm-cool); font-size: 11px; opacity: .75; }
+.pcell.own .h, .pcell.own .c { opacity: 1; }
+.pcell.own .h { font-weight: 700; }
+.pcell.active { background: var(--cm-sel); box-shadow: inset 0 0 0 2px var(--cm-accent); }
+button.pcell:hover, button.rname:hover, button.phead:hover { background: var(--cm-hover); }
 `;

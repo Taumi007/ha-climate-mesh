@@ -161,6 +161,7 @@ from .core.radiator import (
 )
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
+from .presets import COMFORT, MANUAL, PresetStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -185,16 +186,6 @@ class MasterMode:
     AUTO = "heat_cool"
 
 
-PRESET_OFFSETS: dict[str, tuple[float, float]] = {
-    # preset: (offset heating setpoint, offset cooling setpoint)
-    "comfort": (0.0, 0.0),
-    "eco": (-2.0, 2.0),
-    "sleep": (-1.0, 1.0),
-    "away": (-4.0, 4.0),
-    "boost": (1.0, -1.0),
-}
-
-
 @dataclass(slots=True)
 class RoomTargets:
     """What the user asked for via the master thermostat and hygrostat."""
@@ -206,13 +197,15 @@ class RoomTargets:
     humidity_on: bool = True
     target_humidity: float = DEFAULT_TARGET_HUMIDITY
 
+    # The setpoints are those of the active preset (see PresetStore), or set
+    # by hand with the preset "manual".
     @property
     def effective_heat_setpoint(self) -> float:
-        return self.heat_setpoint + PRESET_OFFSETS.get(self.preset, (0.0, 0.0))[0]
+        return self.heat_setpoint
 
     @property
     def effective_cool_setpoint(self) -> float:
-        return self.cool_setpoint + PRESET_OFFSETS.get(self.preset, (0.0, 0.0))[1]
+        return self.cool_setpoint
 
 
 @dataclass(slots=True)
@@ -395,6 +388,15 @@ class ClimateMeshHub:
         self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
+        self.presets = PresetStore(hass, entry.entry_id)
+        self._unsubs.append(self.presets.add_listener(self._presets_changed))
+
+    @callback
+    def _presets_changed(self) -> None:
+        """A preset value changed: rooms in that preset follow at once."""
+        for room in self.rooms.values():
+            room.sync_preset()
+        self.async_evaluate()
 
     @property
     def tracked_entities(self) -> list[str]:
@@ -771,6 +773,29 @@ class RoomController:
         return self.subentry.title
 
     @property
+    def room_id(self) -> str:
+        return self.subentry.subentry_id
+
+    @callback
+    def select_preset(self, preset: str) -> None:
+        """Switch to a preset: its setpoints become the room's targets."""
+        store = self.hub.presets
+        if preset != MANUAL and preset not in store.names:
+            preset = COMFORT
+        self.targets.preset = preset
+        self.sync_preset()
+
+    @callback
+    def sync_preset(self) -> None:
+        """Take the setpoints of the active preset (after a change in the table)."""
+        store, targets = self.hub.presets, self.targets
+        if targets.preset == MANUAL:
+            return
+        if targets.preset not in store.names:
+            targets.preset = COMFORT
+        targets.heat_setpoint, targets.cool_setpoint = store.get(self.room_id, targets.preset)
+
+    @property
     def has_heat_pump(self) -> bool:
         return bool(self.heat_pump.get(CONF_HP_CLIMATE) or self.heat_pump.get(CONF_HP_POWER))
 
@@ -1084,13 +1109,13 @@ class RoomController:
             state.state == STATE_ON,
             state.attributes,
             setback_preset=self.schedule.get(CONF_SETBACK_PRESET, DEFAULT_SETBACK_PRESET),
-            presets=PRESET_OFFSETS,
+            presets=self.hub.presets.names,
         )
         snap.schedule_on = sched.on
         snap.preferred_source = sched.preferred_source
         if sched.key != self._schedule_key:
             self._schedule_key = sched.key
-            self.targets.preset = sched.preset
+            self.select_preset(sched.preset)
 
     def _setpoints(self, snap: RoomSnapshot, outdoor: float | None) -> None:
         """Effective setpoints, raised (heating) or lowered (cooling) on PV export."""
@@ -1127,7 +1152,7 @@ class RoomController:
         # A head cannot follow the schedule: aim at the comfort target. A
         # split (here or next door) that heats more cheaply makes the
         # radiator the backup.
-        comfort = self.targets.heat_setpoint
+        comfort = self.hub.presets.get(self.room_id, COMFORT)[0]
         options = snap.dispatch.options if snap.dispatch is not None else []
         radiator = next((o.cost for o in options if o.source is Source.RADIATOR), None)
         if radiator is not None:

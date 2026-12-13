@@ -24,9 +24,10 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import ClimateMeshConfigEntry
 from .const import CONTROL_ACTIVE
-from .coordinator import PRESET_OFFSETS, RoomController
+from .coordinator import RoomController
 from .core.hvac_mode import Demand
 from .entity import RoomEntity
+from .presets import MANUAL
 
 # Home Assistant 2026.12+ exposes temperatures as native_* properties.
 NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_current_temperature")
@@ -51,7 +52,6 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
 
     _attr_name = None  # the device name is enough
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.COOL, HVACMode.HEAT_COOL]
-    _attr_preset_modes = list(PRESET_OFFSETS)
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
     _attr_target_temperature_step = 0.5
@@ -79,6 +79,10 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
     @property
     def preset_mode(self) -> str:
         return self.room.targets.preset
+
+    @property
+    def preset_modes(self) -> list[str]:
+        return [*self.room.hub.presets.names, MANUAL]
 
     # Temperatures. Home Assistant 2026.12 renamed these to native_*; the
     # values are produced once and exposed under the names the running
@@ -142,6 +146,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             # in heat_cool mode.
             "heat_setpoint": targets.heat_setpoint,
             "cool_setpoint": targets.cool_setpoint,
+            "preset_table": True,
             "pv_bonus_active": snap.pv_bonus_active,
             "schedule": None if snap.schedule_on is None else ("on" if snap.schedule_on else "off"),
             "preferred_source": snap.preferred_source,
@@ -163,7 +168,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
         await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        self.room.targets.preset = preset_mode
+        self.room.select_preset(preset_mode)
         self._changed()
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -185,6 +190,11 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
                 targets.heat_setpoint = targets.cool_setpoint - MIN_BAND
             else:
                 targets.cool_setpoint = targets.heat_setpoint + MIN_BAND
+        # A setpoint set by hand leaves the preset, unless it is the preset's own.
+        if targets.preset != MANUAL:
+            preset = self.room.hub.presets.get(self.room.room_id, targets.preset)
+            if (targets.heat_setpoint, targets.cool_setpoint) != preset:
+                targets.preset = MANUAL
         self._changed()
 
     def _changed(self) -> None:
@@ -197,6 +207,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is None:
+            self.room.select_preset(self.room.targets.preset)
             return
         targets = self.room.targets
         if last.state in (m.value for m in HVACMode):
@@ -214,6 +225,13 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             targets.heat_setpoint = float(heat)
         if cool is not None:
             targets.cool_setpoint = float(cool)
-        if attrs.get("preset_mode") in PRESET_OFFSETS:
-            targets.preset = attrs["preset_mode"]
+        presets = self.room.hub.presets
+        preset = attrs.get("preset_mode")
+        if not presets.has_comfort(self.room.room_id) and "preset_table" not in attrs:
+            # Before presets had their own values the setpoints were comfort's.
+            presets.seed_comfort(self.room.room_id, targets.heat_setpoint, targets.cool_setpoint)
+        if preset == MANUAL:
+            targets.preset = MANUAL
+        else:
+            self.room.select_preset(preset if preset in presets.names else "comfort")
         self.room.targets_changed()

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.2
+
+- **Presets je Raum**: neuer Reiter **Presets** im Panel – eine Tabelle Raum ×
+  Preset mit Heiz- und Kühlsollwert in jeder Zelle.
+  - Zelle antippen: Sollwerte für genau diesen Raum ändern oder das Preset
+    dort aktivieren. Fett = eigener Wert, blass = aus Komfort abgeleitet
+    (Eco −2 K, Schlafen −1 K, Abwesend −4 K, Boost +1 K).
+  - Spaltenkopf antippen: Preset in allen Räumen aktivieren oder ein eigenes
+    Preset löschen. **+** legt ein neues Preset an (z. B. „Duschen“); es
+    erscheint sofort als Preset am Raum-Thermostat und in Automationen.
+  - Wer am Thermostat einen anderen Sollwert einstellt, landet im Preset
+    **Manuell**; das Preset selbst bleibt unverändert.
+  - Bisherige Sollwerte werden beim Update als Komfortwerte übernommen.
+
 ## 0.6.0-beta.1
 
 - **Elektroheizung** je Raum (neuer Abschnitt in der Raumkonfiguration):

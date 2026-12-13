@@ -51,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
         .id
     )
     entry.runtime_data = hub
+    await hub.presets.async_load()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _assign_areas(hass, entry)

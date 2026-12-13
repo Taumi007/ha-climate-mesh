@@ -419,7 +419,8 @@
               "eco": "Eco",
               "sleep": "Sleep",
               "away": "Away",
-              "boost": "Boost"
+              "boost": "Boost",
+              "manual": "Manual"
             }
           }
         }

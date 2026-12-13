@@ -25,11 +25,13 @@ from .const import (
     DOMAIN,
     OUTSIDE,
 )
+from .presets import BUILTIN, PresetError
 
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
-    websocket_api.async_register_command(hass, ws_get)
+    for command in (ws_get, ws_preset_set, ws_preset_add, ws_preset_remove):
+        websocket_api.async_register_command(hass, command)
 
 
 def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
@@ -93,16 +95,88 @@ def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         ),
         "hub": hub_entities,
         "outside": OUTSIDE,
+        "presets": {
+            "names": hub.presets.names,
+            "builtin": list(BUILTIN),
+            "rooms": {room_id: hub.presets.table(room_id) for room_id in hub.rooms},
+        },
     }
 
 
-@websocket_api.websocket_command({vol.Required("type"): "climate_mesh/get"})
-@callback
-def ws_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+def _entry(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> Any:
     entries = [
         e for e in hass.config_entries.async_entries(DOMAIN) if e.state is ConfigEntryState.LOADED
     ]
     if not entries:
         connection.send_error(msg["id"], "not_loaded", "ClimateMesh is not set up")
+        return None
+    return entries[0]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "climate_mesh/get"})
+@callback
+def ws_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    if (entry := _entry(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], describe(hass, entry))
+
+
+def _preset_change(hass, connection, msg, change) -> None:
+    if (entry := _entry(hass, connection, msg)) is None:
         return
-    connection.send_result(msg["id"], describe(hass, entries[0]))
+    hub = entry.runtime_data
+    try:
+        change(hub)
+    except PresetError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "names": hub.presets.names,
+            "builtin": list(BUILTIN),
+            "rooms": {room_id: hub.presets.table(room_id) for room_id in hub.rooms},
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/preset/set",
+        vol.Required("room_id"): str,
+        vol.Required("preset"): str,
+        vol.Optional("heat"): vol.Coerce(float),
+        vol.Optional("cool"): vol.Coerce(float),
+    }
+)
+@callback
+def ws_preset_set(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    def change(hub: Any) -> None:
+        if msg["room_id"] not in hub.rooms:
+            raise PresetError("unknown room")
+        hub.presets.set(msg["room_id"], msg["preset"], msg.get("heat"), msg.get("cool"))
+
+    _preset_change(hass, connection, msg, change)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/preset/add", vol.Required("name"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_preset_add(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    _preset_change(hass, connection, msg, lambda hub: hub.presets.add(msg["name"]))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/preset/remove", vol.Required("name"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_preset_remove(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    _preset_change(hass, connection, msg, lambda hub: hub.presets.remove(msg["name"]))

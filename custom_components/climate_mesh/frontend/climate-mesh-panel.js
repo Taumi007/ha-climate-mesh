@@ -2,6 +2,7 @@
 import { texts } from "./i18n.js";
 import { formatter, roomInfo } from "./model.js";
 import { renderNet } from "./net.js";
+import { PresetsView } from "./presets.js";
 import { RoomSheet } from "./sheet.js";
 import { STYLE } from "./style.js";
 import { debounce, fireEvent, h, icon } from "./util.js";
@@ -14,6 +15,8 @@ class ClimateMeshPanel extends HTMLElement {
     this.selected = null;
     this.desc = null;
     this.sheet = new RoomSheet(this);
+    this.presets = new PresetsView(this);
+    this.overlay = null; // an editor shown in the sheet instead of a room
     this.tick = debounce(() => this.update(), 250);
   }
 
@@ -102,8 +105,20 @@ class ClimateMeshPanel extends HTMLElement {
     return this.desc?.floors.find((f) => f.id === id)?.name ?? null;
   }
 
+  // Show an editor ({header, body, focus?}) in the sheet.
+  openOverlay(editor) {
+    this.selected = null;
+    this.overlay = editor;
+    this.sheetEl.classList.add("open");
+    this.scrim.classList.add("open");
+    this.renderSheet();
+    this.sheetBody.scrollTop = 0;
+    editor.focus?.();
+  }
+
   select(id) {
     this.selected = id;
+    this.overlay = null;
     if (!id) {
       this.sheetEl.classList.remove("open");
       this.scrim.classList.remove("open");
@@ -131,7 +146,7 @@ class ClimateMeshPanel extends HTMLElement {
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
-      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network)));
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("presets", t.presets_tab), tab("network", t.network)));
     this.main = h("main", {}, h("p", { class: "empty" }, t.loading));
     this.scrim = h("div", { class: "scrim", onclick: () => this.select(null) });
     this.sheetHead = h("div", { class: "shead" });
@@ -176,6 +191,7 @@ class ClimateMeshPanel extends HTMLElement {
     const scroll = scroller?.classList.contains("view") ? scroller.scrollTop : 0;
     const view = h("div", { class: "view" });
     if (!this.desc.rooms.length) view.append(h("p", { class: "empty" }, this.t.no_rooms));
+    else if (this.view === "presets") view.append(...this.presets.render());
     else if (this.view === "network") {
       const width = Math.max(280, (this.main.clientWidth || 360) - 32);
       view.append(this.legend(), renderNet(this, width));
@@ -187,10 +203,13 @@ class ClimateMeshPanel extends HTMLElement {
 
   renderSheet() {
     const room = this.selected && this.room(this.selected);
-    if (!room) return;
+    const editor = this.overlay ?? (room ? { header: () => this.sheet.header(room), body: () => this.sheet.body(room) } : null);
+    if (!editor) return;
+    // Do not rebuild while someone types in the sheet.
+    if (this.overlay && this.sheetBody.contains(this.shadowRoot.activeElement) && this.shadowRoot.activeElement.tagName === "INPUT") return;
     const scroll = this.sheetBody.scrollTop;
-    this.sheetHead.replaceChildren(...this.sheet.header(room));
-    this.sheetBody.replaceChildren(...this.sheet.body(room));
+    this.sheetHead.replaceChildren(...editor.header());
+    this.sheetBody.replaceChildren(...editor.body());
     this.sheetBody.scrollTop = scroll;
   }
 
