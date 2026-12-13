@@ -59,7 +59,10 @@ def _states(hass: HomeAssistant, **overrides: str) -> None:
         hass.states.async_set(entity_id, state, attrs)
 
 
-async def _setup(hass: HomeAssistant, kind: str = "passage") -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, kind: str = "passage", contact: bool | None = None
+) -> MockConfigEntry:
+    with_contact = kind == "door" if contact is None else contact
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="ClimateMesh",
@@ -77,7 +80,7 @@ async def _setup(hass: HomeAssistant, kind: str = "passage") -> MockConfigEntry:
                     "room_a": "gang",
                     "room_b": "bad",
                     "kind": kind,
-                    **({"contact": "binary_sensor.bad_door"} if kind == "door" else {}),
+                    **({"contact": "binary_sensor.bad_door"} if with_contact else {}),
                 },
                 subentry_type="connection",
                 title="Gang EG ↔ Bad EG",
@@ -172,3 +175,42 @@ async def test_connection_flow(hass: HomeAssistant, freezer: FrozenDateTimeFacto
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Bad EG ↔ Outside"
+
+
+async def test_stairs_door_contact_is_honoured(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A door at the top of the stairs closes the stairwell too."""
+    freezer.move_to(NOON)
+    _states(hass, **{"sensor.grid_power": "-2000", "binary_sensor.bad_door": "off"})
+    await _setup(hass, kind="stairs", contact=True)
+    assert hass.states.get("sensor.bad_eg_served_by").state == "none"
+    assert hass.states.get("sensor.climatemesh_room_network").state == "0"
+
+    hass.states.async_set("binary_sensor.bad_door", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.climatemesh_room_network").state == "1"
+    assert hass.states.get("sensor.bad_eg_recommended_source").state == "neighbour_split"
+
+
+async def test_websocket_describes_the_house(hass: HomeAssistant, hass_ws_client) -> None:
+    # No frozen clock here: the websocket login checks token lifetimes.
+    _states(hass)
+    entry = await _setup(hass, kind="door")
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "climate_mesh/get"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    result = msg["result"]
+    assert result["entry_id"] == entry.entry_id
+    rooms = {r["name"]: r for r in result["rooms"]}
+    assert set(rooms) == {"Gang EG", "Bad EG"}
+    gang = rooms["Gang EG"]
+    assert gang["entities"]["thermostat"] == "climate.gang_eg"
+    assert gang["entities"]["control_mode"] == "select.gang_eg_control"
+    assert gang["entities"]["temperature"] == "sensor.gang_eg_temperature"
+    assert gang["controls"] == ["split"]
+    assert result["hub"]["room_network"] == "sensor.climatemesh_room_network"
+    (conn,) = result["connections"]
+    assert conn["a"] == "gang" and conn["b"] == "bad"
+    assert conn["kind"] == "door" and conn["contact"] == "binary_sensor.bad_door"

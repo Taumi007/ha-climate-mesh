@@ -5,11 +5,15 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_AREA, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
 from .entity import hub_device_fields
+from .panel import async_register_panel, async_remove_panel
+from .websocket import async_register_commands
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -21,6 +25,13 @@ PLATFORMS: list[Platform] = [
 ]
 
 type ClimateMeshConfigEntry = ConfigEntry[ClimateMeshHub]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async_register_commands(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
@@ -47,6 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     entry.async_on_unload(hub.async_stop)
     # Hub options, added, removed or reconfigured rooms: reload to rebuild.
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
+    await async_register_panel(hass)
     return True
 
 
@@ -82,3 +94,7 @@ def _configuration(entry: ClimateMeshConfigEntry) -> tuple:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
+    async_remove_panel(hass)

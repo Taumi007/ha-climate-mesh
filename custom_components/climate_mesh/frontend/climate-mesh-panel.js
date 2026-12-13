@@ -1,0 +1,257 @@
+// ClimateMesh panel: rooms by floor, the room network, and a sheet per room.
+import { texts } from "./i18n.js";
+import { formatter, roomInfo } from "./model.js";
+import { renderNet } from "./net.js";
+import { RoomSheet } from "./sheet.js";
+import { STYLE } from "./style.js";
+import { debounce, fireEvent, h, icon } from "./util.js";
+
+class ClimateMeshPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.view = "rooms";
+    this.selected = null;
+    this.desc = null;
+    this.sheet = new RoomSheet(this);
+    this.tick = debounce(() => this.update(), 250);
+  }
+
+  // Height of the visible area below the panel's top (iOS safe areas, companion app)
+  connectedCallback() {
+    this._fit = () => {
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const top = Math.max(0, this.getBoundingClientRect().top);
+      this.style.height = `${Math.max(240, Math.floor(vh - top))}px`;
+      if (this.view === "network") this.tick();
+    };
+    this._fit();
+    requestAnimationFrame(this._fit);
+    window.addEventListener("resize", this._fit);
+    window.visualViewport?.addEventListener("resize", this._fit);
+    this._visible = () => document.visibilityState === "visible" && this._hass && this.load();
+    document.addEventListener("visibilitychange", this._visible);
+    if (this._hass && this.desc) this.load();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("resize", this._fit);
+    window.visualViewport?.removeEventListener("resize", this._fit);
+    document.removeEventListener("visibilitychange", this._visible);
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    this.t = texts(hass);
+    this.fmt = formatter(hass);
+    this.toggleAttribute("sidebar-hidden", hass?.dockedSidebar === "always_hidden");
+    if (first) this.load();
+    else if (this.changed()) this.tick();
+  }
+
+  // Only redraw when a state the panel shows has changed (taps stay reliable).
+  changed() {
+    if (!this.desc) return false;
+    const ids = this._ids ??= [
+      ...this.desc.rooms.flatMap((r) => Object.values(r.entities || {})),
+      ...(this.desc.connections || []).map((c) => c.contact).filter(Boolean),
+    ];
+    const now = ids.map((id) => this._hass.states[id]);
+    const before = this._seen;
+    this._seen = now;
+    return !before || now.some((s, i) => s !== before[i]);
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set narrow(v) {
+    this.toggleAttribute("narrow", !!v);
+  }
+
+  set panel(v) {
+    this._panel = v;
+  }
+
+  set route(v) {
+    this._route = v;
+  }
+
+  // ── Data ────────────────────────────────────────────────────────────────
+  async load() {
+    if (!this.shell) this.renderShell();
+    try {
+      this.desc = await this.hass.callWS({ type: "climate_mesh/get" });
+    } catch (err) {
+      this.main.replaceChildren(h("p", { class: "empty" }, `${this.t.load_failed}: ${err?.message ?? err}`));
+      return;
+    }
+    this._ids = null;
+    this._seen = null;
+    if (this.selected && !this.room(this.selected)) this.selected = null;
+    this.update();
+  }
+
+  room(id) {
+    return this.desc?.rooms.find((r) => r.id === id);
+  }
+
+  floorName(id) {
+    return this.desc?.floors.find((f) => f.id === id)?.name ?? null;
+  }
+
+  select(id) {
+    this.selected = id;
+    if (!id) {
+      this.sheetEl.classList.remove("open");
+      this.scrim.classList.remove("open");
+    }
+    this.update();
+    if (id) {
+      this.sheetEl.classList.add("open");
+      this.scrim.classList.add("open");
+      this.sheetBody.scrollTop = 0;
+    }
+  }
+
+  toast(message) {
+    fireEvent(this, "hass-notification", { message });
+  }
+
+  // ── Rendering ───────────────────────────────────────────────────────────
+  renderShell() {
+    const t = this.t;
+    this.shadowRoot.replaceChildren();
+    this.shadowRoot.append(h("style", {}, STYLE));
+    this.tabs = {};
+    const tab = (key, label) =>
+      (this.tabs[key] = h("button", { class: `tab ${this.view === key ? "active" : ""}`, onclick: () => this.setView(key) }, label));
+    const header = h("header", {},
+      h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
+      h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network)));
+    this.main = h("main", {}, h("p", { class: "empty" }, t.loading));
+    this.scrim = h("div", { class: "scrim", onclick: () => this.select(null) });
+    this.sheetHead = h("div", { class: "shead" });
+    this.sheetBody = h("div", { class: "sbody" });
+    this.sheetEl = h("aside", { class: "sheet" }, h("div", { class: "grip" }), this.sheetHead, this.sheetBody);
+    this.addSwipeToClose();
+    this.shadowRoot.append(header, this.main, this.scrim, this.sheetEl);
+    this.shell = true;
+  }
+
+  // Phones: pull the sheet down by its header to close it.
+  addSwipeToClose() {
+    let startY = null;
+    const head = this.sheetHead;
+    head.addEventListener("touchstart", (e) => (startY = e.touches[0].clientY), { passive: true });
+    head.addEventListener("touchmove", (e) => {
+      if (startY === null) return;
+      const dy = Math.max(0, e.touches[0].clientY - startY);
+      this.sheetEl.style.transition = "none";
+      this.sheetEl.style.transform = `translateY(${dy}px)`;
+    }, { passive: true });
+    head.addEventListener("touchend", (e) => {
+      if (startY === null) return;
+      const dy = e.changedTouches[0].clientY - startY;
+      startY = null;
+      this.sheetEl.style.transition = "";
+      this.sheetEl.style.transform = "";
+      if (dy > 80) this.select(null);
+    });
+  }
+
+  setView(view) {
+    this.view = view;
+    for (const [k, el] of Object.entries(this.tabs)) el.classList.toggle("active", k === view);
+    this._scroll = 0;
+    this.update();
+  }
+
+  update() {
+    if (!this.desc || !this.shell) return;
+    const scroller = this.main.firstElementChild;
+    const scroll = scroller?.classList.contains("view") ? scroller.scrollTop : 0;
+    const view = h("div", { class: "view" });
+    if (!this.desc.rooms.length) view.append(h("p", { class: "empty" }, this.t.no_rooms));
+    else if (this.view === "network") {
+      const width = Math.max(280, (this.main.clientWidth || 360) - 32);
+      view.append(this.legend(), renderNet(this, width));
+    } else view.append(...this.roomsView());
+    this.main.replaceChildren(view);
+    view.scrollTop = scroll;
+    this.renderSheet();
+  }
+
+  renderSheet() {
+    const room = this.selected && this.room(this.selected);
+    if (!room) return;
+    const scroll = this.sheetBody.scrollTop;
+    this.sheetHead.replaceChildren(...this.sheet.header(room));
+    this.sheetBody.replaceChildren(...this.sheet.body(room));
+    this.sheetBody.scrollTop = scroll;
+  }
+
+  legend() {
+    const t = this.t;
+    return h("div", { class: "legend" },
+      h("span", {}, h("i"), t.legend_open),
+      h("span", {}, h("i", { class: "closed" }), t.legend_closed));
+  }
+
+  roomsView() {
+    const t = this.t;
+    const out = [];
+    const infos = new Map(this.desc.rooms.map((r) => [r.id, roomInfo(this.hass, r)]));
+    const all = [...infos.values()];
+    const heating = all.filter((i) => i.action === "heating").length;
+    const cooling = all.filter((i) => i.action === "cooling").length;
+    const windows = all.filter((i) => i.window).length;
+    const active = all.filter((i) => i.control?.state === "active").length;
+    out.push(h("div", { class: "summary" },
+      heating ? h("span", { class: "chip heat" }, icon("fire"), `${heating} ${t.heating}`) : null,
+      cooling ? h("span", { class: "chip cool" }, icon("snowflake"), `${cooling} ${t.cooling}`) : null,
+      windows ? h("span", { class: "chip warn" }, icon("window-open-variant"), `${windows} ${t.window_open}`) : null,
+      h("span", { class: "chip" }, icon("robot-outline"), `${active}/${all.length} ${t.active}`)));
+    const groups = [...this.desc.floors.map((f) => ({ id: f.id, name: f.name })), { id: null, name: t.no_floor }];
+    for (const g of groups) {
+      const rooms = this.desc.rooms.filter((r) => (r.floor ?? null) === g.id).sort((a, b) => a.name.localeCompare(b.name));
+      if (!rooms.length) continue;
+      out.push(h("section", { class: "floor" },
+        h("h2", {}, g.name),
+        h("div", { class: "grid" }, rooms.map((r) => this.tile(r, infos.get(r.id))))));
+    }
+    return out;
+  }
+
+  tile(room, info) {
+    const t = this.t;
+    const fmt = this.fmt;
+    const act = info.action === "heating" ? "heating" : info.action === "cooling" ? "cooling" : "";
+    let target = "";
+    if (info.mode === "heat") target = fmt(info.effHeat, 1, "°");
+    else if (info.mode === "cool") target = fmt(info.effCool, 1, "°");
+    else if (info.mode === "heat_cool") target = `${fmt(info.effHeat, 1)}–${fmt(info.effCool, 1, "°")}`;
+    else if (info.mode === "off") target = t.off;
+    const badges = [];
+    if (info.humidity !== null) badges.push(h("span", { class: "badge" }, icon("water-percent"), fmt(info.humidity, 0, " %")));
+    if (info.aq) badges.push(h("span", { class: "badge" }, h("span", { class: `dot lvl-${info.aq}` }), t.levels[info.aq] ?? info.aq));
+    if (info.window) badges.push(h("span", { class: "badge warn" }, icon("window-open-variant"), t.window_open));
+    if (info.draught) badges.push(h("span", { class: "badge warn" }, icon("weather-windy"), t.draught));
+    if (info.mould) badges.push(h("span", { class: "badge bad" }, icon("mushroom-outline")));
+    if (info.served) badges.push(h("span", { class: "badge on" }, icon("transit-connection-variant"), info.served));
+    if (info.control?.state === "active") badges.push(h("span", { class: "badge on" }, icon("robot-outline"), t.active));
+    return h("button", { class: `tile ${act} ${this.selected === room.id ? "selected" : ""}`, onclick: () => this.select(room.id) },
+      h("div", { class: "top" },
+        h("span", { class: "name" }, room.name),
+        h("span", { class: "act" }, act ? icon(act === "heating" ? "fire" : "snowflake") : info.mode === "off" ? icon("power") : null)),
+      h("div", { class: "temps" },
+        h("span", { class: `big ${info.feel}` }, fmt(info.temp, 1, "°")),
+        target ? h("span", { class: "target" }, target) : null),
+      h("div", { class: "badges" }, badges));
+  }
+}
+
+customElements.define("climate-mesh-panel", ClimateMeshPanel);

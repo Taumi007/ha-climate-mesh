@@ -116,6 +116,16 @@ liegt. Daraus folgt:
 Am Haus-Gerät: **Heizkörpermodell Summe** und **Abdeckung** – wie viel der vom
 Wärmezähler gemessenen Leistung die modellierten Heizkörper erklären.
 
+### Oberfläche
+
+In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
+
+* **Räume** – je Stockwerk eine Kachel pro Raum. Antippen öffnet das
+  Raumblatt: Betrieb, Solltemperaturen, Profil, Schatten/Aktiv, warum
+  ClimateMesh was tut, Geräte, Messwerte und Verbindungen.
+* **Netz** – die Räume mit ihren Verbindungen; offene Türen durchgezogen,
+  geschlossene gestrichelt.
+
 ## Entwicklung
 
 ```bash

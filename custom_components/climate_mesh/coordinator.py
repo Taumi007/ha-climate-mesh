@@ -467,11 +467,9 @@ class ClimateMeshHub:
                 continue  # a room was removed
             kind = EdgeKind(sub.data.get(CONF_KIND, "door"))
             contact = sub.data.get(CONF_CONTACT)
-            is_open = (
-                _is_on(self.hass, contact)
-                if kind is EdgeKind.DOOR and contact
-                else (kind is not EdgeKind.DOOR)
-            )
+            # A contact decides, also on stairs and passages with a door;
+            # without one a door counts as closed, an opening as open.
+            is_open = _is_on(self.hass, contact) if contact else kind is not EdgeKind.DOOR
             edges.append(Edge(a, b, kind, is_open, sub.title))
         graph = RoomGraph(set(self.rooms), edges, self.levels)
         self.graph = graph

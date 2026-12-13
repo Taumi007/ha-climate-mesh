@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0-beta.1
+
+Eigene Oberfläche: **ClimateMesh** in der Seitenleiste, für die HA-App am
+iPhone gebaut und am Desktop genauso nutzbar.
+
+- **Räume**: Kacheln je Stockwerk mit Temperatur, Ziel, Feuchte,
+  Luftqualität, offenem Fenster, Durchzug, „versorgt durch“ und ob der Raum
+  aktiv gesteuert wird; orange heizt, blau kühlt.
+- **Raumblatt** (am Handy von unten, zum Schließen nach unten ziehen; am
+  Desktop seitlich): Betrieb und Solltemperaturen mit +/−, Profile,
+  Schatten/Aktiv, die Entscheidung mit Kosten je Quelle, die Geräte mit Plan,
+  Grund und Status, alle Messwerte und die Verbindungen des Raums.
+- **Netz**: das Raumnetz als Plan – Stockwerke von oben nach unten, je
+  Stockwerk der Gang mit seinen Räumen, Treppen links; offene Verbindungen
+  durchgezogen, geschlossene gestrichelt. Passt sich der Breite an.
+- Eine Tür an einer Treppe (z. B. Keller- oder Dachbodentür) schließt jetzt
+  auch die Treppe; vorher galt eine Treppe immer als offen.
+
 ## 0.4.0-beta.1
 
 Phase 4: Raumnetz.

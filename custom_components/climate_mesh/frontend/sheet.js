@@ -1,0 +1,264 @@
+// The room sheet: targets, control mode, decision, devices, readings, connections.
+import { statusInfo } from "./i18n.js";
+import { edgeOpen, roomInfo, state } from "./model.js";
+import { h, icon, moreInfo, num } from "./util.js";
+
+const DEVICES = [
+  ["split", "air-conditioner"],
+  ["radiator", "radiator"],
+  ["humidifier", "air-humidifier"],
+  ["purifier", "air-purifier"],
+];
+
+const READINGS = [
+  ["temperature", "thermometer", 1, " °C"],
+  ["humidity", "water-percent", 0, " %"],
+  ["dew_point", "thermometer-water", 1, " °C"],
+  ["wall_surface_humidity", "wall", 0, " %"],
+  ["max_humidity", "water-alert-outline", 0, " %"],
+  ["heat_supply", "fire", 0, " W"],
+];
+
+const FLAGS = [
+  ["opening", "window-open-variant"],
+  ["draught", "weather-windy"],
+  ["ventilation_recommended", "window-open"],
+  ["mould_risk", "mushroom-outline"],
+];
+
+function planText(t, fmt, key, plan) {
+  if (!plan) return "";
+  const parts = [];
+  if (plan.state === "off") return t.off;
+  if (plan.state && plan.state !== "on") parts.push(t[plan.state] ?? plan.state);
+  if (plan.temperature !== undefined) parts.push(fmt(num(plan.temperature), 1, " °C"));
+  if (plan.fan_mode) parts.push(plan.fan_mode);
+  if (plan.humidity !== undefined) parts.push(`${plan.humidity} %`);
+  if (plan.percentage !== undefined) parts.push(`${plan.percentage} %`);
+  if (plan.mode) parts.push(plan.mode);
+  if (!parts.length && plan.state === "on") parts.push("on");
+  return parts.join(" · ");
+}
+
+export class RoomSheet {
+  constructor(panel) {
+    this.p = panel;
+    this.pending = {}; // setpoints typed but not yet confirmed by the entity
+    this.sendTimer = null;
+  }
+
+  get hass() {
+    return this.p.hass;
+  }
+
+  header(room) {
+    const t = this.p.t;
+    const floor = this.p.floorName(room.floor);
+    return [
+      h("div", { class: "stitle" }, h("b", {}, room.name), h("span", { class: "muted small" }, floor || "")),
+      h("button", { class: "icon-btn", title: "Details", onclick: () => moreInfo(this.p, room.entities.thermostat) }, icon("dots-vertical")),
+      h("button", { class: "icon-btn", title: t.close, onclick: () => this.p.select(null) }, icon("close")),
+    ];
+  }
+
+  body(room) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const info = roomInfo(this.hass, room);
+    const out = [];
+
+    // Current state
+    const act = info.action === "heating" ? t.heating : info.action === "cooling" ? t.cooling : info.action === "idle" ? t.idle : "";
+    out.push(
+      h("div", { class: "hero" },
+        h("div", { class: `big ${info.feel}` }, fmt(info.temp, 1, "°")),
+        h("div", { class: "meta" },
+          h("span", {}, `${t.humidity} ${fmt(info.humidity, 0, " %")}`),
+          act ? h("span", {}, act) : null,
+          info.served ? h("span", {}, `${t.via} ${info.served}`) : null)),
+    );
+
+    // Targets
+    if (info.thermo) out.push(this.targets(room, info));
+
+    // Control mode
+    if (info.control) {
+      const current = info.control.state;
+      out.push(
+        h("div", { class: "section" },
+          h("h3", {}, t.control),
+          h("div", { class: "segment" },
+            ["shadow", "active"].map((opt) =>
+              h("button", {
+                class: current === opt ? "active" : "",
+                onclick: () => this.call("select", "select_option", { entity_id: info.control.entity_id, option: opt }),
+              }, t[opt]))),
+          h("div", { class: "hint" }, current === "active" ? t.active_hint : t.shadow_hint)),
+      );
+    }
+
+    // Decision
+    const reasons = [info.decision, info.sourceReason].filter((r, i, a) => r && a.indexOf(r) === i);
+    const options = state(this.hass, room.entities.recommended_source)?.attributes?.options || [];
+    if (reasons.length || options.length) {
+      out.push(
+        h("div", { class: "section" },
+          h("h3", {}, t.decision),
+          reasons.length ? h("div", { class: "reason" }, reasons.join(" · ")) : null,
+          options.length
+            ? h("div", { class: "list" },
+                options.map((o) =>
+                  h("div", { class: "item" },
+                    h("div", { class: "txt" },
+                      h("span", {}, t.sources[o.source] ?? o.source),
+                      o.note ? h("span", { class: "sub" }, o.note) : null),
+                    o.source === info.source ? h("span", { class: "pill best" }, t.source) : null,
+                    h("span", { class: `val ${o.available ? "" : "muted"}` }, o.available ? `${fmt(o.cost, 3, " €")}${t.per_kwh}` : t.unavailable))))
+            : null),
+      );
+    }
+
+    // Devices, with the plan from the control select
+    const attrs = info.control?.attributes || {};
+    const devices = DEVICES.filter(([key]) => attrs[key]);
+    if (devices.length) {
+      out.push(
+        h("div", { class: "section" },
+          h("h3", {}, t.devices),
+          h("div", { class: "list" },
+            devices.map(([key, ico]) => {
+              const d = attrs[key];
+              const st = statusInfo(t, d.status);
+              return h("button", { class: "item", onclick: () => moreInfo(this.p, d.entity_id) },
+                icon(ico),
+                h("div", { class: "txt" },
+                  h("span", {}, `${t[key]}: ${planText(t, fmt, key, d.plan)}`),
+                  h("span", { class: "sub" }, d.reason || "")),
+                h("span", { class: `pill ${st.cls}`, title: st.detail }, st.label));
+            }))),
+      );
+    }
+
+    // Readings and flags
+    const e = room.entities;
+    const rows = [];
+    for (const [key, ico, digits, unit] of READINGS) {
+      const s = state(this.hass, e[key]);
+      if (!s) continue;
+      rows.push(this.row(ico, t[key], fmt(num(s.state), digits, unit), e[key]));
+    }
+    const aq = state(this.hass, e.air_quality);
+    if (aq) {
+      const worst = (aq.attributes.worst || []).join(", ");
+      rows.push(this.row("air-filter", t.air_quality,
+        h("span", { class: "row" }, h("span", { class: `dot lvl-${aq.state}` }), t.levels[aq.state] ?? aq.state),
+        e.air_quality, worst));
+    }
+    for (const [key, ico] of FLAGS) {
+      const s = state(this.hass, e[key]);
+      if (!s) continue;
+      rows.push(this.row(ico, t[key], s.state === "on" ? t.yes : t.no, e[key]));
+    }
+    if (rows.length) out.push(h("div", { class: "section" }, h("h3", {}, t.values), h("div", { class: "list" }, rows)));
+
+    // Connections
+    const conns = (this.p.desc.connections || []).filter((c) => c.a === room.id || c.b === room.id);
+    if (conns.length) {
+      out.push(
+        h("div", { class: "section" },
+          h("h3", {}, t.connections),
+          h("div", { class: "list" },
+            conns.map((c) => {
+              const other = c.a === room.id ? c.b : c.a;
+              const otherRoom = this.p.room(other);
+              const open = edgeOpen(this.hass, c);
+              return h("button", {
+                class: "item",
+                onclick: () => (otherRoom ? this.p.select(other) : moreInfo(this.p, c.contact)),
+              },
+                icon(c.kind === "stairs" ? "stairs" : c.kind === "passage" ? "door-sliding-open" : open ? "door-open" : "door-closed"),
+                h("div", { class: "txt" }, h("span", {}, otherRoom?.name ?? t.outside), h("span", { class: "sub" }, t.kinds[c.kind] ?? c.kind)),
+                h("span", { class: `pill ${open ? "busy" : ""}` }, open ? t.open : t.closed));
+            }))),
+      );
+    }
+    return out;
+  }
+
+  row(ico, label, value, entityId, sub) {
+    return h("button", { class: "item", onclick: () => moreInfo(this.p, entityId) },
+      icon(ico),
+      h("div", { class: "txt" }, h("span", {}, label), sub ? h("span", { class: "sub" }, sub) : null),
+      h("span", { class: "val" }, value));
+  }
+
+  targets(room, info) {
+    const t = this.p.t;
+    const id = info.thermo.entity_id;
+    const modes = ["off", "heat", "cool", "heat_cool"].filter((m) => (info.thermo.attributes.hvac_modes || []).includes(m));
+    const pend = this.pending[room.id] || {};
+    const heat = pend.heat ?? info.heat;
+    const cool = pend.cool ?? info.cool;
+    const steppers = [];
+    if (info.mode === "heat" || info.mode === "heat_cool") steppers.push(this.stepper(room, info, "heat", heat, pend.heat !== undefined));
+    if (info.mode === "cool" || info.mode === "heat_cool") steppers.push(this.stepper(room, info, "cool", cool, pend.cool !== undefined));
+    return h("div", { class: "section" },
+      h("h3", {}, t.target),
+      h("div", { class: "segment" },
+        modes.map((m) => h("button", {
+          class: info.mode === m ? "active" : "",
+          onclick: () => this.call("climate", "set_hvac_mode", { entity_id: id, hvac_mode: m }),
+        }, t[m]))),
+      steppers,
+      info.presets.length
+        ? h("div", { class: "chips" },
+            info.presets.map((p) => h("button", {
+              class: `chip ${info.preset === p ? "active" : ""}`,
+              onclick: () => this.call("climate", "set_preset_mode", { entity_id: id, preset_mode: p }),
+            }, t.presets[p] ?? p)))
+        : null);
+  }
+
+  stepper(room, info, which, value, pending) {
+    const t = this.p.t;
+    const step = num(info.thermo.attributes.target_temp_step) ?? 0.5;
+    const min = num(info.thermo.attributes.min_temp) ?? 5;
+    const max = num(info.thermo.attributes.max_temp) ?? 30;
+    const change = (delta) => {
+      const base = this.pending[room.id]?.[which] ?? value ?? (which === "heat" ? 21 : 25);
+      const next = Math.min(max, Math.max(min, Math.round((base + delta) / step) * step));
+      this.pending[room.id] = { ...this.pending[room.id], [which]: next };
+      this.p.renderSheet();
+      clearTimeout(this.sendTimer);
+      this.sendTimer = setTimeout(() => this.sendTargets(room, info), 700);
+    };
+    return h("div", { class: `stepper ${which}` },
+      h("span", { class: "lbl" }, t[which]),
+      h("button", { class: "icon-btn", onclick: () => change(-step) }, icon("minus")),
+      h("span", { class: `val ${pending ? "pending" : ""}` }, this.p.fmt(value, 1, "°")),
+      h("button", { class: "icon-btn", onclick: () => change(step) }, icon("plus")));
+  }
+
+  async sendTargets(room, info) {
+    const pend = this.pending[room.id];
+    if (!pend) return;
+    const data = { entity_id: info.thermo.entity_id };
+    if (info.mode === "heat_cool") {
+      data.target_temp_low = pend.heat ?? info.heat;
+      data.target_temp_high = pend.cool ?? info.cool;
+    } else {
+      data.temperature = info.mode === "cool" ? pend.cool ?? info.cool : pend.heat ?? info.heat;
+    }
+    await this.call("climate", "set_temperature", data);
+    delete this.pending[room.id];
+    this.p.renderSheet();
+  }
+
+  async call(domain, service, data) {
+    try {
+      await this.hass.callService(domain, service, data);
+    } catch (err) {
+      this.p.toast(err?.message ?? String(err));
+    }
+  }
+}

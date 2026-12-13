@@ -13,5 +13,10 @@
   only for rooms in active mode.
 - Code, comments and commit messages in English; UI strings in `strings.json`,
   `translations/en.json` and `translations/de.json` (keep all three in sync).
+- The sidebar panel lives in `custom_components/climate_mesh/frontend/`: plain
+  ES modules, no build step, styled only with HA theme variables like
+  ha-power-tree. It reads structure from the `climate_mesh/get` websocket
+  command and live values from entity states; it must stay usable in the HA
+  iPhone app (bottom sheet, 44 px touch targets). Check with `node --check`.
 - Tests: `pip install -r requirements_test.txt ruff`, then `ruff check .`,
   `ruff format --check .` and `pytest`.

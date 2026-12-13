@@ -94,6 +94,7 @@ arbeitet mit ±5 % Band.
 | 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | |
 | 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | |
 | 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | |
+| UI | Panel in der Seitenleiste im Stil von ha-power-tree: Räume je Stockwerk, Raumblatt, Raumnetz; für die HA-App am iPhone | **Beta** (Grundriss-Karte folgt mit Phase 10) |
 
 ## Bekannte Konflikte im bestehenden Setup
 
