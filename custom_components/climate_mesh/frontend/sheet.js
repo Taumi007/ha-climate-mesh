@@ -26,6 +26,21 @@ const FLAGS = [
   ["mould_risk", "mushroom-outline"],
 ];
 
+// Same scale as core/radiator.py: * (0) = 7 °C, 1 = 12, 2 = 16, 3 = 20, 4 = 24, 5 = 28.
+const HEAD_SCALE = [7, 12, 16, 20, 24, 28];
+
+function headSetpoint(level) {
+  const l = Math.min(5, Math.max(0, level));
+  const i = Math.min(4, Math.floor(l));
+  return HEAD_SCALE[i] + (HEAD_SCALE[i + 1] - HEAD_SCALE[i]) * (l - i);
+}
+
+function headLevel(v) {
+  if (v <= 0) return "*";
+  const whole = Math.floor(v);
+  return v - whole >= 0.5 ? `${whole || ""}½` : String(whole);
+}
+
 function planText(t, fmt, key, plan) {
   if (!plan) return "";
   const parts = [];
@@ -140,7 +155,7 @@ export class RoomSheet {
     }
 
     // Hand-operated radiator valve
-    if (room.entities.radiator_valve) out.push(this.valve(room));
+    if (room.entities.radiator_valve || room.entities.thermostat_head) out.push(this.manual(room, info));
 
     // Readings and flags
     const e = room.entities;
@@ -242,35 +257,63 @@ export class RoomSheet {
       h("button", { class: "icon-btn", onclick: () => change(step) }, icon("plus")));
   }
 
-  valve(room) {
+  // A radiator set by hand: a plain valve (%) or a thermostatic head (level).
+  manual(room, info) {
     const t = this.p.t;
     const fmt = this.p.fmt;
-    const id = room.entities.radiator_valve;
+    const head = !!room.entities.thermostat_head;
+    const id = head ? room.entities.thermostat_head : room.entities.radiator_valve;
     const s = state(this.hass, id);
-    const key = `${room.id}:valve`;
+    const key = `${room.id}:manual`;
     const pending = this.pending[key];
     const value = pending ?? num(s?.state);
-    const power = state(this.hass, room.entities.radiator_power);
-    const change = (delta) => {
-      const base = this.pending[key] ?? num(s?.state) ?? 50;
-      this.pending[key] = Math.min(100, Math.max(0, Math.round((base + delta) / 10) * 10));
+    const step = head ? 0.5 : 10;
+    const max = head ? 5 : 100;
+    const show = (v) => (v === null || v === undefined ? "–" : head ? headLevel(v) : fmt(v, 0, " %"));
+    const set = (v) => {
+      this.pending[key] = v;
       this.p.renderSheet();
-      clearTimeout(this.valveTimer);
-      this.valveTimer = setTimeout(async () => {
+      clearTimeout(this.manualTimer);
+      this.manualTimer = setTimeout(async () => {
         await this.call("number", "set_value", { entity_id: id, value: this.pending[key] });
         delete this.pending[key];
         this.p.renderSheet();
       }, 700);
     };
+    const change = (delta) => {
+      const base = this.pending[key] ?? num(s?.state) ?? (head ? 3 : 50);
+      set(Math.min(max, Math.max(0, Math.round((base + delta) / step) * step)));
+    };
+    const power = state(this.hass, room.entities.radiator_power);
+    const holds = head && value !== null && value !== undefined ? headSetpoint(value) : null;
+
+    const a = s?.attributes || {};
+    let advice = null;
+    if (a.recommended !== null && a.recommended !== undefined && a.recommendation) {
+      const words = t.advice_text[a.recommendation];
+      const text = words ? words({ target: fmt(a.recommended_for, 1, " °C"), room: fmt(info.temp, 1, " °C") }) : a.reason;
+      const same = num(s?.state) === a.recommended;
+      advice = h("div", { class: "list" },
+        h("div", { class: "item" },
+          icon("lightbulb-on-outline"),
+          h("div", { class: "txt" },
+            h("span", {}, `${t.advice}: ${show(a.recommended)}`),
+            h("span", { class: "sub" }, text)),
+          same ? h("span", { class: "pill ok" }, "✓")
+            : h("button", { class: "chip act", onclick: () => set(a.recommended) }, t.advice_apply)));
+    }
+
     return h("div", { class: "section" },
-      h("h3", {}, t.valve),
+      h("h3", {}, head ? t.head : t.valve),
       h("div", { class: "stepper" },
-        h("span", { class: "lbl" }, t.valve_open),
-        h("button", { class: "icon-btn", title: "−10 %", onclick: () => change(-10) }, icon("minus")),
-        h("span", { class: `val ${pending !== undefined ? "pending" : ""}` }, fmt(value, 0, " %")),
-        h("button", { class: "icon-btn", title: "+10 %", onclick: () => change(10) }, icon("plus"))),
+        h("span", { class: "lbl" }, head ? t.head_level : t.valve_open,
+          holds !== null ? h("span", { class: "sub" }, " · " + t.head_holds(fmt(holds, 0, " °C"))) : null),
+        h("button", { class: "icon-btn", title: `−${step}`, onclick: () => change(-step) }, icon("minus")),
+        h("span", { class: `val ${pending !== undefined ? "pending" : ""}` }, show(value)),
+        h("button", { class: "icon-btn", title: `+${step}`, onclick: () => change(step) }, icon("plus"))),
+      advice,
       power ? h("div", { class: "list" }, this.row("radiator", t.valve_output, fmt(num(power.state), 0, " W"), room.entities.radiator_power)) : null,
-      h("div", { class: "hint" }, t.valve_hint));
+      h("div", { class: "hint" }, head ? t.head_hint : t.valve_hint));
   }
 
   async sendTargets(room, info) {

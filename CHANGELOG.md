@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0-beta.6
+
+- **Thermostatköpfe von Hand**: Im Abschnitt Heizkörper eines Raums gibt es
+  das neue Feld **Heizkörper ohne Thermostat** – Handventil (Öffnung in %)
+  oder Thermostatkopf (Stufe * und 1–5, in halben Stufen). Für einen
+  Thermostatkopf gibt es die Entität **Thermostatkopf (Stufe)**; ClimateMesh
+  rechnet mit der üblichen Skala (* ≈ 7 °C, 1 ≈ 12, 2 ≈ 16, 3 ≈ 20, 4 ≈ 24,
+  5 ≈ 28 °C) und einem Regelbereich von 2 K: 2 K unter der Stufentemperatur
+  ist das Ventil ganz offen, bei ihr zu.
+- **Empfehlung**: Handventil und Thermostatkopf bekommen eine Empfehlung mit
+  Begründung (Attribute `recommended`, `recommendation`, `reason`; im
+  Raumblatt mit „So eingestellt“):
+  - Thermostatkopf: die Stufe für das Komfortziel des Raums. Heizt eine
+    Klimaanlage (im Raum oder nebenan) günstiger, 1 K darunter, damit der
+    Heizkörper nur Reserve ist.
+  - Handventil: weiter öffnen oder schließen, je nachdem wie weit der Raum
+    vom Ziel weg ist (20 % je Kelvin, in 10-%-Schritten).
+- Das Raumblatt zeigt beim Thermostatkopf, welche Temperatur die Stufe hält.
+
 ## 0.5.0-beta.5
 
 - Kein Fehler „climate-mesh-panel has already been used“ mehr im Log, wenn

@@ -80,6 +80,7 @@ from .const import (
     CONF_QUIET_START,
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
+    CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_VALVE,
     CONF_RADON,
@@ -112,6 +113,8 @@ from .const import (
     DEFAULT_TARGET_HUMIDITY,
     EVENT_VENTILATION_REMINDER,
     HUMIDIFIER_DROPLET_SECONDS,
+    MANUAL_HEAD,
+    MANUAL_VALVE,
     OUTSIDE,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
@@ -133,7 +136,15 @@ from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_pri
 from .core.graph import Edge, EdgeKind, RoomGraph
 from .core.heat_pump import HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
-from .core.radiator import Radiator, share_of_meter
+from .core.radiator import (
+    Advice,
+    Radiator,
+    advise_head,
+    advise_valve,
+    head_opening,
+    head_setpoint,
+    share_of_meter,
+)
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 
@@ -216,6 +227,8 @@ class RoomSnapshot:
 
     radiator_valve: float | None = None
     radiator_valve_by_hand: bool = False
+    radiator_head_setpoint: float | None = None
+    radiator_advice: Advice | None = None
     radiator_power: float | None = None
     radiator_method: str | None = None
     radiator_weight: float = 0.0
@@ -664,6 +677,7 @@ class ClimateMeshHub:
         self._network_pass()
 
         for room in self.rooms.values():
+            room.advise_radiator()
             room.plan_devices(now)
             if room.control_mode == CONTROL_ACTIVE:
                 room.apply(now)
@@ -706,6 +720,9 @@ class RoomController:
         self.purifier_night_level = DEFAULT_PURIFIER_NIGHT_LEVEL
         # Opening of a hand-operated valve in % (no valve sensor): set by the user.
         self.manual_valve: float | None = None
+        # Level 0-5 of a manual thermostatic head (0 = frost "*"): set by the user.
+        self.head_level: float | None = None
+        self._split_cheaper = False
         self._trim_at: datetime | None = None
         self.plan: dict[str, tuple[Desired, str]] = {}
         self.controls: dict[str, DeviceControl] = {}
@@ -738,9 +755,21 @@ class RoomController:
         return bool(self.heat_pump.get(CONF_HP_CLIMATE) or self.heat_pump.get(CONF_HP_POWER))
 
     @property
+    def manual_kind(self) -> str | None:
+        """How a radiator without a valve sensor is set: by hand or by its head."""
+        if self.radiator is None or self.radiator_conf.get(CONF_RAD_VALVE):
+            return None
+        return self.radiator_conf.get(CONF_RAD_MANUAL, MANUAL_VALVE)
+
+    @property
     def has_manual_valve(self) -> bool:
         """A radiator with known output whose valve is set by hand."""
-        return self.radiator is not None and not self.radiator_conf.get(CONF_RAD_VALVE)
+        return self.manual_kind == MANUAL_VALVE
+
+    @property
+    def has_thermostat_head(self) -> bool:
+        """A radiator with known output and a manual thermostatic head."""
+        return self.manual_kind == MANUAL_HEAD
 
     @property
     def has_radiator(self) -> bool:
@@ -858,14 +887,19 @@ class RoomController:
                 snap.heat_pump_heat_cost = heat_pump_heat_cost(price, snap.heat_pump_cop)
 
         # --- Radiator ---------------------------------------------------------
-        valve_pct = (
-            self.manual_valve
-            if self.has_manual_valve
-            else _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
-        )
+        if self.has_thermostat_head:
+            valve_pct = None
+            if self.head_level is not None:
+                snap.radiator_head_setpoint = head_setpoint(self.head_level)
+                if snap.temperature is not None:
+                    valve_pct = head_opening(self.head_level, snap.temperature) * 100.0
+        elif self.has_manual_valve:
+            valve_pct = self.manual_valve
+        else:
+            valve_pct = _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
         if valve_pct is not None:
             snap.radiator_valve = min(max(valve_pct / 100.0, 0.0), 1.0)
-            snap.radiator_valve_by_hand = self.has_manual_valve
+            snap.radiator_valve_by_hand = self.manual_kind is not None
         if self.radiator is not None and snap.radiator_valve is not None:
             if hub.heating_pump_on is False:
                 snap.radiator_power = 0.0
@@ -1054,6 +1088,33 @@ class RoomController:
                 cool_sp -= bonus
                 snap.pv_bonus_active = True
         snap.heat_setpoint, snap.cool_setpoint = heat_sp, cool_sp
+
+    def advise_radiator(self) -> None:
+        """What to set a hand-operated valve or thermostatic head to."""
+        snap = self.snapshot
+        if self.manual_kind is None:
+            return
+        # A head cannot follow the schedule: aim at the comfort target. A
+        # split (here or next door) that heats more cheaply makes the
+        # radiator the backup.
+        comfort = self.targets.heat_setpoint
+        options = snap.dispatch.options if snap.dispatch is not None else []
+        radiator = next((o.cost for o in options if o.source is Source.RADIATOR), None)
+        if radiator is not None:
+            # Costs are only known while the room asks for heat: keep the last answer.
+            self._split_cheaper = any(
+                o.available
+                and o.source in (Source.HEAT_PUMP, Source.NEIGHBOUR_SPLIT)
+                and o.cost < radiator
+                for o in options
+            )
+        backup = self._split_cheaper
+        if self.has_thermostat_head:
+            snap.radiator_advice = advise_head(comfort, backup=backup)
+        else:
+            snap.radiator_advice = advise_valve(
+                self.manual_valve, snap.temperature, comfort, backup=backup
+            )
 
     # --- Active control ---------------------------------------------------------
 

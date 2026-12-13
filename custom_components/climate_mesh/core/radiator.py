@@ -81,3 +81,99 @@ def share_of_meter(weight: float, total_weight: float, meter_power: float) -> fl
     if weight <= 0 or total_weight <= 0 or meter_power <= 0:
         return 0.0
     return meter_power * weight / total_weight
+
+
+# --- Manual thermostatic heads ------------------------------------------------
+#
+# A thermostatic head (Danfoss RA, Heimeier, Oventrop ...) is a proportional
+# controller: its wax or liquid element closes the valve as the air around it
+# warms. The scale maps to a room temperature; the valve is rated (EN 215) at a
+# proportional band of 2 K, so it is fully open 2 K below the set point and
+# closed at the set point. Level 0 is the frost mark "*".
+
+HEAD_SETPOINTS: tuple[tuple[float, float], ...] = (
+    (0.0, 7.0),
+    (1.0, 12.0),
+    (2.0, 16.0),
+    (3.0, 20.0),
+    (4.0, 24.0),
+    (5.0, 28.0),
+)
+HEAD_BAND = 2.0
+
+
+def head_setpoint(level: float) -> float:
+    """Room temperature in °C a thermostatic head holds at ``level`` (0-5)."""
+    points = HEAD_SETPOINTS
+    level = min(max(level, points[0][0]), points[-1][0])
+    for (l0, t0), (l1, t1) in zip(points, points[1:], strict=False):
+        if level <= l1:
+            return t0 + (t1 - t0) * (level - l0) / (l1 - l0)
+    return points[-1][1]
+
+
+def head_opening(level: float, room: float, band: float = HEAD_BAND) -> float:
+    """Valve opening 0..1 of a thermostatic head at ``level`` in a room at ``room`` °C."""
+    return min(max((head_setpoint(level) - room) / band, 0.0), 1.0)
+
+
+# --- Advice for radiators set by hand ------------------------------------------
+
+BACKUP_OFFSET = 1.0  # K below the target when a split heats more cheaply
+VALVE_GAIN = 20.0  # % more opening per K the room is below its target
+
+
+@dataclass(slots=True, frozen=True)
+class Advice:
+    """What to set a hand-operated radiator to, and why."""
+
+    value: float  # head level 0-5 or valve opening in %
+    target: float  # room temperature the advice aims at, °C
+    key: str  # "target", "backup", "open", "close", "keep"
+    reason: str
+
+
+def head_level_for(temperature: float) -> float:
+    """The head level (in half steps) that holds ``temperature``."""
+    points = HEAD_SETPOINTS
+    temperature = min(max(temperature, points[0][1]), points[-1][1])
+    for (l0, t0), (l1, t1) in zip(points, points[1:], strict=False):
+        if temperature <= t1:
+            level = l0 + (l1 - l0) * (temperature - t0) / (t1 - t0)
+            return round(level * 2) / 2
+    return points[-1][0]
+
+
+def advise_head(comfort: float, *, backup: bool) -> Advice:
+    """Head level for the room's comfort target; lower when a split is cheaper."""
+    target = comfort - BACKUP_OFFSET if backup else comfort
+    level = head_level_for(target)
+    holds = head_setpoint(level)
+    if backup:
+        reason = (
+            f"split heat is cheaper: level {level:g} (about {holds:.0f} °C) keeps the "
+            f"radiator as a backup {BACKUP_OFFSET:g} K below the {comfort:g} °C target"
+        )
+        return Advice(level, target, "backup", reason)
+    reason = f"level {level:g} holds about {holds:.0f} °C, the {comfort:g} °C comfort target"
+    return Advice(level, target, "target", reason)
+
+
+def advise_valve(
+    current: float | None, room: float | None, comfort: float, *, backup: bool
+) -> Advice | None:
+    """Valve opening in % (steps of 10) that moves the room towards its target."""
+    target = comfort - BACKUP_OFFSET if backup else comfort
+    if room is None:
+        return None
+    base = 50.0 if current is None else current
+    value = min(max(round((base + VALVE_GAIN * (target - room)) / 10) * 10, 0.0), 100.0)
+    if current is not None and abs(value - current) < 10:
+        return Advice(current, target, "keep", f"{room:.1f} °C is close to {target:g} °C")
+    if value > base:
+        reason = f"{room:.1f} °C is below {target:g} °C: open to {value:.0f} %"
+        return Advice(value, target, "open", reason)
+    if value < base:
+        reason = f"{room:.1f} °C is above {target:g} °C: close to {value:.0f} %"
+        return Advice(value, target, "close", reason)
+    return Advice(value, target, "keep", f"{room:.1f} °C is close to {target:g} °C")

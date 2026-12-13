@@ -27,9 +27,10 @@ Fernwärmepreis.
 **Raum** (je Raum): Temperatur und Feuchte (je plus Ersatzsensoren), CO₂, PM2.5,
 VOC, Radon; Fenster, Außentüren, Innentüren; Split-Klima mit Leistungsmessung;
 Heizkörperthermostat mit Ventilöffnung und Nennleistung; Befeuchter,
-Luftreiniger, Lüfter; Ruhezeiten. Ein Heizkörper mit Handventil bekommt nur
-die Nennleistung; seine Öffnung stellst du an der Entität „Heizkörperventil
-(von Hand)“ oder im Raumblatt der Oberfläche ein.
+Luftreiniger, Lüfter; Ruhezeiten. Ein Heizkörper ohne Thermostat bekommt nur
+die Nennleistung und die Art „Handventil“ oder „Thermostatkopf“; Öffnung bzw.
+Stufe stellst du an der Entität des Raums oder im Raumblatt der Oberfläche
+ein, wo ClimateMesh auch eine Einstellung empfiehlt.
 
 ## Entitäten pro Raum
 

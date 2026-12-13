@@ -220,6 +220,52 @@ async def test_hand_operated_valve(hass: HomeAssistant) -> None:
     full = float(hass.states.get("sensor.schlafzimmer_radiator_heat_output").state)
     assert abs(full - 2 * half) < 2
 
+    # Room at 20 °C, below the 21 °C comfort target: a fully open valve stays
+    advice = hass.states.get(valve).attributes
+    assert (advice["recommendation"], advice["recommended"]) == ("keep", 100)
+    # ... and a valve at 20 % should open further
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": valve, "value": 20}, blocking=True
+    )
+    await hass.async_block_till_done()
+    advice = hass.states.get(valve).attributes
+    assert advice["recommendation"] == "open"
+    assert advice["recommended"] == 40
+
+
+async def test_manual_thermostatic_head(hass: HomeAssistant) -> None:
+    _set_house(hass)  # room at 20.0 °C
+    await _setup(
+        hass, radiator={"nominal_power": 900, "exponent": 1.3, "manual_valve": "thermostat_head"}
+    )
+    assert hass.states.get("number.schlafzimmer_radiator_valve_set_by_hand") is None
+    head = "number.schlafzimmer_thermostatic_head_level"
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": head, "value": 3.5}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(head).attributes["setpoint"] == 22.0
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.attributes["valve"] == 100  # 2 K below 22 °C: fully open
+    assert radiator.attributes["head_setpoint"] == 22.0
+    assert float(radiator.state) > 0
+
+    # Level 3 holds 20 °C, the room is there: the head has closed
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": head, "value": 3}, blocking=True
+    )
+    await hass.async_block_till_done()
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.attributes["valve"] == 0
+    assert float(radiator.state) == 0
+
+    # Advice: the comfort target is 21 °C; the bedroom split is cheaper, so
+    # the head is recommended as a backup 1 K lower (level 3 = 20 °C)
+    state = hass.states.get(head)
+    assert state.attributes["recommended"] == 3.0
+    assert state.attributes["recommendation"] in ("backup", "target")
+    assert state.attributes["reason"]
+
 
 async def test_no_manual_valve_with_a_valve_sensor(hass: HomeAssistant) -> None:
     _set_house(hass)

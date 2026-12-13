@@ -2,6 +2,11 @@ import pytest
 
 from custom_components.climate_mesh.core.radiator import (
     Radiator,
+    advise_head,
+    advise_valve,
+    head_level_for,
+    head_opening,
+    head_setpoint,
     log_mean_excess,
     share_of_meter,
 )
@@ -36,3 +41,39 @@ def test_meter_share():
     assert share_of_meter(500, 2000, 4000) == 1000
     assert share_of_meter(0, 2000, 4000) == 0
     assert share_of_meter(500, 0, 4000) == 0
+
+
+def test_thermostatic_head_scale() -> None:
+    assert head_setpoint(0) == 7.0  # frost mark
+    assert head_setpoint(3) == 20.0
+    assert head_setpoint(3.5) == 22.0
+    assert head_setpoint(9) == 28.0
+
+
+def test_thermostatic_head_opening() -> None:
+    # Level 3 holds 20 °C: fully open 2 K below, closed at the set point
+    assert head_opening(3, 17.0) == 1.0
+    assert head_opening(3, 18.0) == 1.0
+    assert head_opening(3, 19.0) == 0.5
+    assert head_opening(3, 20.5) == 0.0
+    assert head_opening(0, 15.0) == 0.0  # frost mark in a heated room
+
+
+def test_head_advice() -> None:
+    assert head_level_for(20.0) == 3.0
+    assert head_level_for(21.0) == 3.0  # 3.25 rounds to a half step
+    assert head_level_for(22.0) == 3.5
+    advice = advise_head(22.0, backup=False)
+    assert (advice.value, advice.key) == (3.5, "target")
+    advice = advise_head(22.0, backup=True)
+    assert (advice.value, advice.key) == (3.0, "backup")
+
+
+def test_valve_advice() -> None:
+    assert advise_valve(None, None, 21.0, backup=False) is None
+    open_more = advise_valve(30, 19.5, 21.0, backup=False)
+    assert (open_more.value, open_more.key) == (60, "open")
+    close = advise_valve(80, 22.5, 21.0, backup=False)
+    assert (close.value, close.key) == (50, "close")
+    keep = advise_valve(40, 21.1, 21.0, backup=False)
+    assert (keep.value, keep.key) == (40, "keep")

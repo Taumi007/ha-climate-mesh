@@ -48,6 +48,7 @@ main { flex: 1; min-height: 0; position: relative; }
 /* Rooms */
 .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--cm-div); background: var(--cm-card); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.chip.act { min-height: 44px; color: var(--primary-color); }
 .chip.heat { color: var(--cm-heat); }
 .chip.cool { color: var(--cm-cool); }
 .chip.warn { color: var(--cm-warn); }

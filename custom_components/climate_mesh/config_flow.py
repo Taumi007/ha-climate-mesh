@@ -61,6 +61,7 @@ from .const import (
     CONF_QUIET_START,
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
+    CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_VALVE,
     CONF_RADON,
@@ -89,6 +90,8 @@ from .const import (
     DEFAULT_REMINDER_LEVEL,
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
+    MANUAL_HEAD,
+    MANUAL_VALVE,
     NAME,
     OUTSIDE,
     SECTION_AIR,
@@ -403,6 +406,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                         min=1.0, max=1.6, step=0.01, mode=selector.NumberSelectorMode.BOX
                     )
                 ),
+                vol.Optional(
+                    CONF_RAD_MANUAL, default=rad.get(CONF_RAD_MANUAL, MANUAL_VALVE)
+                ): _choice([MANUAL_VALVE, MANUAL_HEAD], CONF_RAD_MANUAL),
             }
         ),
         {"collapsed": True},
