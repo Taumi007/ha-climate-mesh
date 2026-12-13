@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-beta.2
+
+- Keine Deprecation-Warnungen mehr unter Home Assistant 2026.12: Thermostat
+  nutzt `native_*`-Temperaturen, Raum-Geräte verweisen per `via_device_id`
+  auf das Haus-Gerät, Gerätesuche per `async_get_device_by_identifier`.
+  Ältere Versionen werden weiter unterstützt.
+- CI testet zusätzlich gegen das aktuelle Home Assistant (Python 3.14).
+
 ## 0.1.0-beta.1
 
 Erste Beta im **Schattenmodus**: ClimateMesh rechnet und entscheidet, steuert

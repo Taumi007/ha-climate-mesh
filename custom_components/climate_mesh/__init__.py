@@ -9,6 +9,7 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_AREA, DOMAIN, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
+from .entity import hub_device_info
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -27,6 +28,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
         if subentry.subentry_type == SUBENTRY_ROOM:
             hub.add_room(subentry)
     hub.configuration = _configuration(entry)
+    # Register the hub device first so room devices can link to it by id.
+    hub.device_id = (
+        dr.async_get(hass)
+        .async_get_or_create(config_entry_id=entry.entry_id, **hub_device_info(entry.entry_id))
+        .id
+    )
     entry.runtime_data = hub
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -43,7 +50,10 @@ def _assign_areas(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
     registry = dr.async_get(hass)
     for subentry_id, room in entry.runtime_data.rooms.items():
         area_id = room.subentry.data.get(CONF_AREA)
-        device = registry.async_get_device(identifiers={(DOMAIN, subentry_id)})
+        if hasattr(registry, "async_get_device_by_identifier"):  # 2026.11+
+            device = registry.async_get_device_by_identifier((DOMAIN, subentry_id), entry.entry_id)
+        else:
+            device = registry.async_get_device(identifiers={(DOMAIN, subentry_id)})
         if area_id and device is not None and device.area_id is None:
             registry.async_update_device(device.id, area_id=area_id)
 

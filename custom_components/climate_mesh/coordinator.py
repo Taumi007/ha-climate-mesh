@@ -279,6 +279,7 @@ class ClimateMeshHub:
         self.snapshot = HubSnapshot()
         self.heat_pump_model = HeatPumpModel()
         self.configuration: tuple = ()
+        self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
 

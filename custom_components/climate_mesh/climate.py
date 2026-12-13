@@ -27,6 +27,9 @@ from .coordinator import PRESET_OFFSETS, RoomController
 from .core.hvac_mode import Demand
 from .entity import RoomEntity
 
+# Home Assistant 2026.12+ exposes temperatures as native_* properties.
+NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_current_temperature")
+
 MIN_TEMP = 5.0
 MAX_TEMP = 30.0
 MIN_BAND = 1.0  # cooling setpoint stays at least this far above heating
@@ -46,7 +49,6 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
     """The one thermostat of a room."""
 
     _attr_name = None  # the device name is enough
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT, HVACMode.COOL, HVACMode.HEAT_COOL]
     _attr_preset_modes = list(PRESET_OFFSETS)
     _attr_min_temp = MIN_TEMP
@@ -77,16 +79,13 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
     def preset_mode(self) -> str:
         return self.room.targets.preset
 
-    @property
-    def current_temperature(self) -> float | None:
+    # Temperatures. Home Assistant 2026.12 renamed these to native_*; the
+    # values are produced once and exposed under the names the running
+    # release expects, so neither old nor new releases log a deprecation.
+    def _current_temperature(self) -> float | None:
         return self.room.snapshot.temperature
 
-    @property
-    def current_humidity(self) -> float | None:
-        return self.room.snapshot.humidity
-
-    @property
-    def target_temperature(self) -> float | None:
+    def _target_temperature(self) -> float | None:
         targets = self.room.targets
         if self.hvac_mode == HVACMode.HEAT:
             return targets.heat_setpoint
@@ -94,13 +93,28 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             return targets.cool_setpoint
         return None
 
-    @property
-    def target_temperature_low(self) -> float | None:
+    def _target_temperature_low(self) -> float | None:
         return self.room.targets.heat_setpoint
 
-    @property
-    def target_temperature_high(self) -> float | None:
+    def _target_temperature_high(self) -> float | None:
         return self.room.targets.cool_setpoint
+
+    if NATIVE_TEMPERATURES:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+        native_current_temperature = property(_current_temperature)
+        native_target_temperature = property(_target_temperature)
+        native_target_temperature_low = property(_target_temperature_low)
+        native_target_temperature_high = property(_target_temperature_high)
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+        current_temperature = property(_current_temperature)
+        target_temperature = property(_target_temperature)
+        target_temperature_low = property(_target_temperature_low)
+        target_temperature_high = property(_target_temperature_high)
+
+    @property
+    def current_humidity(self) -> float | None:
+        return self.room.snapshot.humidity
 
     @property
     def hvac_action(self) -> HVACAction | None:
