@@ -155,3 +155,13 @@ def test_purifier() -> None:
     critical = PurifierInputs({"pm25": 3}, quiet_hours=True, night_max_percentage=10)
     assert plan_purifier(critical).percentage == 10
     assert plan_purifier(PurifierInputs({"pm25": 2}, presets=presets)).percentage == 70
+    # Probably droplets: limited even in daytime, instead of Auto or 70 %
+    wet = plan_purifier(
+        PurifierInputs({"pm25": 3}, presets=presets, droplets=True, night_max_percentage=20)
+    )
+    assert wet.on and wet.percentage == 20 and wet.preset is None
+    # Throttled while the humidifier runs, whatever the pollutant
+    both = PurifierInputs(
+        {"pm25": 3, "voc": 3}, presets=presets, droplets=True, night_max_percentage=20
+    )
+    assert plan_purifier(both).percentage == 20

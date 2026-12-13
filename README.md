@@ -66,8 +66,9 @@ Luftreiniger, Lüfter; Ruhezeiten.
   den Ruhezeiten.
 * **Luftreiniger**: an bei erhöhtem PM2.5 oder VOC (Auto); nachts höchstens
   die Stufe aus **Luftreiniger max. Stufe nachts** (Standard 2). Solange der
-  Befeuchter läuft und 15 min danach zählt PM2.5 nicht – seine Tröpfchen
-  sehen für Feinstaubsensoren wie Staub aus.
+  Befeuchter läuft und 15 min danach gilt PM2.5 als wahrscheinlich
+  Tröpfchen: der Luftreiniger bleibt dann auf die Nachtstufe gedrosselt, und
+  Luftqualität und Lüftungserinnerung ignorieren PM2.5.
 * **Schutz**: nur Änderungen werden gesendet; Ein/Aus höchstens alle 10 min
   (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
   60 min Vorrang.

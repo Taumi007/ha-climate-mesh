@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.3
+
+- Luftreiniger schaltet bei PM2.5 wieder selbst ein, auch während der
+  Befeuchter läuft – solange der Befeuchter läuft (und 15 min danach) aber
+  immer höchstens mit der Nachtstufe. Luftqualität und
+  Lüftungserinnerung ignorieren PM2.5 in dieser Zeit weiterhin.
+
 ## 0.3.0-beta.2
 
 - Befeuchter: zuerst nur einschalten, Sollwert und Modus folgen, sobald er

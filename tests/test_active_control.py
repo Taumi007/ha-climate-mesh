@@ -218,12 +218,16 @@ async def test_humidifier_droplets_and_night_level(
     )
     assert hass.states.get(select).attributes["purifier"]["plan"]["percentage"] == 10
 
-    # The humidifier runs: its droplets are not fine dust
+    # The humidifier runs: PM2.5 is probably droplets. The purifier still runs,
+    # limited; air quality and the reminder ignore PM2.5.
     hass.states.async_set("humidifier.bedroom", "on", HUMIDIFIER[1])
     await hass.async_block_till_done()
-    assert hass.states.get(select).attributes["purifier"]["plan"] == {"state": "off"}
+    purifier = hass.states.get(select).attributes["purifier"]
+    assert purifier["plan"] == {"state": "on", "percentage": 10}
+    assert "humidifier running" in purifier["reason"]
     quality = hass.states.get("sensor.schlafzimmer_air_quality")
     assert quality.attributes["pm25_ignored_humidifier"] is True
+    assert quality.state == "good"
 
     # 15 min after it stopped, PM2.5 counts again
     hass.states.async_set("humidifier.bedroom", "off", HUMIDIFIER[1])

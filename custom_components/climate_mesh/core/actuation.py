@@ -293,6 +293,9 @@ class PurifierInputs:
     currently_on: bool = False
     presets: tuple[str, ...] = ()
     night_max_percentage: int | None = None  # speed limit during quiet hours
+    # The humidifier runs (its droplets read as PM2.5): filter, but not harder
+    # than the night limit, whatever the pollutant.
+    droplets: bool = False
 
 
 FILTERABLE = ("pm25", "voc")
@@ -306,6 +309,12 @@ def plan_purifier(inp: PurifierInputs) -> PurifierCommand:
             return PurifierCommand(False, reason="air clean again")
         return PurifierCommand(False, reason="air clean")
     what = ", ".join(n.upper().replace("PM25", "PM2.5") for n in names)
+    if inp.droplets and inp.night_max_percentage is not None:
+        # While the humidifier runs the purifier stays throttled.
+        pct = inp.night_max_percentage
+        return PurifierCommand(
+            True, percentage=pct, reason=f"{what} raised, humidifier running (max {pct} %)"
+        )
     if inp.quiet_hours:
         pct = 20 if worst < 3 else 40
         if inp.night_max_percentage is not None:

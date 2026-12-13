@@ -210,6 +210,7 @@ class RoomSnapshot:
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
+    pm25_raw_level: int | None = None  # level of the ignored PM2.5 reading
     ventilation_recommended: bool = False
 
     quiet_hours: bool = False
@@ -746,8 +747,11 @@ class RoomController:
         # --- Air quality ------------------------------------------------------
         pm25 = _float(hass, self.sensors.get(CONF_PM25), now)
         if pm25 is not None and self._humidifier_droplets(now):
-            pm25 = None  # water droplets of the humidifier read as fine dust
+            # Water droplets of the humidifier read as fine dust: they are no
+            # reason to air the room; the purifier still sees them (limited).
+            snap.pm25_raw_level = int(air_quality.PM25.level(pm25))
             snap.pm25_ignored = True
+            pm25 = None
         snap.air_quality = air_quality.assess(
             co2=_float(hass, self.sensors.get(CONF_CO2), now),
             pm25=pm25,
@@ -981,12 +985,24 @@ class RoomController:
                 hum.reason,
             )
 
-        if (control := self.controls.get("purifier")) is not None and snap.air_quality:
+        if (control := self.controls.get("purifier")) is not None and (
+            snap.air_quality or snap.pm25_raw_level is not None
+        ):
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
             pur = actuation.plan_purifier(
                 actuation.PurifierInputs(
-                    levels={k: int(v) for k, v in snap.air_quality.by_pollutant.items()},
+                    levels={
+                        **(
+                            {k: int(v) for k, v in snap.air_quality.by_pollutant.items()}
+                            if snap.air_quality
+                            else {}
+                        ),
+                        **(
+                            {"pm25": snap.pm25_raw_level} if snap.pm25_raw_level is not None else {}
+                        ),
+                    },
+                    droplets=snap.pm25_ignored,
                     quiet_hours=snap.quiet_hours,
                     currently_on=state is not None and state.state == STATE_ON,
                     presets=tuple(attrs.get("preset_modes") or ()),
