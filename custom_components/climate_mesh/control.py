@@ -5,6 +5,9 @@
 * A change made by someone else (app, remote, another automation) pauses
   control of that device for ``OVERRIDE_SECONDS``. Changes shortly after
   our own command are treated as the device confirming it.
+* One command at a time per device: the next only once the device reported
+  the last one (ESPHome units build each command from their last reported
+  state, so a quick second command undoes the first).
 * Commands run in the background; a failing device is logged, not fatal.
 """
 
@@ -94,6 +97,7 @@ class DeviceControl:
         self._busy = False
         self._retry_at: datetime | None = None
         self._last_diff: dict[str, Any] = {}
+        self._awaiting: dict[str, Any] = {}
         self._switched_to: str | None = None
         self._fallbacks = 0
 
@@ -161,10 +165,14 @@ class DeviceControl:
             return  # keep the error status until the retry
         self._retry_at = None
         if (
-            diff == self._last_diff
+            self._awaiting
             and self.last_command_at is not None
             and (now - self.last_command_at).total_seconds() < COMMAND_GRACE_SECONDS
+            and differences(state, self._awaiting)
         ):
+            # Never send before the device confirmed the last command: an
+            # ESPHome unit builds each command from its last reported state,
+            # so a second one would undo a first that is still in flight.
             self.status = "waiting for the device"
             return
         switching = "state" in diff and _is_active(str(diff["state"])) != _is_active(state.state)
@@ -220,6 +228,7 @@ class DeviceControl:
         self.last_command = dict(desired)
         self.last_command_at = now
         self._last_diff = diff
+        self._awaiting = sent_fields(calls)
         previous_switch = self.last_switch_at
         if switching:
             self.last_switch_at = now
@@ -254,10 +263,20 @@ class DeviceControl:
 # --- Service calls per device type ------------------------------------------
 
 
+def sent_fields(calls: list[ServiceCall]) -> dict[str, Any]:
+    """The device fields the calls set, to wait for their confirmation."""
+    fields: dict[str, Any] = {}
+    for call in calls:
+        if call.service == "turn_off":
+            fields["state"] = STATE_OFF
+        for key, value in call.data.items():
+            fields["state" if key == "hvac_mode" else key] = value
+    return fields
+
+
 def climate_calls(
     entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
 ) -> list[ServiceCall]:
-    calls: list[ServiceCall] = []
     mode = desired.get("state")
     if "state" in diff:
         # Mode and setpoint in one command, the rest once the device follows:
@@ -267,13 +286,12 @@ def climate_calls(
             data = {"hvac_mode": mode, "temperature": desired["temperature"]}
             return [ServiceCall("climate", "set_temperature", data)]
         return [ServiceCall("climate", "set_hvac_mode", {"hvac_mode": mode})]
+    # One setting per command; the next once the device has confirmed it.
     if "temperature" in diff:
-        calls.append(
-            ServiceCall("climate", "set_temperature", {"temperature": desired["temperature"]})
-        )
+        return [ServiceCall("climate", "set_temperature", {"temperature": desired["temperature"]})]
     if "fan_mode" in diff:
-        calls.append(ServiceCall("climate", "set_fan_mode", {"fan_mode": desired["fan_mode"]}))
-    return calls
+        return [ServiceCall("climate", "set_fan_mode", {"fan_mode": desired["fan_mode"]})]
+    return []
 
 
 def humidifier_calls(

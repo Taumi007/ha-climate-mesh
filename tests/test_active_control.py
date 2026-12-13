@@ -144,6 +144,32 @@ async def test_active_heats_with_split_and_radiator_backup(
     }
 
 
+async def test_split_settings_one_at_a_time(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    # Heating already, but with the wrong setpoint and fan
+    _devices(hass, split=("heat", {**SPLIT[1], "temperature": 18, "fan_mode": "high"}))
+    await _setup(hass)
+    services = _mock_services(hass)
+    await _activate(hass)
+    split = _sent(services, "climate.bedroom_split")
+    assert split == {"climate.set_temperature": {"temperature": 21.0}}
+
+    # Nothing more until the unit reports the new setpoint
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "climate.set_fan_mode" not in _sent(services, "climate.bedroom_split")
+
+    _devices(hass, split=("heat", {**SPLIT[1], "temperature": 21, "fan_mode": "high"}))
+    await hass.async_block_till_done()
+    assert _sent(services, "climate.bedroom_split")["climate.set_fan_mode"] == {
+        "fan_mode": "medium"
+    }
+
+
 async def test_split_falling_back_is_retried(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

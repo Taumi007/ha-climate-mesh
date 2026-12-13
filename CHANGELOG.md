@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-beta.3
+
+- **Ein Befehl nach dem anderen**: ClimateMesh schickt einem Klimagerät den
+  nächsten Befehl erst, wenn das Gerät den vorigen zurückgemeldet hat – auch
+  wenn sich nur Solltemperatur und Lüfter ändern. Ein ESP in der Klimaanlage
+  baut jeden Befehl aus dem zuletzt gemeldeten Zustand; ein zweiter Befehl
+  vor der Rückmeldung macht den ersten sonst wieder rückgängig.
+
 ## 0.5.0-beta.2
 
 - **Split-Klimageräte schalten zuverlässig ein**: Betriebsart und
