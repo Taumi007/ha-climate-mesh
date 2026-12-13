@@ -117,14 +117,18 @@ async def test_active_heats_with_split_and_radiator_backup(
     assert radiator["climate.set_temperature"] == {"temperature": 19.0}
 
     humidifier = _sent(services, "humidifier.bedroom")
-    assert "humidifier.turn_on" in humidifier
+    assert list(humidifier) == ["humidifier.turn_on"]  # settings follow once it is on
+    hass.states.async_set("humidifier.bedroom", "on", HUMIDIFIER[1])
+    await hass.async_block_till_done()
+    humidifier = _sent(services, "humidifier.bedroom")
     assert humidifier["humidifier.set_humidity"]["humidity"] <= 45
 
     # Clean air: the purifier stays off, nothing sent
     assert _sent(services, "fan.bedroom_purifier") == {}
 
     select = hass.states.get("select.schlafzimmer_control")
-    assert select.attributes["split"]["status"].startswith("sent")
+    status = select.attributes["split"]["status"]
+    assert status.startswith("sent") or status == "waiting for the device"
     assert hass.states.get("climate.schlafzimmer").attributes["shadow_mode"] is False
 
 

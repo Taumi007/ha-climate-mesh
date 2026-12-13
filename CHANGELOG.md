@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.2
+
+- Befeuchter: zuerst nur einschalten, Sollwert und Modus folgen, sobald er
+  „an“ meldet (der Levoit lehnt Einstellungen direkt nach dem Einschalten ab).
+- Gewartet wird nur, wenn genau dieselbe Änderung bereits gesendet wurde.
+
 ## 0.3.0-beta.1
 
 Phase 3: Zeitpläne, PV-Bonus, Tarife, Lüftungserinnerung.

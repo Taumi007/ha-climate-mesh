@@ -90,6 +90,7 @@ class DeviceControl:
         self._contexts: set[str] = set()
         self._busy = False
         self._retry_at: datetime | None = None
+        self._last_diff: dict[str, Any] = {}
 
     # --- Override detection -------------------------------------------------
 
@@ -153,7 +154,7 @@ class DeviceControl:
             return  # keep the error status until the retry
         self._retry_at = None
         if (
-            desired == self.last_command
+            diff == self._last_diff
             and self.last_command_at is not None
             and (now - self.last_command_at).total_seconds() < COMMAND_GRACE_SECONDS
         ):
@@ -178,6 +179,7 @@ class DeviceControl:
         self._contexts = {context.id}
         self.last_command = dict(desired)
         self.last_command_at = now
+        self._last_diff = diff
         previous_switch = self.last_switch_at
         if switching:
             self.last_switch_at = now
@@ -234,9 +236,11 @@ def humidifier_calls(
 ) -> list[ServiceCall]:
     if desired.get("state") == STATE_OFF:
         return [ServiceCall("humidifier", "turn_off", {})] if "state" in diff else []
-    calls: list[ServiceCall] = []
     if "state" in diff:
-        calls.append(ServiceCall("humidifier", "turn_on", {}))
+        # Some humidifiers (Levoit) refuse settings right after power on: the
+        # target and mode follow once the device reports it is on.
+        return [ServiceCall("humidifier", "turn_on", {})]
+    calls: list[ServiceCall] = []
     if "humidity" in diff:
         calls.append(ServiceCall("humidifier", "set_humidity", {"humidity": desired["humidity"]}))
     if "mode" in diff:
