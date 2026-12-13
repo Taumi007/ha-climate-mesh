@@ -139,6 +139,9 @@ export class RoomSheet {
       );
     }
 
+    // Hand-operated radiator valve
+    if (room.entities.radiator_valve) out.push(this.valve(room));
+
     // Readings and flags
     const e = room.entities;
     const rows = [];
@@ -237,6 +240,37 @@ export class RoomSheet {
       h("button", { class: "icon-btn", onclick: () => change(-step) }, icon("minus")),
       h("span", { class: `val ${pending ? "pending" : ""}` }, this.p.fmt(value, 1, "°")),
       h("button", { class: "icon-btn", onclick: () => change(step) }, icon("plus")));
+  }
+
+  valve(room) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const id = room.entities.radiator_valve;
+    const s = state(this.hass, id);
+    const key = `${room.id}:valve`;
+    const pending = this.pending[key];
+    const value = pending ?? num(s?.state);
+    const power = state(this.hass, room.entities.radiator_power);
+    const change = (delta) => {
+      const base = this.pending[key] ?? num(s?.state) ?? 50;
+      this.pending[key] = Math.min(100, Math.max(0, Math.round((base + delta) / 10) * 10));
+      this.p.renderSheet();
+      clearTimeout(this.valveTimer);
+      this.valveTimer = setTimeout(async () => {
+        await this.call("number", "set_value", { entity_id: id, value: this.pending[key] });
+        delete this.pending[key];
+        this.p.renderSheet();
+      }, 700);
+    };
+    return h("div", { class: "section" },
+      h("h3", {}, t.valve),
+      h("div", { class: "stepper" },
+        h("span", { class: "lbl" }, t.valve_open),
+        h("button", { class: "icon-btn", title: "−10 %", onclick: () => change(-10) }, icon("minus")),
+        h("span", { class: `val ${pending !== undefined ? "pending" : ""}` }, fmt(value, 0, " %")),
+        h("button", { class: "icon-btn", title: "+10 %", onclick: () => change(10) }, icon("plus"))),
+      power ? h("div", { class: "list" }, this.row("radiator", t.valve_output, fmt(num(power.state), 0, " W"), room.entities.radiator_power)) : null,
+      h("div", { class: "hint" }, t.valve_hint));
   }
 
   async sendTargets(room, info) {

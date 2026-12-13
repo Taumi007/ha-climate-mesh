@@ -149,6 +149,7 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         attrs_fn=lambda s: {
             "method": s.radiator_method,
             "valve": None if s.radiator_valve is None else round(s.radiator_valve * 100),
+            "valve_set_by_hand": s.radiator_valve_by_hand,
         },
         exists_fn=lambda r: r.radiator is not None,
     ),

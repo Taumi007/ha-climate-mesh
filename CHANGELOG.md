@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0-beta.4
+
+- **Handventile**: Räume mit Heizkörper-Nennleistung, aber ohne Ventilsensor
+  (z. B. Bad EG, Klo OG, Keller Papa, Waschküche) bekommen die Entität
+  **Heizkörperventil (von Hand)** (0–100 %). Im Raumblatt der Oberfläche gibt
+  es dafür +/− in 10-%-Schritten samt geschätzter Leistung. Damit rechnet die
+  Wärmeleistung des Heizkörpers mit der eingestellten Öffnung; bisher gab es
+  für diese Räume keine Schätzung. Der Wert bleibt über Neustarts erhalten.
+- Das Attribut `valve_set_by_hand` am Sensor „Wärmeleistung Heizkörper“
+  zeigt, ob die Öffnung von Hand eingegeben ist.
+
 ## 0.5.0-beta.3
 
 - **Ein Befehl nach dem anderen**: ClimateMesh schickt einem Klimagerät den

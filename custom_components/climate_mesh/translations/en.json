@@ -206,7 +206,7 @@
                 "exponent": "Radiator exponent"
               },
               "data_description": {
-                "valve": "Sensor with the valve opening in % (Tado: \"heating power\").",
+                "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others."
               }
@@ -290,7 +290,7 @@
                 "exponent": "Radiator exponent"
               },
               "data_description": {
-                "valve": "Sensor with the valve opening in % (Tado: \"heating power\").",
+                "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others."
               }
@@ -502,6 +502,9 @@
     "number": {
       "purifier_night_level": {
         "name": "Air purifier max. level at night"
+      },
+      "radiator_valve": {
+        "name": "Radiator valve (set by hand)"
       }
     }
   },

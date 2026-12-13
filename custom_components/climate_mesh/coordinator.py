@@ -215,6 +215,7 @@ class RoomSnapshot:
     heat_pump_heat_cost: float | None = None
 
     radiator_valve: float | None = None
+    radiator_valve_by_hand: bool = False
     radiator_power: float | None = None
     radiator_method: str | None = None
     radiator_weight: float = 0.0
@@ -703,6 +704,8 @@ class RoomController:
             )
         )
         self.purifier_night_level = DEFAULT_PURIFIER_NIGHT_LEVEL
+        # Opening of a hand-operated valve in % (no valve sensor): set by the user.
+        self.manual_valve: float | None = None
         self._trim_at: datetime | None = None
         self.plan: dict[str, tuple[Desired, str]] = {}
         self.controls: dict[str, DeviceControl] = {}
@@ -733,6 +736,11 @@ class RoomController:
     @property
     def has_heat_pump(self) -> bool:
         return bool(self.heat_pump.get(CONF_HP_CLIMATE) or self.heat_pump.get(CONF_HP_POWER))
+
+    @property
+    def has_manual_valve(self) -> bool:
+        """A radiator with known output whose valve is set by hand."""
+        return self.radiator is not None and not self.radiator_conf.get(CONF_RAD_VALVE)
 
     @property
     def has_radiator(self) -> bool:
@@ -850,9 +858,14 @@ class RoomController:
                 snap.heat_pump_heat_cost = heat_pump_heat_cost(price, snap.heat_pump_cop)
 
         # --- Radiator ---------------------------------------------------------
-        valve_pct = _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
+        valve_pct = (
+            self.manual_valve
+            if self.has_manual_valve
+            else _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
+        )
         if valve_pct is not None:
             snap.radiator_valve = min(max(valve_pct / 100.0, 0.0), 1.0)
+            snap.radiator_valve_by_hand = self.has_manual_valve
         if self.radiator is not None and snap.radiator_valve is not None:
             if hub.heating_pump_on is False:
                 snap.radiator_power = 0.0

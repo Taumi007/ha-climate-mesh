@@ -24,10 +24,12 @@ Wettervorhersage; Fernwärme (Leistung des Wärmezählers, Heizkreispumpe, Vor-
 und Rücklauftemperatur); Netz- und PV-Leistung; Strompreis, Einspeisevergütung,
 Fernwärmepreis.
 
-**Raum** (je Raum): Temperatur (plus Ersatzsensoren), Feuchte, CO₂, PM2.5, VOC,
-Radon; Fenster, Außentüren, Innentüren; Split-Klima mit Leistungsmessung;
+**Raum** (je Raum): Temperatur und Feuchte (je plus Ersatzsensoren), CO₂, PM2.5,
+VOC, Radon; Fenster, Außentüren, Innentüren; Split-Klima mit Leistungsmessung;
 Heizkörperthermostat mit Ventilöffnung und Nennleistung; Befeuchter,
-Luftreiniger, Lüfter; Ruhezeiten.
+Luftreiniger, Lüfter; Ruhezeiten. Ein Heizkörper mit Handventil bekommt nur
+die Nennleistung; seine Öffnung stellst du an der Entität „Heizkörperventil
+(von Hand)“ oder im Raumblatt der Oberfläche ein.
 
 ## Entitäten pro Raum
 

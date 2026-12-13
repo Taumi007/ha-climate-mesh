@@ -82,8 +82,11 @@ async def _setup(
     *,
     schedule: dict | None = None,
     notifications: dict | None = None,
+    radiator: dict | None = None,
 ) -> MockConfigEntry:
     room = {**BEDROOM, "schedule": {**BEDROOM["schedule"], **(schedule or {})}}
+    if radiator is not None:
+        room["radiator"] = radiator
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="ClimateMesh",
@@ -188,6 +191,42 @@ async def test_window_and_co2_react(hass: HomeAssistant) -> None:
     assert hass.states.get("binary_sensor.schlafzimmer_window_open").state == "on"
     assert hass.states.get("binary_sensor.schlafzimmer_ventilation_recommended").state == "off"
     assert hass.states.get("sensor.schlafzimmer_recommended_source").state == "none"
+
+
+async def test_hand_operated_valve(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    await _setup(hass, radiator={"nominal_power": 900, "exponent": 1.3})
+
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.state == "unknown"  # nothing entered yet
+    valve = "number.schlafzimmer_radiator_valve_set_by_hand"
+    assert hass.states.get(valve).state == "unknown"
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": valve, "value": 50}, blocking=True
+    )
+    await hass.async_block_till_done()
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.attributes["method"] == "en442"
+    assert radiator.attributes["valve"] == 50
+    assert radiator.attributes["valve_set_by_hand"] is True
+    half = float(radiator.state)
+    assert half > 0
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": valve, "value": 100}, blocking=True
+    )
+    await hass.async_block_till_done()
+    full = float(hass.states.get("sensor.schlafzimmer_radiator_heat_output").state)
+    assert abs(full - 2 * half) < 2
+
+
+async def test_no_manual_valve_with_a_valve_sensor(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    await _setup(hass)
+    assert hass.states.get("number.schlafzimmer_radiator_valve_set_by_hand") is None
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.attributes["valve_set_by_hand"] is False
 
 
 async def test_fallback_temperature_and_setpoint(hass: HomeAssistant) -> None:
