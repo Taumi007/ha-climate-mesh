@@ -162,6 +162,7 @@
               "data": {
                 "temperature": "Temperature",
                 "temperature_fallbacks": "Fallback temperature sensors",
+                "humidity_fallbacks": "Fallback humidity sensors",
                 "humidity": "Humidity",
                 "co2": "CO₂",
                 "pm25": "PM2.5",
@@ -170,6 +171,7 @@
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
+                "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "voc": "Thresholds follow Dyson's 0–10 index."
               }
             },
@@ -244,6 +246,7 @@
               "data": {
                 "temperature": "Temperature",
                 "temperature_fallbacks": "Fallback temperature sensors",
+                "humidity_fallbacks": "Fallback humidity sensors",
                 "humidity": "Humidity",
                 "co2": "CO₂",
                 "pm25": "PM2.5",
@@ -252,6 +255,7 @@
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
+                "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "voc": "Thresholds follow Dyson's 0–10 index."
               }
             },

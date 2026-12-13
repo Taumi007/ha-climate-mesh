@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0-beta.2
+
+- **Split-Klimageräte schalten zuverlässig ein**: Betriebsart und
+  Solltemperatur gehen jetzt in einem einzigen Befehl an das Gerät, Lüfter
+  und weitere Einstellungen erst, wenn das Gerät den Betrieb übernommen hat.
+  Manche Geräte (TCL über ESPHome) verwerfen das Einschalten, wenn mehrere
+  Befehle direkt hintereinander kommen.
+- Fällt ein Gerät nach dem Einschalten von selbst wieder auf „aus“ zurück,
+  blockiert die Mindestlaufzeit nicht mehr: ClimateMesh versucht es nach rund
+  zwei Minuten erneut, nach drei Fehlversuchen pausiert es 15 Minuten und
+  meldet „device did not keep …“.
+- Neues Feld **Ersatz-Feuchtesensoren** je Raum: hängt der Feuchtesensor
+  oder ist er nicht erreichbar, wird der erste aktuelle Ersatzsensor
+  verwendet (wie bei der Temperatur).
+
 ## 0.5.0-beta.1
 
 Eigene Oberfläche: **ClimateMesh** in der Seitenleiste, für die HA-App am

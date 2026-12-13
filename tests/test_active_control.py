@@ -108,10 +108,8 @@ async def test_active_heats_with_split_and_radiator_backup(
     await _activate(hass)
 
     split = _sent(services, "climate.bedroom_split")
-    assert split["climate.set_hvac_mode"] == {"hvac_mode": "heat"}
-    # 1 K below setpoint -> medium; the target is already 21, so not resent
-    assert split["climate.set_fan_mode"] == {"fan_mode": "medium"}
-    assert "climate.set_temperature" not in split
+    # Mode and setpoint in one command; nothing else until the unit follows
+    assert split == {"climate.set_temperature": {"hvac_mode": "heat", "temperature": 21.0}}
 
     radiator = _sent(services, "climate.bedroom_radiator")
     assert radiator["climate.set_temperature"] == {"temperature": 19.0}
@@ -119,6 +117,9 @@ async def test_active_heats_with_split_and_radiator_backup(
     humidifier = _sent(services, "humidifier.bedroom")
     assert list(humidifier) == ["humidifier.turn_on"]  # settings follow once it is on
     hass.states.async_set("humidifier.bedroom", "on", HUMIDIFIER[1])
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
     await hass.async_block_till_done()
     humidifier = _sent(services, "humidifier.bedroom")
     assert humidifier["humidifier.set_humidity"]["humidity"] <= 45
@@ -128,8 +129,71 @@ async def test_active_heats_with_split_and_radiator_backup(
 
     select = hass.states.get("select.schlafzimmer_control")
     status = select.attributes["split"]["status"]
-    assert status.startswith("sent") or status == "waiting for the device"
+    assert status.startswith("sent") or "waiting" in status or "fell back" in status
     assert hass.states.get("climate.schlafzimmer").attributes["shadow_mode"] is False
+
+    # The unit reports heating; the fan follows once it has settled
+    _devices(hass, split=("heat", SPLIT[1]))
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    # 1 K below setpoint -> medium
+    assert _sent(services, "climate.bedroom_split")["climate.set_fan_mode"] == {
+        "fan_mode": "medium"
+    }
+
+
+async def test_split_falling_back_is_retried(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    await _activate(hass)
+
+    def commands() -> list:
+        return [
+            c
+            for c in services["climate.set_temperature"]
+            if c.data["entity_id"] == "climate.bedroom_split"
+        ]
+
+    sent = len(commands())
+    assert sent == 1
+
+    def status() -> str:
+        return hass.states.get("select.schlafzimmer_control").attributes["split"]["status"]
+
+    for _ in range(3):
+        # The unit takes the command, then drops back to off on its own
+        _devices(hass, split=("heat", SPLIT[1]))
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(seconds=5))
+        _devices(hass)
+        await hass.async_block_till_done()
+        assert "minimum cycle" not in status()
+        assert "manual override" not in status()
+        freezer.tick(timedelta(minutes=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert len(commands()) == sent + 1
+        assert commands()[-1].data["hvac_mode"] == "heat"
+        sent += 1
+
+    # One more fall-back: give up for a while instead of hammering the unit
+    _devices(hass, split=("heat", SPLIT[1]))
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=5))
+    _devices(hass)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert status().startswith("error: device did not keep heat")
+    assert len(commands()) == sent
 
 
 async def test_minimum_cycle_and_window(
@@ -145,6 +209,7 @@ async def test_minimum_cycle_and_window(
     _devices(hass, split=("heat", {**SPLIT[1], "fan_mode": "medium"}))
     await hass.async_block_till_done()
     services["climate.set_hvac_mode"].clear()
+    services["climate.set_temperature"].clear()
 
     # Room overheats right away: wants off, but the minimum cycle holds it
     hass.states.async_set("sensor.bedroom_temperature", "23.0", {"unit_of_measurement": "°C"})

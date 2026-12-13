@@ -34,6 +34,7 @@ BEDROOM = {
         "temperature": "sensor.bedroom_temperature",
         "temperature_fallbacks": ["sensor.bedroom_air_temperature"],
         "humidity": "sensor.bedroom_humidity",
+        "humidity_fallbacks": ["sensor.bedroom_air_humidity"],
         "co2": "sensor.bedroom_co2",
         "pm25": "sensor.bedroom_pm25",
     },
@@ -61,6 +62,7 @@ def _set_house(hass: HomeAssistant, **overrides) -> None:
         "sensor.bedroom_temperature": ("20.0", {"unit_of_measurement": "°C"}),
         "sensor.bedroom_air_temperature": ("20.4", {"unit_of_measurement": "°C"}),
         "sensor.bedroom_humidity": ("35.5", {"unit_of_measurement": "%"}),
+        "sensor.bedroom_air_humidity": ("41.0", {"unit_of_measurement": "%"}),
         "sensor.bedroom_co2": ("680", {"unit_of_measurement": "ppm"}),
         "sensor.bedroom_pm25": ("0", {"unit_of_measurement": "µg/m³"}),
         "binary_sensor.bedroom_window": ("off", {}),
@@ -197,6 +199,10 @@ async def test_fallback_temperature_and_setpoint(hass: HomeAssistant) -> None:
     state = hass.states.get("sensor.schlafzimmer_temperature")
     assert float(state.state) == 20.4
     assert state.attributes["source"] == "sensor.bedroom_air_temperature"
+
+    hass.states.async_set("sensor.bedroom_humidity", "unavailable")
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.schlafzimmer_humidity").state) == 41.0
 
     await hass.services.async_call(
         "climate",

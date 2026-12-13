@@ -60,6 +60,7 @@ from .const import (
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
+    CONF_HUMIDITY_FALLBACKS,
     CONF_KIND,
     CONF_LOW_TARIFF_END,
     CONF_LOW_TARIFF_MONTHS,
@@ -744,6 +745,7 @@ class RoomController:
                 self.sensors.get(CONF_TEMPERATURE),
                 self.sensors.get(CONF_TEMPERATURE_FALLBACKS),
                 self.sensors.get(CONF_HUMIDITY),
+                self.sensors.get(CONF_HUMIDITY_FALLBACKS),
                 self.sensors.get(CONF_CO2),
                 self.sensors.get(CONF_PM25),
                 self.sensors.get(CONF_VOC),
@@ -768,13 +770,12 @@ class RoomController:
         self.hub.async_evaluate()
 
     def _temperature(self, now: datetime) -> tuple[float | None, str | None]:
+        return self._first(now, CONF_TEMPERATURE, CONF_TEMPERATURE_FALLBACKS)
+
+    def _first(self, now: datetime, main: str, fallbacks: str) -> tuple[float | None, str | None]:
+        """The main sensor, else the first usable fallback."""
         hass = self.hub.hass
-        for entity_id in _flatten(
-            [
-                self.sensors.get(CONF_TEMPERATURE),
-                self.sensors.get(CONF_TEMPERATURE_FALLBACKS),
-            ]
-        ):
+        for entity_id in _flatten([self.sensors.get(main), self.sensors.get(fallbacks)]):
             value = _float(hass, entity_id, now)
             if value is not None:
                 return value, entity_id
@@ -788,7 +789,7 @@ class RoomController:
 
         # --- Climate state ----------------------------------------------------
         snap.temperature, snap.temperature_source = self._temperature(now)
-        snap.humidity = _float(hass, self.sensors.get(CONF_HUMIDITY), now)
+        snap.humidity, _ = self._first(now, CONF_HUMIDITY, CONF_HUMIDITY_FALLBACKS)
         if snap.temperature is not None and snap.humidity is not None:
             snap.dew_point = psychro.dew_point(snap.temperature, snap.humidity)
             snap.absolute_humidity = psychro.absolute_humidity(snap.temperature, snap.humidity)

@@ -24,6 +24,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     COMMAND_GRACE_SECONDS,
     ERROR_BACKOFF_SECONDS,
+    FALLBACK_RETRY_SECONDS,
+    FOLLOW_UP_SECONDS,
+    MAX_FALLBACK_RETRIES,
     MIN_CYCLE_SECONDS,
     OVERRIDE_SECONDS,
 )
@@ -91,6 +94,8 @@ class DeviceControl:
         self._busy = False
         self._retry_at: datetime | None = None
         self._last_diff: dict[str, Any] = {}
+        self._switched_to: str | None = None
+        self._fallbacks = 0
 
     # --- Override detection -------------------------------------------------
 
@@ -146,6 +151,8 @@ class DeviceControl:
         diff = differences(state, desired)
         if not diff:
             self.status = "in sync"
+            if self._switched_to == state.state:
+                self._fallbacks = 0
             return
         if self._busy:
             self.status = "sending"
@@ -161,14 +168,47 @@ class DeviceControl:
             self.status = "waiting for the device"
             return
         switching = "state" in diff and _is_active(str(diff["state"])) != _is_active(state.state)
+        since_command = (
+            (now - self.last_command_at).total_seconds() if self.last_command_at else None
+        )
         if (
             switching
             and not urgent
             and self.last_switch_at is not None
             and (now - self.last_switch_at).total_seconds() < MIN_CYCLE_SECONDS
         ):
-            wait = MIN_CYCLE_SECONDS - (now - self.last_switch_at).total_seconds()
-            self.status = f"minimum cycle time, {wait / 60:.0f} min left"
+            if self._switched_to != desired.get("state"):
+                wait = MIN_CYCLE_SECONDS - (now - self.last_switch_at).total_seconds()
+                self.status = f"minimum cycle time, {wait / 60:.0f} min left"
+                return
+            # We switched it to this state and it fell back on its own (a
+            # user change would have started an override): it never ran, so
+            # the cycle limit does not apply. Retry a few times, then pause.
+            if since_command is not None and since_command < FALLBACK_RETRY_SECONDS:
+                self.status = "device fell back, retrying shortly"
+                return
+            self._fallbacks += 1
+            if self._fallbacks > MAX_FALLBACK_RETRIES:
+                self._fallbacks = 0
+                self._retry_at = now + timedelta(seconds=ERROR_BACKOFF_SECONDS)
+                local = dt_util.as_local(self._retry_at).strftime("%H:%M")
+                self.status = (
+                    f"error: device did not keep {desired.get('state')} (retry at {local})"
+                )
+                _LOGGER.warning(
+                    "%s keeps falling back after being switched to %s",
+                    self.entity_id,
+                    desired.get("state"),
+                )
+                return
+        elif (
+            not switching
+            and since_command is not None
+            and since_command < FOLLOW_UP_SECONDS
+            and self._last_diff.get("state") is not None
+        ):
+            # Settings after a switch wait until the device has settled.
+            self.status = "waiting for the device"
             return
 
         calls = self._build_calls(self.entity_id, state, desired, diff)
@@ -183,6 +223,7 @@ class DeviceControl:
         previous_switch = self.last_switch_at
         if switching:
             self.last_switch_at = now
+            self._switched_to = str(desired.get("state"))
         self.status = "sent: " + ", ".join(f"{k}={v}" for k, v in diff.items())
         self._busy = True
         self._spawn(self._send(calls, context, previous_switch), f"climate_mesh {self.entity_id}")
@@ -219,9 +260,13 @@ def climate_calls(
     calls: list[ServiceCall] = []
     mode = desired.get("state")
     if "state" in diff:
-        calls.append(ServiceCall("climate", "set_hvac_mode", {"hvac_mode": mode}))
-    if mode == STATE_OFF:
-        return calls
+        # Mode and setpoint in one command, the rest once the device follows:
+        # some units (TCL over ESPHome) drop a mode change when further
+        # commands arrive right after it.
+        if mode != STATE_OFF and desired.get("temperature") is not None:
+            data = {"hvac_mode": mode, "temperature": desired["temperature"]}
+            return [ServiceCall("climate", "set_temperature", data)]
+        return [ServiceCall("climate", "set_hvac_mode", {"hvac_mode": mode})]
     if "temperature" in diff:
         calls.append(
             ServiceCall("climate", "set_temperature", {"temperature": desired["temperature"]})

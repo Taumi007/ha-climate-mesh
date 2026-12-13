@@ -65,6 +65,7 @@ SECTION_SENSORS: Final = "sensors"
 CONF_TEMPERATURE: Final = "temperature"
 CONF_TEMPERATURE_FALLBACKS: Final = "temperature_fallbacks"
 CONF_HUMIDITY: Final = "humidity"
+CONF_HUMIDITY_FALLBACKS: Final = "humidity_fallbacks"
 CONF_CO2: Final = "co2"
 CONF_PM25: Final = "pm25"
 CONF_VOC: Final = "voc"
@@ -136,6 +137,12 @@ DEFAULT_PURIFIER_NIGHT_LEVEL: Final = 2
 
 # A device that refused a command is retried after this long.
 ERROR_BACKOFF_SECONDS: Final = 15 * 60
+# A device that falls back right after being switched never ran: retry it
+# (no minimum cycle time) a few times before pausing.
+FALLBACK_RETRY_SECONDS: Final = 60
+MAX_FALLBACK_RETRIES: Final = 3
+# Further settings after a switch wait until the device has settled.
+FOLLOW_UP_SECONDS: Final = 15
 
 # A sensor that has not reported for this long is treated as missing.
 STALE_AFTER_SECONDS: Final = 3 * 3600
