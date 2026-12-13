@@ -254,4 +254,6 @@ class ClimateMeshPanel extends HTMLElement {
   }
 }
 
-customElements.define("climate-mesh-panel", ClimateMeshPanel);
+// After an update HA loads the module again under a new URL while the old
+// element is still registered; the page needs a reload to pick it up.
+if (!customElements.get("climate-mesh-panel")) customElements.define("climate-mesh-panel", ClimateMeshPanel);

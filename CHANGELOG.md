@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Kein Fehler „climate-mesh-panel has already been used“ mehr im Log, wenn
+  nach einem Update ein offener Browser-Tab die Oberfläche neu lädt.
+
 ## 0.5.0-beta.4
 
 - **Handventile**: Räume mit Heizkörper-Nennleistung, aber ohne Ventilsensor
