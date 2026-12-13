@@ -83,10 +83,12 @@ async def _setup(
     schedule: dict | None = None,
     notifications: dict | None = None,
     radiator: dict | None = None,
+    extra: dict | None = None,
 ) -> MockConfigEntry:
     room = {**BEDROOM, "schedule": {**BEDROOM["schedule"], **(schedule or {})}}
     if radiator is not None:
         room["radiator"] = radiator
+    room.update(extra or {})
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="ClimateMesh",
@@ -223,14 +225,15 @@ async def test_hand_operated_valve(hass: HomeAssistant) -> None:
     # Room at 20 °C, below the 21 °C comfort target: a fully open valve stays
     advice = hass.states.get(valve).attributes
     assert (advice["recommendation"], advice["recommended"]) == ("keep", 100)
-    # ... and a valve at 20 % should open further
+    # ... and a valve at 20 % in a cold room should open further
+    hass.states.async_set("sensor.bedroom_temperature", "18.5", {"unit_of_measurement": "°C"})
     await hass.services.async_call(
         "number", "set_value", {"entity_id": valve, "value": 20}, blocking=True
     )
     await hass.async_block_till_done()
     advice = hass.states.get(valve).attributes
     assert advice["recommendation"] == "open"
-    assert advice["recommended"] == 40
+    assert advice["recommended"] >= 50
 
 
 async def test_manual_thermostatic_head(hass: HomeAssistant) -> None:

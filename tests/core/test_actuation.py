@@ -5,6 +5,7 @@ from custom_components.climate_mesh.core.actuation import (
     SplitCapabilities,
     SplitInputs,
     fan_mode,
+    plan_heater,
     plan_humidifier,
     plan_purifier,
     plan_radiator,
@@ -182,3 +183,41 @@ def test_split_assists_neighbours_and_respects_own_room() -> None:
 def test_split_blocked_by_window_elsewhere() -> None:
     cmd = plan_split(_inputs(blocked="window open in Bad EG"), CAPS)
     assert cmd.hvac_mode == "off" and cmd.reason == "window open in Bad EG"
+
+
+def _heater(**kw):
+    args = dict(
+        room=21.0,
+        heat_setpoint=21.0,
+        demand=Demand.HEAT,
+        boost=False,
+        running=False,
+        start_below=2.0,
+    )
+    args.update(kw)
+    return plan_heater(**args)
+
+
+def test_heater_for_a_shower() -> None:
+    # Setpoint raised to 25 °C for a shower: 4 K behind, the heater starts
+    assert _heater(heat_setpoint=25.0).on
+    # It keeps going until the setpoint is reached ...
+    assert _heater(room=24.5, heat_setpoint=25.0, running=True).on
+    # ... and stops there, or when the setpoint drops back after the shower
+    assert not _heater(room=25.0, heat_setpoint=25.0, running=True).on
+    assert not _heater(room=23.0, heat_setpoint=21.0, running=True).on
+
+
+def test_heater_stays_off_for_small_gaps() -> None:
+    cmd = _heater(room=20.0)
+    assert not cmd.on
+    assert "other heating is enough" in cmd.reason
+    # The boost preset starts it right away
+    assert _heater(room=20.0, boost=True).on
+
+
+def test_heater_off_with_window_cooling_or_not_allowed() -> None:
+    assert not _heater(heat_setpoint=25.0, window_open=True).on
+    assert not _heater(heat_setpoint=25.0, demand=Demand.COOL).on
+    assert not _heater(heat_setpoint=25.0, allowed=False).on
+    assert not _heater(room=None, heat_setpoint=25.0).on

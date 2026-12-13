@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0-beta.1
+
+- **Elektroheizung** je Raum (neuer Abschnitt in der Raumkonfiguration):
+  Heizlüfter oder Infrarotplatte als `climate` (z. B. ESPHome) oder
+  Schalter, dazu optional Steckdose und Leistungssensor.
+  - Die teure Zusatzheizung: sie läuft nur, wenn der Raum um die
+    **Startschwelle** (Standard 2 K) unter dem Sollwert liegt – etwa wenn
+    eine Automation den Sollwert zum Duschen auf 25 °C stellt – oder das
+    Preset **Boost** aktiv ist. Sobald der Sollwert erreicht ist, geht sie
+    aus; ebenso bei offenem Fenster oder Kühlbedarf.
+  - Ein Heizgerät mit eigenem Thermostat bekommt 2 K über dem Raumsollwert,
+    damit es durchheizt; aus schaltet ClimateMesh nach dem Raumsensor.
+  - Die Steckdose wird vor dem Heizgerät eingeschaltet, aber nie aus (der
+    Lüfter eines Heizlüfters braucht seinen Nachlauf).
+  - Die gemessene Leistung zählt zur Wärmezufuhr des Raums.
+- Das Raumblatt zeigt die Elektroheizung bei den Geräten.
+
 ## 0.5.0-beta.6
 
 - **Thermostatköpfe von Hand**: Im Abschnitt Heizkörper eines Raums gibt es

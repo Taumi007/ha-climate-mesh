@@ -269,6 +269,8 @@ def sent_fields(calls: list[ServiceCall]) -> dict[str, Any]:
     for call in calls:
         if call.service == "turn_off":
             fields["state"] = STATE_OFF
+        elif call.service == "turn_on":
+            fields["state"] = STATE_ON
         for key, value in call.data.items():
             fields["state" if key == "hvac_mode" else key] = value
     return fields
@@ -292,6 +294,17 @@ def climate_calls(
     if "fan_mode" in diff:
         return [ServiceCall("climate", "set_fan_mode", {"fan_mode": desired["fan_mode"]})]
     return []
+
+
+def switch_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    """On/off devices: switch or input_boolean."""
+    if "state" not in diff:
+        return []
+    domain = entity_id.split(".", 1)[0]
+    service = "turn_on" if desired["state"] == STATE_ON else "turn_off"
+    return [ServiceCall(domain, service, {})]
 
 
 def humidifier_calls(

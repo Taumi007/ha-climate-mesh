@@ -17,6 +17,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import (
+    STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -54,6 +55,10 @@ from .const import (
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
+    CONF_HEATER,
+    CONF_HEATER_PLUG,
+    CONF_HEATER_POWER,
+    CONF_HEATER_START,
     CONF_HP_CLIMATE,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
@@ -101,6 +106,7 @@ from .const import (
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
     DEFAULT_HEAT_SETPOINT,
+    DEFAULT_HEATER_START,
     DEFAULT_PURIFIER_NIGHT_LEVEL,
     DEFAULT_PV_BONUS,
     DEFAULT_PV_EXPORT_THRESHOLD,
@@ -120,6 +126,7 @@ from .const import (
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
+    SECTION_HEATER,
     SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
@@ -129,7 +136,14 @@ from .const import (
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
 )
-from .control import Desired, DeviceControl, climate_calls, fan_calls, humidifier_calls
+from .control import (
+    Desired,
+    DeviceControl,
+    climate_calls,
+    fan_calls,
+    humidifier_calls,
+    switch_calls,
+)
 from .core import actuation, air_quality, psychro
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
@@ -234,6 +248,7 @@ class RoomSnapshot:
     radiator_weight: float = 0.0
 
     heat_supply: float | None = None
+    heater_power: float | None = None  # W, electric = heat
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -702,6 +717,7 @@ class RoomController:
         self.radiator_conf: Mapping[str, Any] = data.get(SECTION_RADIATOR, {})
         self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
+        self.heater_conf: Mapping[str, Any] = data.get(SECTION_HEATER, {})
         self.targets = RoomTargets()
         self.snapshot = RoomSnapshot()
         self._previous_demand = Demand.IDLE
@@ -732,7 +748,11 @@ class RoomController:
             ("radiator", self.radiator_conf.get(CONF_RAD_CLIMATE), climate_calls),
             ("humidifier", self.air.get(CONF_HUMIDIFIER), humidifier_calls),
             ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
+            ("heater", self.heater_conf.get(CONF_HEATER), None),
+            ("heater_plug", self.heater_conf.get(CONF_HEATER_PLUG), switch_calls),
         ):
+            if builder is None and entity_id:
+                builder = climate_calls if entity_id.startswith("climate.") else switch_calls
             if entity_id:
                 self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
 
@@ -772,6 +792,10 @@ class RoomController:
         return self.manual_kind == MANUAL_HEAD
 
     @property
+    def has_heater(self) -> bool:
+        return bool(self.heater_conf.get(CONF_HEATER))
+
+    @property
     def has_radiator(self) -> bool:
         return bool(self.radiator_conf.get(CONF_RAD_CLIMATE) or self.radiator)
 
@@ -798,6 +822,9 @@ class RoomController:
                 self.air.get(CONF_HUMIDIFIER_WATER_LOW),
                 self.air.get(CONF_PURIFIER),
                 self.schedule.get(CONF_SCHEDULE_ENTITY),
+                self.heater_conf.get(CONF_HEATER),
+                self.heater_conf.get(CONF_HEATER_PLUG),
+                self.heater_conf.get(CONF_HEATER_POWER),
             ]
         )
 
@@ -918,6 +945,9 @@ class RoomController:
                 snap.radiator_method = "en442"
             else:
                 snap.radiator_weight = self.radiator.weight(snap.radiator_valve)
+
+        # --- Electric heater ----------------------------------------------------
+        snap.heater_power = _power_w(hass, self.heater_conf.get(CONF_HEATER_POWER), now)
 
         # --- Air quality ------------------------------------------------------
         pm25 = _float(hass, self.sensors.get(CONF_PM25), now)
@@ -1200,6 +1230,9 @@ class RoomController:
                 rad.reason,
             )
 
+        if (control := self.controls.get("heater")) is not None:
+            plan.update(self._plan_heater(control, demand, master_off, window))
+
         if (control := self.controls.get("humidifier")) is not None:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
@@ -1266,6 +1299,44 @@ class RoomController:
 
         self.plan = plan
 
+    def _plan_heater(
+        self, control: DeviceControl, demand: Demand, master_off: bool, window: bool
+    ) -> dict[str, tuple[Desired, str]]:
+        snap, targets = self.snapshot, self.targets
+        state = self.hub.hass.states.get(control.entity_id)
+        attrs = state.attributes if state is not None else {}
+        wanted = control.last_command.get("state") if control.last_command else None
+        running = wanted in ("heat", STATE_ON) or (
+            state is not None and state.state in ("heat", STATE_ON)
+        )
+        setpoint = snap.heat_setpoint or targets.effective_heat_setpoint
+        cmd = actuation.plan_heater(
+            room=snap.temperature,
+            heat_setpoint=setpoint,
+            demand=demand,
+            boost=targets.preset == "boost",
+            running=running,
+            start_below=float(self.heater_conf.get(CONF_HEATER_START, DEFAULT_HEATER_START)),
+            window_open=window,
+            master_off=master_off,
+        )
+        desired: Desired
+        if control.entity_id.startswith("climate."):
+            # Its own thermostat sits on the device: aim above the room
+            # setpoint so it keeps heating, ClimateMesh switches it off.
+            low = float(attrs.get("min_temp", 5))
+            high = float(attrs.get("max_temp", 30))
+            step = float(attrs.get("target_temp_step", 1) or 1)
+            target = min(max(round((setpoint + 2.0) / step) * step, low), high)
+            desired = {"state": "heat", "temperature": target} if cmd.on else {"state": STATE_OFF}
+        else:
+            desired = {"state": STATE_ON if cmd.on else STATE_OFF}
+        plan: dict[str, tuple[Desired, str]] = {"heater": (desired, cmd.reason)}
+        if cmd.on and "heater_plug" in self.controls:
+            # Only ever switched on: a fan heater needs its after-run.
+            plan["heater_plug"] = ({"state": STATE_ON}, "power for the heater")
+        return plan
+
     def _update_trim(self, cmd: actuation.SplitCommand, state: State | None, now: datetime) -> None:
         """Learn the split's setpoint offset while it runs under our control."""
         snap = self.snapshot
@@ -1298,7 +1369,11 @@ class RoomController:
 
     def finish_heat_supply(self) -> None:
         snap = self.snapshot
-        parts = [p for p in (snap.heat_pump_thermal_power, snap.radiator_power) if p is not None]
+        parts = [
+            p
+            for p in (snap.heat_pump_thermal_power, snap.radiator_power, snap.heater_power)
+            if p is not None
+        ]
         snap.heat_supply = sum(parts) if parts else None
 
     def _decide(self, snap: RoomSnapshot, outdoor: float | None) -> ModeDecision | None:

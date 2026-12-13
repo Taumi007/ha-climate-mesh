@@ -6,6 +6,7 @@ import { h, icon, moreInfo, num } from "./util.js";
 const DEVICES = [
   ["split", "air-conditioner"],
   ["radiator", "radiator"],
+  ["heater", "heat-wave"],
   ["humidifier", "air-humidifier"],
   ["purifier", "air-purifier"],
 ];

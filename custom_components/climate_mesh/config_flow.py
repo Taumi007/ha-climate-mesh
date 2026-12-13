@@ -34,6 +34,10 @@ from .const import (
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
+    CONF_HEATER,
+    CONF_HEATER_PLUG,
+    CONF_HEATER_POWER,
+    CONF_HEATER_START,
     CONF_HP_CLIMATE,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
@@ -81,6 +85,7 @@ from .const import (
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
+    DEFAULT_HEATER_START,
     DEFAULT_PV_BONUS,
     DEFAULT_PV_EXPORT_THRESHOLD,
     DEFAULT_QUIET_END,
@@ -98,6 +103,7 @@ from .const import (
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
+    SECTION_HEATER,
     SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
@@ -331,6 +337,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
     hp = current.get(SECTION_HEAT_PUMP, {})
     rad = current.get(SECTION_RADIATOR, {})
     air = current.get(SECTION_AIR, {})
+    heater = current.get(SECTION_HEATER, {})
     sched = current.get(SECTION_SCHEDULE, {})
 
     fields: dict[Any, Any] = {}
@@ -409,6 +416,29 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 vol.Optional(
                     CONF_RAD_MANUAL, default=rad.get(CONF_RAD_MANUAL, MANUAL_VALVE)
                 ): _choice([MANUAL_VALVE, MANUAL_HEAD], CONF_RAD_MANUAL),
+            }
+        ),
+        {"collapsed": True},
+    )
+    # Optional: rooms created before it existed have no such section.
+    fields[vol.Optional(SECTION_HEATER, default={})] = section(
+        vol.Schema(
+            {
+                _opt(CONF_HEATER, heater): _entity(["climate", "switch", "input_boolean"]),
+                _opt(CONF_HEATER_PLUG, heater): _entity("switch"),
+                _opt(CONF_HEATER_POWER, heater): _sensor("power"),
+                vol.Optional(
+                    CONF_HEATER_START,
+                    default=heater.get(CONF_HEATER_START, DEFAULT_HEATER_START),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.5,
+                        max=10,
+                        step=0.5,
+                        unit_of_measurement="K",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         ),
         {"collapsed": True},

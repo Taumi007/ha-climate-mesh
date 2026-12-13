@@ -25,6 +25,12 @@ Radiator (thermostatic valve)
       radiator steps in when the split cannot keep up
     * off with an open window or while cooling
 
+Electric heater (fan heater, infrared panel)
+    * the expensive extra: only when the room is clearly behind its
+      setpoint (a raised setpoint, e.g. for a shower) or the preset is boost
+    * runs until the setpoint is reached, then off
+    * off with an open window, while cooling or when not allowed (away)
+
 Humidifier and air purifier follow the hygrostat and air quality.
 """
 
@@ -248,6 +254,56 @@ def plan_radiator(
     if source is Source.RADIATOR:
         return RadiatorCommand("heat", clamp(heat_setpoint), "district heating is the source")
     return RadiatorCommand("heat", clamp(heat_setpoint), "standing by at the setpoint")
+
+
+# --- Electric heater ----------------------------------------------------------
+
+HEATER_BOOST_MIN = 0.3  # K behind the setpoint that is worth a boost
+
+
+@dataclass(slots=True, frozen=True)
+class HeaterCommand:
+    on: bool
+    reason: str = ""
+
+
+def plan_heater(
+    *,
+    room: float | None,
+    heat_setpoint: float,
+    demand: Demand,
+    boost: bool,
+    running: bool,
+    start_below: float,
+    window_open: bool = False,
+    master_off: bool = False,
+    allowed: bool = True,
+) -> HeaterCommand:
+    """On while the room is clearly behind its setpoint, off once it is reached."""
+    if master_off:
+        return HeaterCommand(False, "master thermostat off")
+    if window_open:
+        return HeaterCommand(False, "window open")
+    if not allowed:
+        return HeaterCommand(False, "not allowed now")
+    if demand is Demand.COOL:
+        return HeaterCommand(False, "cooling")
+    if room is None:
+        return HeaterCommand(False, "room temperature unknown")
+    behind = heat_setpoint - room
+    if behind <= 0:
+        return HeaterCommand(False, f"setpoint {heat_setpoint:g} °C reached")
+    if running:
+        return HeaterCommand(True, f"heating up to {heat_setpoint:g} °C, {behind:.1f} K to go")
+    if boost and behind >= HEATER_BOOST_MIN:
+        return HeaterCommand(True, f"boost: {behind:.1f} K below {heat_setpoint:g} °C")
+    if behind >= start_below:
+        return HeaterCommand(
+            True,
+            f"{behind:.1f} K below {heat_setpoint:g} °C, more than the other heating "
+            "can catch up quickly",
+        )
+    return HeaterCommand(False, f"{behind:.1f} K below the setpoint: the other heating is enough")
 
 
 # --- Humidifier ---------------------------------------------------------------

@@ -91,6 +91,12 @@ MANUAL_VALVE: Final = "valve"
 MANUAL_HEAD: Final = "thermostat_head"
 
 SECTION_AIR: Final = "air"
+SECTION_HEATER: Final = "electric_heater"
+CONF_HEATER: Final = "heater"
+CONF_HEATER_PLUG: Final = "plug"
+CONF_HEATER_POWER: Final = "power"
+CONF_HEATER_START: Final = "start_below"
+DEFAULT_HEATER_START: Final = 2.0
 CONF_HUMIDIFIER: Final = "humidifier"
 CONF_PURIFIER: Final = "purifier"
 CONF_VENTILATION: Final = "ventilation"

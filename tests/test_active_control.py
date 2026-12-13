@@ -450,3 +450,79 @@ async def test_ventilation_reminder(hass: HomeAssistant, freezer: FrozenDateTime
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(sent) == 1  # not again within the interval
+
+
+HEATER = (
+    "off",
+    {
+        "hvac_modes": ["off", "heat", "fan_only"],
+        "min_temp": 18,
+        "max_temp": 30,
+        "target_temp_step": 1,
+    },
+)
+
+
+async def test_electric_heater_for_a_shower(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("climate.bathroom_heater", *HEATER)
+    hass.states.async_set("switch.heater_plug", "off")
+    hass.states.async_set("sensor.heater_power", "0", {"unit_of_measurement": "W"})
+    entry = await _setup(
+        hass,
+        extra={
+            "electric_heater": {
+                "heater": "climate.bathroom_heater",
+                "plug": "switch.heater_plug",
+                "power": "sensor.heater_power",
+                "start_below": 2.0,
+            }
+        },
+    )
+    services = _mock_services(hass)
+    switch_on = async_mock_service(hass, "switch", "turn_on")
+    switch_off = async_mock_service(hass, "switch", "turn_off")
+    await _activate(hass)
+
+    def heater_status() -> dict:
+        return hass.states.get("select.schlafzimmer_control").attributes["heater"]
+
+    # climate.set_temperature is mocked for the devices: set the room directly
+    room = next(iter(entry.runtime_data.rooms.values()))
+
+    async def setpoint(value: float) -> None:
+        room.targets.heat_setpoint = value
+        room.targets.cool_setpoint = max(room.targets.cool_setpoint, value + 1)
+        room.targets_changed()
+        await hass.async_block_till_done()
+
+    # Room at 20 °C, setpoint 21 °C: the radiator and split are enough
+    assert heater_status()["plan"] == {"state": "off"}
+    assert not _sent(services, "climate.bathroom_heater")
+
+    # Shower: setpoint 25 °C -> heater and its plug on, aimed above the setpoint
+    await setpoint(25)
+    assert _sent(services, "climate.bathroom_heater")["climate.set_temperature"] == {
+        "hvac_mode": "heat",
+        "temperature": 27.0,
+    }
+    assert [c.data["entity_id"] for c in switch_on] == ["switch.heater_plug"]
+    hass.states.async_set("climate.bathroom_heater", "heat", {**HEATER[1], "temperature": 27})
+    hass.states.async_set("sensor.heater_power", "2000", {"unit_of_measurement": "W"})
+    hass.states.async_set("switch.heater_plug", "on")
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.schlafzimmer_heat_supply").state) >= 2000
+
+    # Shower over, setpoint back to 21 °C and the room is warm: off again
+    freezer.tick(timedelta(minutes=15))
+    hass.states.async_set("sensor.bedroom_temperature", "23.5", {"unit_of_measurement": "°C"})
+    await setpoint(21)
+    assert _sent(services, "climate.bathroom_heater")["climate.set_hvac_mode"] == {
+        "hvac_mode": "off"
+    }
+    # The plug stays on for the fan's after-run
+    assert not switch_off
