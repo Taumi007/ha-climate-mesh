@@ -72,6 +72,29 @@ Luftreiniger, Lüfter; Ruhezeiten.
   (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
   60 min Vorrang.
 
+### Zeitpläne, PV und Tarife
+
+* **Zeitplan** je Raum: ein Zeitplan-Helfer (oder `input_boolean`). An =
+  Komfort, aus = Absenk-Preset. In einem Zeitplan-Block lassen sich unter
+  *Erweiterte Einstellungen → Daten* zusätzlich angeben:
+  ```yaml
+  preset: boost        # statt Komfort
+  source: radiator     # bevorzugte Wärmequelle (heat_pump oder radiator)
+  ```
+  Ein von Hand gewähltes Preset gilt bis zum nächsten Wechsel des Zeitplans.
+* **PV-Bonus**: Wird mehr als die Schwelle eingespeist, heizt die Klima um den
+  Bonus wärmer (oder kühlt kälter) – das Gebäude speichert den eigenen Strom.
+* **Niedertarif**: Preis, Uhrzeit und Monate (z. B. Sommer-Nachmittag); oder
+  eine Entität mit dem aktuellen Strompreis.
+* **Lüftungserinnerung**: Dienst z. B. `script.benachrichtigung_senden`,
+  zusätzliche Daten z. B.
+  ```yaml
+  interruption_level: active
+  person: [person.ich]
+  ```
+  Zusätzlich wird immer das Event `climate_mesh_ventilation_reminder` (Raum,
+  Stufe, Schadstoffe) ausgelöst – für eigene Automationen.
+
 Am Haus-Gerät: **Heizkörpermodell Summe** und **Abdeckung** – wie viel der vom
 Wärmezähler gemessenen Leistung die modellierten Heizkörper erklären.
 

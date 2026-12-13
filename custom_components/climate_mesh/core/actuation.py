@@ -41,7 +41,6 @@ FAN_LADDER = ("quiet", "low", "medium", "high")
 HOLD_BAND = 1.0  # K past the setpoint before a holding split switches off
 BACKUP_OFFSET = 2.0  # K below setpoint for the radiator while the split heats
 DRY_MIN_OUTDOOR = 12.0  # °C; below this dry mode would cool the room too much
-PV_EXPORT_BOOST_W = 500.0  # W exported before the split may run harder
 
 
 @dataclass(slots=True, frozen=True)
@@ -113,7 +112,7 @@ class SplitInputs:
     trim: float
     window_open: bool
     quiet_hours: bool
-    grid_power: float | None
+    pv_export: bool  # PV is exported: the split may run harder
     dehumidify: bool
     previous_mode: str | None  # what the executor last commanded
 
@@ -123,7 +122,7 @@ def plan_split(inp: SplitInputs, caps: SplitCapabilities) -> SplitCommand:
         return SplitCommand("off", reason="window open")
     if inp.room is None:
         return SplitCommand("off", reason="room temperature unknown")
-    pv_export = inp.grid_power is not None and inp.grid_power <= -PV_EXPORT_BOOST_W
+    pv_export = inp.pv_export
 
     def run(mode: str, setpoint: float, error: float, reason: str) -> SplitCommand:
         target = _round_to(setpoint + inp.trim, caps)

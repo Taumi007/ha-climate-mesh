@@ -263,3 +263,91 @@ async def test_manual_change_pauses_control(
     assert _sent(services, "climate.bedroom_split")["climate.set_fan_mode"] == {
         "fan_mode": "medium"
     }
+
+
+async def test_schedule_sets_preset_and_preferred_source(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("schedule.bedroom", "on", {"source": "radiator"})
+    await _setup(hass, schedule={"schedule_entity": "schedule.bedroom"})
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat.attributes["preset_mode"] == "comfort"
+    assert thermostat.attributes["preferred_source"] == "radiator"
+    source = hass.states.get("sensor.schlafzimmer_recommended_source")
+    assert source.state == "radiator" and "preferred by schedule" in source.attributes["reason"]
+
+    # A manual preset stays until the schedule changes
+    await hass.services.async_call(
+        "climate",
+        "set_preset_mode",
+        {"entity_id": "climate.schlafzimmer", "preset_mode": "boost"},
+        blocking=True,
+    )
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("climate.schlafzimmer").attributes["preset_mode"] == "boost"
+
+    hass.states.async_set("schedule.bedroom", "off", {})
+    await hass.async_block_till_done()
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat.attributes["preset_mode"] == "eco"
+    assert thermostat.attributes["schedule"] == "off"
+
+
+async def test_pv_bonus_raises_split_setpoint(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    # Room at the setpoint: no demand without PV
+    hass.states.async_set("sensor.bedroom_temperature", "21.0", {"unit_of_measurement": "°C"})
+    await _setup(hass)
+    assert hass.states.get("sensor.schlafzimmer_demand").state == "idle"
+
+    hass.states.async_set("sensor.grid_power", "-1500", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat.attributes["pv_bonus_active"] is True
+    assert thermostat.attributes["effective_heat_setpoint"] == 22.0
+    assert hass.states.get("sensor.schlafzimmer_demand").state == "heat"
+    plan = hass.states.get("select.schlafzimmer_control").attributes["split"]["plan"]
+    assert plan["state"] == "heat" and plan["temperature"] == 22.0
+
+
+async def test_ventilation_reminder(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    events = []
+    hass.bus.async_listen("climate_mesh_ventilation_reminder", events.append)
+    await _setup(
+        hass,
+        notifications={
+            "notify_service": "script.benachrichtigung_senden",
+            "notify_data": {"interruption_level": "active"},
+            "reminder_level": "critical",
+            "reminder_interval": 60,
+        },
+    )
+    sent = async_mock_service(hass, "script", "benachrichtigung_senden")
+
+    hass.states.async_set("sensor.bedroom_co2", "1600", {"unit_of_measurement": "ppm"})
+    await hass.async_block_till_done()
+    assert not events  # settles for a few minutes first
+
+    freezer.tick(timedelta(minutes=6))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(events) == 1 and events[0].data["pollutants"] == ["co2"]
+    assert len(sent) == 1
+    assert sent[0].data["interruption_level"] == "active"
+    assert "CO₂" in sent[0].data["message"]
+
+    freezer.tick(timedelta(minutes=10))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(sent) == 1  # not again within the interval

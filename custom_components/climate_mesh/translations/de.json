@@ -33,10 +33,34 @@
               "pv_power": "PV-Leistung",
               "electricity_price": "Strompreis",
               "feed_in_tariff": "Einspeisevergütung",
-              "district_heat_price": "Fernwärmepreis"
+              "district_heat_price": "Fernwärmepreis",
+              "electricity_price_entity": "Strompreis-Entität",
+              "low_tariff_price": "Niedertarif Preis",
+              "low_tariff_start": "Niedertarif ab",
+              "low_tariff_end": "Niedertarif bis",
+              "low_tariff_months": "Niedertarif Monate",
+              "pv_bonus": "PV-Bonus",
+              "pv_export_threshold": "PV-Einspeiseschwelle"
             },
             "data_description": {
-              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung."
+              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung.",
+              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert (€/kWh) den festen Preis und den Niedertarif.",
+              "low_tariff_months": "Leer: jeden Monat.",
+              "pv_bonus": "Solange PV eingespeist wird, heizt die Klima um so viel wärmer (bzw. kühlt kälter) und speichert die Energie im Gebäude.",
+              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt."
+            }
+          },
+          "notifications": {
+            "name": "Benachrichtigungen",
+            "data": {
+              "notify_service": "Benachrichtigungsdienst",
+              "notify_data": "Zusätzliche Daten",
+              "reminder_level": "Erinnern ab Luftqualität",
+              "reminder_interval": "Höchstens alle"
+            },
+            "data_description": {
+              "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
+              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
             }
           }
         }
@@ -44,6 +68,9 @@
     },
     "abort": {
       "already_configured": "ClimateMesh ist bereits eingerichtet. Räume fügst du mit dem +-Knopf des Eintrags hinzu."
+    },
+    "error": {
+      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy."
     }
   },
   "options": {
@@ -79,14 +106,41 @@
               "pv_power": "PV-Leistung",
               "electricity_price": "Strompreis",
               "feed_in_tariff": "Einspeisevergütung",
-              "district_heat_price": "Fernwärmepreis"
+              "district_heat_price": "Fernwärmepreis",
+              "electricity_price_entity": "Strompreis-Entität",
+              "low_tariff_price": "Niedertarif Preis",
+              "low_tariff_start": "Niedertarif ab",
+              "low_tariff_end": "Niedertarif bis",
+              "low_tariff_months": "Niedertarif Monate",
+              "pv_bonus": "PV-Bonus",
+              "pv_export_threshold": "PV-Einspeiseschwelle"
             },
             "data_description": {
-              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung."
+              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung.",
+              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert (€/kWh) den festen Preis und den Niedertarif.",
+              "low_tariff_months": "Leer: jeden Monat.",
+              "pv_bonus": "Solange PV eingespeist wird, heizt die Klima um so viel wärmer (bzw. kühlt kälter) und speichert die Energie im Gebäude.",
+              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt."
+            }
+          },
+          "notifications": {
+            "name": "Benachrichtigungen",
+            "data": {
+              "notify_service": "Benachrichtigungsdienst",
+              "notify_data": "Zusätzliche Daten",
+              "reminder_level": "Erinnern ab Luftqualität",
+              "reminder_interval": "Höchstens alle"
+            },
+            "data_description": {
+              "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
+              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
             }
           }
         }
       }
+    },
+    "error": {
+      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy."
     }
   },
   "config_subentries": {
@@ -168,10 +222,13 @@
               "name": "Zeitplan",
               "data": {
                 "quiet_start": "Ruhezeit Beginn",
-                "quiet_end": "Ruhezeit Ende"
+                "quiet_end": "Ruhezeit Ende",
+                "schedule_entity": "Zeitplan",
+                "setback_preset": "Preset außerhalb des Zeitplans"
               },
               "data_description": {
-                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist."
+                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist.",
+                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben."
               }
             }
           }
@@ -247,10 +304,13 @@
               "name": "Zeitplan",
               "data": {
                 "quiet_start": "Ruhezeit Beginn",
-                "quiet_end": "Ruhezeit Ende"
+                "quiet_end": "Ruhezeit Ende",
+                "schedule_entity": "Zeitplan",
+                "setback_preset": "Preset außerhalb des Zeitplans"
               },
               "data_description": {
-                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist."
+                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist.",
+                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben."
               }
             }
           }
@@ -384,6 +444,37 @@
     "number": {
       "purifier_night_level": {
         "name": "Luftreiniger max. Stufe nachts"
+      }
+    }
+  },
+  "selector": {
+    "month": {
+      "options": {
+        "1": "Jänner",
+        "2": "Februar",
+        "3": "März",
+        "4": "April",
+        "5": "Mai",
+        "6": "Juni",
+        "7": "Juli",
+        "8": "August",
+        "9": "September",
+        "10": "Oktober",
+        "11": "November",
+        "12": "Dezember"
+      }
+    },
+    "reminder_level": {
+      "options": {
+        "poor": "Schlecht",
+        "critical": "Kritisch"
+      }
+    },
+    "setback_preset": {
+      "options": {
+        "eco": "Eco",
+        "sleep": "Schlafen",
+        "away": "Abwesend"
       }
     }
   }

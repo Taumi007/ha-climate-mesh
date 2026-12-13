@@ -27,10 +27,26 @@ CONF_ELECTRICITY_PRICE: Final = "electricity_price"
 CONF_FEED_IN_TARIFF: Final = "feed_in_tariff"
 CONF_DISTRICT_HEAT_PRICE: Final = "district_heat_price"
 
+CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"
+CONF_LOW_TARIFF_PRICE: Final = "low_tariff_price"
+CONF_LOW_TARIFF_START: Final = "low_tariff_start"
+CONF_LOW_TARIFF_END: Final = "low_tariff_end"
+CONF_LOW_TARIFF_MONTHS: Final = "low_tariff_months"
+CONF_PV_BONUS: Final = "pv_bonus"
+CONF_PV_EXPORT_THRESHOLD: Final = "pv_export_threshold"
+
+CONF_NOTIFY_SERVICE: Final = "notify_service"
+CONF_NOTIFY_DATA: Final = "notify_data"
+CONF_REMINDER_LEVEL: Final = "reminder_level"
+CONF_REMINDER_INTERVAL: Final = "reminder_interval"
+
+EVENT_VENTILATION_REMINDER: Final = "climate_mesh_ventilation_reminder"
+
 # Hub option sections (config flow UI grouping)
 SECTION_OUTDOOR: Final = "outdoor"
 SECTION_DISTRICT_HEATING: Final = "district_heating"
 SECTION_ENERGY: Final = "energy"
+SECTION_NOTIFICATIONS: Final = "notifications"
 
 # --- Room subentry ------------------------------------------------------------
 CONF_NAME: Final = "name"
@@ -70,6 +86,9 @@ CONF_HUMIDIFIER_WATER_LOW: Final = "humidifier_water_low"
 SECTION_SCHEDULE: Final = "schedule"
 CONF_QUIET_START: Final = "quiet_start"
 CONF_QUIET_END: Final = "quiet_end"
+CONF_SCHEDULE_ENTITY: Final = "schedule_entity"
+CONF_SETBACK_PRESET: Final = "setback_preset"
+SETBACK_PRESETS: Final = ("eco", "sleep", "away")
 
 # --- Defaults -----------------------------------------------------------------
 DEFAULT_ELECTRICITY_PRICE: Final = 0.30
@@ -78,6 +97,12 @@ DEFAULT_DISTRICT_HEAT_PRICE: Final = 0.13
 DEFAULT_RAD_EXPONENT: Final = 1.3
 DEFAULT_QUIET_START: Final = "22:00:00"
 DEFAULT_QUIET_END: Final = "07:00:00"
+
+DEFAULT_PV_BONUS: Final = 1.0  # K
+DEFAULT_PV_EXPORT_THRESHOLD: Final = 500  # W
+DEFAULT_REMINDER_LEVEL: Final = "critical"
+DEFAULT_REMINDER_INTERVAL: Final = 60  # min
+DEFAULT_SETBACK_PRESET: Final = "eco"
 
 DEFAULT_HEAT_SETPOINT: Final = 21.0
 DEFAULT_COOL_SETPOINT: Final = 25.0

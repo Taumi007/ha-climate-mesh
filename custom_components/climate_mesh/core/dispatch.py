@@ -49,6 +49,8 @@ class DispatchSettings:
     # Below this outdoor temperature the split does not heat (changeover to
     # district heating). None: no limit.
     min_outdoor: float | None = None
+    # Source a schedule prefers right now; used whenever it is available.
+    preferred: Source | None = None
 
 
 def dispatch(
@@ -103,8 +105,13 @@ def dispatch(
     if not usable:
         return DispatchResult(Source.NONE, "no source can serve the demand", options)
 
-    best = min(usable, key=lambda opt: opt.cost)
-    reason = f"{best.source.value} cheapest at {best.cost * 100:.1f} ct/kWh"
+    preferred = next((o for o in usable if o.source is settings.preferred), None)
+    if preferred is not None:
+        best = preferred
+        reason = f"{best.source.value} preferred by schedule ({best.cost * 100:.1f} ct/kWh)"
+    else:
+        best = min(usable, key=lambda opt: opt.cost)
+        reason = f"{best.source.value} cheapest at {best.cost * 100:.1f} ct/kWh"
     if best.note:
         reason += f" ({best.note})"
     others = [o for o in options if o is not best]

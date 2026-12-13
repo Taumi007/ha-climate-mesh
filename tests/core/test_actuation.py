@@ -32,7 +32,7 @@ def _inputs(**kw) -> SplitInputs:
         trim=0.0,
         window_open=False,
         quiet_hours=False,
-        grid_power=300.0,
+        pv_export=False,
         dehumidify=False,
         previous_mode="off",
     )

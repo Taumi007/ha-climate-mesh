@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0-beta.1
+
+Phase 3: Zeitpläne, PV-Bonus, Tarife, Lüftungserinnerung.
+
+- **Zeitplan pro Raum** (Zeitplan-Helfer, `input_boolean` oder Binärsensor):
+  an = Komfort, aus = wählbares Absenk-Preset (Eco, Schlafen, Abwesend).
+  Zeitplan-Blöcke können Daten `preset` und `source` (`heat_pump` oder
+  `radiator`) mitgeben – so wird zu bestimmten Zeiten eine Wärmequelle
+  bevorzugt. Ein manuell gewähltes Preset gilt bis zum nächsten Wechsel.
+- **PV-Bonus**: Bei Einspeisung (Schwelle einstellbar, Standard 500 W, mit
+  Hysterese) heizt die Klima um den Bonus wärmer bzw. kühlt kälter
+  (Standard 1 K). Die Fernwärme bekommt keinen Bonus.
+- **Niedertarif**: Preis, Uhrzeit und Monate einstellbar; alternativ liefert
+  eine Entität den aktuellen Strompreis.
+- **Lüftungserinnerung**: bei schlechter bzw. kritischer Luft und
+  geschlossenem Fenster (nach 5 min, nicht in den Ruhezeiten, höchstens
+  einmal pro Intervall) über einen frei wählbaren Dienst, z. B.
+  `script.benachrichtigung_senden`, mit zusätzlichen Daten. Immer zusätzlich
+  das Event `climate_mesh_ventilation_reminder`.
+- Thermostat-Attribute `pv_bonus_active`, `schedule`, `preferred_source`.
+
 ## 0.2.0-beta.5
 
 - **Befeuchter-Tröpfchen**: Solange der Befeuchter läuft und 15 min danach

@@ -30,6 +30,7 @@ from homeassistant.core import (
     State,
     callback,
 )
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
@@ -45,6 +46,7 @@ from .const import (
     CONF_DISTRICT_HEAT_PRICE,
     CONF_DOORS,
     CONF_ELECTRICITY_PRICE,
+    CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
@@ -54,11 +56,19 @@ from .const import (
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
+    CONF_LOW_TARIFF_END,
+    CONF_LOW_TARIFF_MONTHS,
+    CONF_LOW_TARIFF_PRICE,
+    CONF_LOW_TARIFF_START,
+    CONF_NOTIFY_DATA,
+    CONF_NOTIFY_SERVICE,
     CONF_OUTDOOR_HUMIDITY,
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
     CONF_PURIFIER,
+    CONF_PV_BONUS,
+    CONF_PV_EXPORT_THRESHOLD,
     CONF_PV_POWER,
     CONF_QUIET_END,
     CONF_QUIET_START,
@@ -67,6 +77,10 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_VALVE,
     CONF_RADON,
+    CONF_REMINDER_INTERVAL,
+    CONF_REMINDER_LEVEL,
+    CONF_SCHEDULE_ENTITY,
+    CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_VOC,
@@ -79,15 +93,22 @@ from .const import (
     DEFAULT_FEED_IN_TARIFF,
     DEFAULT_HEAT_SETPOINT,
     DEFAULT_PURIFIER_NIGHT_LEVEL,
+    DEFAULT_PV_BONUS,
+    DEFAULT_PV_EXPORT_THRESHOLD,
     DEFAULT_QUIET_END,
     DEFAULT_QUIET_START,
     DEFAULT_RAD_EXPONENT,
+    DEFAULT_REMINDER_INTERVAL,
+    DEFAULT_REMINDER_LEVEL,
+    DEFAULT_SETBACK_PRESET,
     DEFAULT_TARGET_HUMIDITY,
+    EVENT_VENTILATION_REMINDER,
     HUMIDIFIER_DROPLET_SECONDS,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
+    SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
     SECTION_RADIATOR,
@@ -103,6 +124,8 @@ from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_pri
 from .core.heat_pump import HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
 from .core.radiator import Radiator, share_of_meter
+from .core.reminder import Reminder
+from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -190,6 +213,12 @@ class RoomSnapshot:
     ventilation_recommended: bool = False
 
     quiet_hours: bool = False
+    heat_setpoint: float | None = None  # effective, incl. PV bonus
+    cool_setpoint: float | None = None
+    pv_export: bool = False
+    pv_bonus_active: bool = False
+    schedule_on: bool | None = None
+    preferred_source: str | None = None
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
     heat_pump_allowed: bool = True
@@ -238,13 +267,29 @@ def _parse_time(value: str) -> time:
     return time.fromisoformat(value)
 
 
-def in_window(now: time, start: time, end: time) -> bool:
-    """True when ``now`` lies in [start, end), which may cross midnight."""
-    if start == end:
-        return False
-    if start < end:
-        return start <= now < end
-    return now >= start or now < end
+def _low_tariff(energy: Mapping[str, Any]) -> LowTariff | None:
+    price = energy.get(CONF_LOW_TARIFF_PRICE)
+    start, end = energy.get(CONF_LOW_TARIFF_START), energy.get(CONF_LOW_TARIFF_END)
+    if price is None or not start or not end:
+        return None
+    months = frozenset(int(m) for m in energy.get(CONF_LOW_TARIFF_MONTHS) or ())
+    return LowTariff(float(price), _parse_time(start), _parse_time(end), months)
+
+
+_LEVEL_TEXT = {
+    "de": {"moderate": "mäßig", "poor": "schlecht", "critical": "kritisch"},
+    "en": {"moderate": "moderate", "poor": "poor", "critical": "critical"},
+}
+_POLLUTANT_TEXT = {"co2": "CO₂", "pm25": "PM2.5", "voc": "VOC", "radon": "Radon"}
+
+
+def _reminder_text(language: str, room: str, level: str, pollutants: list[str]) -> tuple[str, str]:
+    lang = "de" if language.lower().startswith("de") else "en"
+    what = ", ".join(_POLLUTANT_TEXT.get(p, p) for p in pollutants)
+    level_text = _LEVEL_TEXT[lang].get(level, level)
+    if lang == "de":
+        return room, f"Luft {level_text} ({what}) – bitte lüften."
+    return room, f"Air quality {level_text} ({what}) – please open a window."
 
 
 def _flatten(values: Iterable[Any]) -> list[str]:
@@ -288,6 +333,8 @@ class ClimateMeshHub:
         self.outdoor: Mapping[str, Any] = options.get(SECTION_OUTDOOR, {})
         self.district: Mapping[str, Any] = options.get(SECTION_DISTRICT_HEATING, {})
         self.energy: Mapping[str, Any] = options.get(SECTION_ENERGY, {})
+        self.notify: Mapping[str, Any] = options.get(SECTION_NOTIFICATIONS, {})
+        self.low_tariff = _low_tariff(self.energy)
         self.rooms: dict[str, RoomController] = {}
         self.snapshot = HubSnapshot()
         self.heat_pump_model = HeatPumpModel()
@@ -309,6 +356,7 @@ class ClimateMeshHub:
                 self.district.get(CONF_DH_RETURN_TEMP),
                 self.energy.get(CONF_GRID_POWER),
                 self.energy.get(CONF_PV_POWER),
+                self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY),
             ]
         )
 
@@ -366,6 +414,60 @@ class ClimateMeshHub:
                     control.observe(event.data["old_state"], event.data["new_state"], now)
         self.async_evaluate()
 
+    def _electricity_price(self, now: datetime) -> float:
+        """Current grid price: a price entity wins over the configured tariff."""
+        live = _float(self.hass, self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY), now)
+        if live is not None:
+            return live
+        base = self.energy.get(CONF_ELECTRICITY_PRICE, DEFAULT_ELECTRICITY_PRICE)
+        return electricity_price(base, self.low_tariff, dt_util.as_local(now))
+
+    @property
+    def pv_bonus(self) -> float:
+        return float(self.energy.get(CONF_PV_BONUS, DEFAULT_PV_BONUS))
+
+    @property
+    def pv_export_threshold(self) -> float:
+        return float(self.energy.get(CONF_PV_EXPORT_THRESHOLD, DEFAULT_PV_EXPORT_THRESHOLD))
+
+    @property
+    def reminder_level(self) -> air_quality.AirQualityLevel:
+        key = self.notify.get(CONF_REMINDER_LEVEL, DEFAULT_REMINDER_LEVEL)
+        return air_quality.AirQualityLevel[str(key).upper()]
+
+    def send_reminder(self, room: RoomController) -> None:
+        """Ventilation reminder: an event, plus the configured notification."""
+        snap = room.snapshot
+        result = snap.air_quality
+        if result is None:
+            return
+        pollutants = result.worst_pollutants
+        self.hass.bus.async_fire(
+            EVENT_VENTILATION_REMINDER,
+            {
+                "room": room.name,
+                "subentry_id": room.subentry.subentry_id,
+                "level": result.level.key,
+                "pollutants": pollutants,
+            },
+        )
+        service = self.notify.get(CONF_NOTIFY_SERVICE)
+        if not service:
+            return
+        title, message = _reminder_text(
+            self.hass.config.language, room.name, result.level.key, pollutants
+        )
+        domain, name = service.strip().split(".", 1)
+        data = {**(self.notify.get(CONF_NOTIFY_DATA) or {}), "title": title, "message": message}
+
+        async def _send() -> None:
+            try:
+                await self.hass.services.async_call(domain, name, data, blocking=True)
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("ClimateMesh could not send the reminder via %s: %s", service, err)
+
+        self.spawn(_send(), "climate_mesh reminder")
+
     def spawn(self, coro: Any, name: str) -> None:
         """Run a device command in the background, tied to the entry."""
         self.entry.async_create_background_task(self.hass, coro, name)
@@ -394,9 +496,7 @@ class ClimateMeshHub:
             flow_temperature=_float(hass, self.district.get(CONF_DH_FLOW_TEMP), now),
             return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
             tariffs=Tariffs(
-                electricity_price=self.energy.get(
-                    CONF_ELECTRICITY_PRICE, DEFAULT_ELECTRICITY_PRICE
-                ),
+                electricity_price=self._electricity_price(now),
                 feed_in_tariff=self.energy.get(CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF),
                 district_heat_price=self.energy.get(
                     CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
@@ -466,6 +566,13 @@ class RoomController:
         # Active control
         self.control_mode = CONTROL_SHADOW
         self.split_trim = 0.0
+        self._pv_export = False
+        self._schedule_key: tuple | None = None
+        self.reminder = Reminder(
+            interval=timedelta(
+                minutes=float(hub.notify.get(CONF_REMINDER_INTERVAL, DEFAULT_REMINDER_INTERVAL))
+            )
+        )
         self.purifier_night_level = DEFAULT_PURIFIER_NIGHT_LEVEL
         self._trim_at: datetime | None = None
         self.plan: dict[str, tuple[Desired, str]] = {}
@@ -523,6 +630,7 @@ class RoomController:
                 self.air.get(CONF_HUMIDIFIER),
                 self.air.get(CONF_HUMIDIFIER_WATER_LOW),
                 self.air.get(CONF_PURIFIER),
+                self.schedule.get(CONF_SCHEDULE_ENTITY),
             ]
         )
 
@@ -659,6 +767,8 @@ class RoomController:
             _parse_time(self.schedule.get(CONF_QUIET_START, DEFAULT_QUIET_START)),
             _parse_time(self.schedule.get(CONF_QUIET_END, DEFAULT_QUIET_END)),
         )
+        self._apply_schedule(snap)
+        self._setpoints(snap, outdoor)
         snap.decision = self._decide(snap, outdoor)
         self._previous_demand = snap.decision.demand if snap.decision else Demand.IDLE
         if snap.decision is not None:
@@ -689,6 +799,13 @@ class RoomController:
         self.snapshot = snap
         self.finish_heat_supply()
 
+        level = snap.air_quality.level if snap.air_quality else None
+        needed = (
+            snap.ventilation_recommended and level is not None and level >= self.hub.reminder_level
+        )
+        if self.reminder.update(needed, snap.quiet_hours, now):
+            self.hub.send_reminder(self)
+
     def _humidifier_droplets(self, now: datetime) -> bool:
         """True while the humidifier runs and shortly after."""
         entity_id = self.air.get(CONF_HUMIDIFIER)
@@ -706,7 +823,54 @@ class RoomController:
         return DispatchSettings(
             quiet_hours_active=snap.quiet_hours,
             min_outdoor=float(min_outdoor) if min_outdoor is not None else None,
+            preferred=Source(snap.preferred_source) if snap.preferred_source else None,
         )
+
+    def _apply_schedule(self, snap: RoomSnapshot) -> None:
+        """Follow the schedule entity; a new schedule state sets the preset."""
+        entity_id = self.schedule.get(CONF_SCHEDULE_ENTITY)
+        if not entity_id or (state := self.hub.hass.states.get(entity_id)) is None:
+            return
+        if state.state not in (STATE_ON, "off"):
+            return  # unavailable: keep what we have
+        sched = schedule_state(
+            state.state == STATE_ON,
+            state.attributes,
+            setback_preset=self.schedule.get(CONF_SETBACK_PRESET, DEFAULT_SETBACK_PRESET),
+            presets=PRESET_OFFSETS,
+        )
+        snap.schedule_on = sched.on
+        snap.preferred_source = sched.preferred_source
+        if sched.key != self._schedule_key:
+            self._schedule_key = sched.key
+            self.targets.preset = sched.preset
+
+    def _setpoints(self, snap: RoomSnapshot, outdoor: float | None) -> None:
+        """Effective setpoints, raised (heating) or lowered (cooling) on PV export."""
+        hub = self.hub
+        heat_sp = self.targets.effective_heat_setpoint
+        cool_sp = self.targets.effective_cool_setpoint
+        grid = hub.snapshot.grid_power
+        if grid is not None and snap.heat_pump_electric_power:
+            grid -= snap.heat_pump_electric_power  # what the house exports without the split
+        threshold = hub.pv_export_threshold
+        if grid is None:
+            self._pv_export = False
+        elif self._pv_export:
+            self._pv_export = grid <= -threshold / 2  # hysteresis
+        else:
+            self._pv_export = grid <= -threshold
+        snap.pv_export = self._pv_export
+        bonus = hub.pv_bonus
+        min_outdoor = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
+        if self._pv_export and bonus > 0 and self.has_heat_pump and outdoor is not None:
+            if outdoor < heat_sp and (min_outdoor is None or outdoor >= float(min_outdoor)):
+                heat_sp += bonus
+                snap.pv_bonus_active = True
+            elif outdoor > cool_sp - 2.0:
+                cool_sp -= bonus
+                snap.pv_bonus_active = True
+        snap.heat_setpoint, snap.cool_setpoint = heat_sp, cool_sp
 
     # --- Active control ---------------------------------------------------------
 
@@ -753,12 +917,12 @@ class RoomController:
                         source=source,
                         room=snap.temperature,
                         outdoor=self.hub.snapshot.outdoor_temperature,
-                        heat_setpoint=targets.effective_heat_setpoint,
-                        cool_setpoint=targets.effective_cool_setpoint,
+                        heat_setpoint=snap.heat_setpoint or targets.effective_heat_setpoint,
+                        cool_setpoint=snap.cool_setpoint or targets.effective_cool_setpoint,
                         trim=self.split_trim,
                         window_open=window,
                         quiet_hours=snap.quiet_hours,
-                        grid_power=self.hub.snapshot.grid_power,
+                        pv_export=snap.pv_export,
                         dehumidify=snap.humidity_action == "dehumidify",
                         previous_mode=previous if snap.heat_pump_allowed else None,
                     ),
@@ -857,9 +1021,9 @@ class RoomController:
         ):
             return
         setpoint = (
-            self.targets.effective_heat_setpoint
+            snap.heat_setpoint or self.targets.effective_heat_setpoint
             if cmd.hvac_mode == "heat"
-            else self.targets.effective_cool_setpoint
+            else snap.cool_setpoint or self.targets.effective_cool_setpoint
         )
         minutes = min((now - previous).total_seconds() / 60.0, 5.0)
         self.split_trim = actuation.update_trim(
@@ -883,8 +1047,8 @@ class RoomController:
             return ModeDecision(Demand.IDLE, "master thermostat off")
         if snap.temperature is None:
             return None
-        heat_sp = self.targets.effective_heat_setpoint
-        cool_sp = self.targets.effective_cool_setpoint
+        heat_sp = snap.heat_setpoint or self.targets.effective_heat_setpoint
+        cool_sp = snap.cool_setpoint or self.targets.effective_cool_setpoint
         if mode == MasterMode.HEAT:
             cool_sp = 99.0
         elif mode == MasterMode.COOL:

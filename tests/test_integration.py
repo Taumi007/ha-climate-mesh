@@ -25,6 +25,7 @@ HUB_OPTIONS = {
         "feed_in_tariff": 0.07,
         "district_heat_price": 0.13,
     },
+    "notifications": {},
 }
 
 BEDROOM = {
@@ -74,15 +75,21 @@ def _set_house(hass: HomeAssistant, **overrides) -> None:
         hass.states.async_set(entity_id, state, attrs)
 
 
-async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant,
+    *,
+    schedule: dict | None = None,
+    notifications: dict | None = None,
+) -> MockConfigEntry:
+    room = {**BEDROOM, "schedule": {**BEDROOM["schedule"], **(schedule or {})}}
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="ClimateMesh",
         unique_id=DOMAIN,
-        options=HUB_OPTIONS,
+        options={**HUB_OPTIONS, "notifications": notifications or {}},
         subentries_data=[
             ConfigSubentryData(
-                data=BEDROOM,
+                data=room,
                 subentry_type=SUBENTRY_ROOM,
                 title="Schlafzimmer",
                 unique_id=None,
@@ -223,3 +230,12 @@ async def test_entity_registry_has_subentry(hass: HomeAssistant) -> None:
     registry = er.async_get(hass)
     entity = registry.async_get("climate.schlafzimmer")
     assert entity.config_subentry_id in entry.subentries
+
+
+async def test_hub_rejects_bad_notify_service(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    bad = {**HUB_OPTIONS, "notifications": {"notify_service": "send me a message"}}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], bad)
+    assert result["errors"] == {"notifications": "invalid_service"}

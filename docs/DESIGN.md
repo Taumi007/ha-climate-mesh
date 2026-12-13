@@ -86,7 +86,7 @@ arbeitet mit ±5 % Band.
 |---|---|---|
 | 1 | Gerüst, Haus + Räume, Schattenmodus, Modelle, Schlafzimmer | **Beta** |
 | 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | **Beta** |
-| 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | |
+| 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | **Beta** |
 | 4 | Raum-Netz: Kanten (Tür, offen, Treppe, Decke), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | |
 | 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | |
 | 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | |

@@ -136,8 +136,11 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
         targets = self.room.targets
         return {
             "shadow_mode": self.room.control_mode != CONTROL_ACTIVE,
-            "effective_heat_setpoint": targets.effective_heat_setpoint,
-            "effective_cool_setpoint": targets.effective_cool_setpoint,
+            "effective_heat_setpoint": snap.heat_setpoint or targets.effective_heat_setpoint,
+            "effective_cool_setpoint": snap.cool_setpoint or targets.effective_cool_setpoint,
+            "pv_bonus_active": snap.pv_bonus_active,
+            "schedule": None if snap.schedule_on is None else ("on" if snap.schedule_on else "off"),
+            "preferred_source": snap.preferred_source,
             "decision": snap.decision.reason if snap.decision else None,
             "source": snap.dispatch.source.value if snap.dispatch else None,
             "source_reason": snap.dispatch.reason if snap.dispatch else None,

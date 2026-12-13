@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -28,6 +29,7 @@ from .const import (
     CONF_DISTRICT_HEAT_PRICE,
     CONF_DOORS,
     CONF_ELECTRICITY_PRICE,
+    CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
@@ -37,12 +39,20 @@ from .const import (
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
+    CONF_LOW_TARIFF_END,
+    CONF_LOW_TARIFF_MONTHS,
+    CONF_LOW_TARIFF_PRICE,
+    CONF_LOW_TARIFF_START,
     CONF_NAME,
+    CONF_NOTIFY_DATA,
+    CONF_NOTIFY_SERVICE,
     CONF_OUTDOOR_HUMIDITY,
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
     CONF_PURIFIER,
+    CONF_PV_BONUS,
+    CONF_PV_EXPORT_THRESHOLD,
     CONF_PV_POWER,
     CONF_QUIET_END,
     CONF_QUIET_START,
@@ -51,6 +61,10 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_VALVE,
     CONF_RADON,
+    CONF_REMINDER_INTERVAL,
+    CONF_REMINDER_LEVEL,
+    CONF_SCHEDULE_ENTITY,
+    CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_VENTILATION,
@@ -60,20 +74,27 @@ from .const import (
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
+    DEFAULT_PV_BONUS,
+    DEFAULT_PV_EXPORT_THRESHOLD,
     DEFAULT_QUIET_END,
     DEFAULT_QUIET_START,
     DEFAULT_RAD_EXPONENT,
+    DEFAULT_REMINDER_INTERVAL,
+    DEFAULT_REMINDER_LEVEL,
+    DEFAULT_SETBACK_PRESET,
     DOMAIN,
     NAME,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
+    SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
     SECTION_RADIATOR,
     SECTION_SCHEDULE,
     SECTION_SENSORS,
+    SETBACK_PRESETS,
     SUBENTRY_ROOM,
 )
 
@@ -104,6 +125,42 @@ def _price() -> selector.NumberSelector:
     )
 
 
+def _number(
+    minimum: float, maximum: float, step: float | str, unit: str | None = None
+) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimum,
+            max=maximum,
+            step=step,
+            unit_of_measurement=unit,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _choice(options: list[str], key: str, multiple: bool = False) -> selector.SelectSelector:
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=options,
+            multiple=multiple,
+            translation_key=key,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+SERVICE_PATTERN = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def validate_hub(data: Mapping[str, Any]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    service = data.get(SECTION_NOTIFICATIONS, {}).get(CONF_NOTIFY_SERVICE)
+    if service and not SERVICE_PATTERN.match(service.strip()):
+        errors[SECTION_NOTIFICATIONS] = "invalid_service"
+    return errors
+
+
 def _opt(key: str, defaults: Mapping[str, Any]) -> vol.Optional:
     """Optional key that pre-fills the current value when there is one."""
     if key in defaults and defaults[key] not in (None, "", []):
@@ -118,6 +175,7 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
     outdoor = current.get(SECTION_OUTDOOR, {})
     dh = current.get(SECTION_DISTRICT_HEATING, {})
     energy = current.get(SECTION_ENERGY, {})
+    notify = current.get(SECTION_NOTIFICATIONS, {})
     return vol.Schema(
         {
             vol.Required(SECTION_OUTDOOR): section(
@@ -164,9 +222,44 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                                 CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
                             ),
                         ): _price(),
+                        _opt(CONF_ELECTRICITY_PRICE_ENTITY, energy): _entity(
+                            ["sensor", "input_number", "number"]
+                        ),
+                        _opt(CONF_LOW_TARIFF_PRICE, energy): _price(),
+                        _opt(CONF_LOW_TARIFF_START, energy): selector.TimeSelector(),
+                        _opt(CONF_LOW_TARIFF_END, energy): selector.TimeSelector(),
+                        _opt(CONF_LOW_TARIFF_MONTHS, energy): _choice(
+                            [str(m) for m in range(1, 13)], "month", multiple=True
+                        ),
+                        vol.Optional(
+                            CONF_PV_BONUS, default=energy.get(CONF_PV_BONUS, DEFAULT_PV_BONUS)
+                        ): _number(0, 3, 0.5, "K"),
+                        vol.Optional(
+                            CONF_PV_EXPORT_THRESHOLD,
+                            default=energy.get(
+                                CONF_PV_EXPORT_THRESHOLD, DEFAULT_PV_EXPORT_THRESHOLD
+                            ),
+                        ): _number(0, 10000, 50, "W"),
                     }
                 ),
                 {"collapsed": False},
+            ),
+            vol.Required(SECTION_NOTIFICATIONS): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_NOTIFY_SERVICE, notify): selector.TextSelector(),
+                        _opt(CONF_NOTIFY_DATA, notify): selector.ObjectSelector(),
+                        vol.Optional(
+                            CONF_REMINDER_LEVEL,
+                            default=notify.get(CONF_REMINDER_LEVEL, DEFAULT_REMINDER_LEVEL),
+                        ): _choice(["poor", "critical"], "reminder_level"),
+                        vol.Optional(
+                            CONF_REMINDER_INTERVAL,
+                            default=notify.get(CONF_REMINDER_INTERVAL, DEFAULT_REMINDER_INTERVAL),
+                        ): _number(10, 1440, 5, "min"),
+                    }
+                ),
+                {"collapsed": True},
             ),
         }
     )
@@ -180,9 +273,14 @@ class ClimateMeshConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title=NAME, data={}, options=user_input)
-        return self.async_show_form(step_id="user", data_schema=hub_schema({}))
+            errors = validate_hub(user_input)
+            if not errors:
+                return self.async_create_entry(title=NAME, data={}, options=user_input)
+        return self.async_show_form(
+            step_id="user", data_schema=hub_schema(user_input or {}), errors=errors
+        )
 
     @staticmethod
     @callback
@@ -201,10 +299,15 @@ class HubOptionsFlow(OptionsFlow):
     """Edit house-wide settings."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            errors = validate_hub(user_input)
+            if not errors:
+                return self.async_create_entry(data=user_input)
         return self.async_show_form(
-            step_id="init", data_schema=hub_schema(self.config_entry.options)
+            step_id="init",
+            data_schema=hub_schema(user_input or self.config_entry.options),
+            errors=errors,
         )
 
 
@@ -317,6 +420,13 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                     CONF_QUIET_END,
                     default=sched.get(CONF_QUIET_END, DEFAULT_QUIET_END),
                 ): selector.TimeSelector(),
+                _opt(CONF_SCHEDULE_ENTITY, sched): _entity(
+                    ["schedule", "input_boolean", "binary_sensor"]
+                ),
+                vol.Optional(
+                    CONF_SETBACK_PRESET,
+                    default=sched.get(CONF_SETBACK_PRESET, DEFAULT_SETBACK_PRESET),
+                ): _choice(list(SETBACK_PRESETS), "setback_preset"),
             }
         ),
         {"collapsed": True},

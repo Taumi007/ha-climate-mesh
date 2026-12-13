@@ -33,10 +33,34 @@
               "pv_power": "PV power",
               "electricity_price": "Electricity price",
               "feed_in_tariff": "Feed-in tariff",
-              "district_heat_price": "District heat price"
+              "district_heat_price": "District heat price",
+              "electricity_price_entity": "Electricity price entity",
+              "low_tariff_price": "Low tariff price",
+              "low_tariff_start": "Low tariff from",
+              "low_tariff_end": "Low tariff until",
+              "low_tariff_months": "Low tariff months",
+              "pv_bonus": "PV bonus",
+              "pv_export_threshold": "PV export threshold"
             },
             "data_description": {
-              "grid_power": "Positive for import, negative for export."
+              "grid_power": "Positive for import, negative for export.",
+              "electricity_price_entity": "Optional. When set, its value (€/kWh) replaces the fixed price and the low tariff.",
+              "low_tariff_months": "Empty: every month.",
+              "pv_bonus": "While PV is exported the split heats this much warmer (or cools this much cooler) to store the energy in the building.",
+              "pv_export_threshold": "Export (W) from which the PV bonus applies."
+            }
+          },
+          "notifications": {
+            "name": "Notifications",
+            "data": {
+              "notify_service": "Notification service",
+              "notify_data": "Additional data",
+              "reminder_level": "Remind from air quality",
+              "reminder_interval": "Repeat at most every"
+            },
+            "data_description": {
+              "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
+              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
             }
           }
         }
@@ -44,6 +68,9 @@
     },
     "abort": {
       "already_configured": "ClimateMesh is already set up. Add rooms with the + button of the entry."
+    },
+    "error": {
+      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone."
     }
   },
   "options": {
@@ -79,14 +106,41 @@
               "pv_power": "PV power",
               "electricity_price": "Electricity price",
               "feed_in_tariff": "Feed-in tariff",
-              "district_heat_price": "District heat price"
+              "district_heat_price": "District heat price",
+              "electricity_price_entity": "Electricity price entity",
+              "low_tariff_price": "Low tariff price",
+              "low_tariff_start": "Low tariff from",
+              "low_tariff_end": "Low tariff until",
+              "low_tariff_months": "Low tariff months",
+              "pv_bonus": "PV bonus",
+              "pv_export_threshold": "PV export threshold"
             },
             "data_description": {
-              "grid_power": "Positive for import, negative for export."
+              "grid_power": "Positive for import, negative for export.",
+              "electricity_price_entity": "Optional. When set, its value (€/kWh) replaces the fixed price and the low tariff.",
+              "low_tariff_months": "Empty: every month.",
+              "pv_bonus": "While PV is exported the split heats this much warmer (or cools this much cooler) to store the energy in the building.",
+              "pv_export_threshold": "Export (W) from which the PV bonus applies."
+            }
+          },
+          "notifications": {
+            "name": "Notifications",
+            "data": {
+              "notify_service": "Notification service",
+              "notify_data": "Additional data",
+              "reminder_level": "Remind from air quality",
+              "reminder_interval": "Repeat at most every"
+            },
+            "data_description": {
+              "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
+              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
             }
           }
         }
       }
+    },
+    "error": {
+      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone."
     }
   },
   "config_subentries": {
@@ -168,10 +222,13 @@
               "name": "Schedule",
               "data": {
                 "quiet_start": "Quiet hours start",
-                "quiet_end": "Quiet hours end"
+                "quiet_end": "Quiet hours end",
+                "schedule_entity": "Schedule",
+                "setback_preset": "Preset outside the schedule"
               },
               "data_description": {
-                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper."
+                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper.",
+                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator)."
               }
             }
           }
@@ -247,10 +304,13 @@
               "name": "Schedule",
               "data": {
                 "quiet_start": "Quiet hours start",
-                "quiet_end": "Quiet hours end"
+                "quiet_end": "Quiet hours end",
+                "schedule_entity": "Schedule",
+                "setback_preset": "Preset outside the schedule"
               },
               "data_description": {
-                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper."
+                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper.",
+                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator)."
               }
             }
           }
@@ -384,6 +444,37 @@
     "number": {
       "purifier_night_level": {
         "name": "Air purifier max. level at night"
+      }
+    }
+  },
+  "selector": {
+    "month": {
+      "options": {
+        "1": "January",
+        "2": "February",
+        "3": "March",
+        "4": "April",
+        "5": "May",
+        "6": "June",
+        "7": "July",
+        "8": "August",
+        "9": "September",
+        "10": "October",
+        "11": "November",
+        "12": "December"
+      }
+    },
+    "reminder_level": {
+      "options": {
+        "poor": "Poor",
+        "critical": "Critical"
+      }
+    },
+    "setback_preset": {
+      "options": {
+        "eco": "Eco",
+        "sleep": "Sleep",
+        "away": "Away"
       }
     }
   }
