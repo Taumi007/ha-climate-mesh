@@ -64,7 +64,10 @@ Luftreiniger, Lüfter; Ruhezeiten.
   als Reserve, solange die Klima heizt; aus bei offenem Fenster oder Kühlen.
 * **Befeuchter**: an unter dem Ziel (begrenzt durch die Wände), Schlafmodus in
   den Ruhezeiten.
-* **Luftreiniger**: an bei erhöhtem PM2.5 oder VOC (Auto, nachts leise 20 %).
+* **Luftreiniger**: an bei erhöhtem PM2.5 oder VOC (Auto); nachts höchstens
+  die Stufe aus **Luftreiniger max. Stufe nachts** (Standard 2). Solange der
+  Befeuchter läuft und 15 min danach zählt PM2.5 nicht – seine Tröpfchen
+  sehen für Feinstaubsensoren wie Staub aus.
 * **Schutz**: nur Änderungen werden gesendet; Ein/Aus höchstens alle 10 min
   (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
   60 min Vorrang.

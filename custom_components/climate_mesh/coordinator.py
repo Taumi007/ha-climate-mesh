@@ -78,10 +78,12 @@ from .const import (
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
     DEFAULT_HEAT_SETPOINT,
+    DEFAULT_PURIFIER_NIGHT_LEVEL,
     DEFAULT_QUIET_END,
     DEFAULT_QUIET_START,
     DEFAULT_RAD_EXPONENT,
     DEFAULT_TARGET_HUMIDITY,
+    HUMIDIFIER_DROPLET_SECONDS,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
@@ -184,6 +186,7 @@ class RoomSnapshot:
     heat_supply: float | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
+    pm25_ignored: bool = False
     ventilation_recommended: bool = False
 
     quiet_hours: bool = False
@@ -463,6 +466,7 @@ class RoomController:
         # Active control
         self.control_mode = CONTROL_SHADOW
         self.split_trim = 0.0
+        self.purifier_night_level = DEFAULT_PURIFIER_NIGHT_LEVEL
         self._trim_at: datetime | None = None
         self.plan: dict[str, tuple[Desired, str]] = {}
         self.controls: dict[str, DeviceControl] = {}
@@ -632,9 +636,13 @@ class RoomController:
                 snap.radiator_weight = self.radiator.weight(snap.radiator_valve)
 
         # --- Air quality ------------------------------------------------------
+        pm25 = _float(hass, self.sensors.get(CONF_PM25), now)
+        if pm25 is not None and self._humidifier_droplets(now):
+            pm25 = None  # water droplets of the humidifier read as fine dust
+            snap.pm25_ignored = True
         snap.air_quality = air_quality.assess(
             co2=_float(hass, self.sensors.get(CONF_CO2), now),
-            pm25=_float(hass, self.sensors.get(CONF_PM25), now),
+            pm25=pm25,
             voc=_float(hass, self.sensors.get(CONF_VOC), now),
             radon=_float(hass, self.sensors.get(CONF_RADON), now),
         )
@@ -680,6 +688,18 @@ class RoomController:
 
         self.snapshot = snap
         self.finish_heat_supply()
+
+    def _humidifier_droplets(self, now: datetime) -> bool:
+        """True while the humidifier runs and shortly after."""
+        entity_id = self.air.get(CONF_HUMIDIFIER)
+        if not entity_id or (state := self.hub.hass.states.get(entity_id)) is None:
+            return False
+        if state.state == STATE_ON:
+            return True
+        return (
+            state.state == "off"
+            and (now - state.last_changed).total_seconds() < HUMIDIFIER_DROPLET_SECONDS
+        )
 
     def _dispatch_settings(self, snap: RoomSnapshot) -> DispatchSettings:
         min_outdoor = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
@@ -806,6 +826,10 @@ class RoomController:
                     quiet_hours=snap.quiet_hours,
                     currently_on=state is not None and state.state == STATE_ON,
                     presets=tuple(attrs.get("preset_modes") or ()),
+                    night_max_percentage=min(
+                        100,
+                        int(self.purifier_night_level * float(attrs.get("percentage_step") or 10)),
+                    ),
                 )
             )
             plan["purifier"] = (

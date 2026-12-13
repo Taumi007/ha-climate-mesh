@@ -192,6 +192,43 @@ async def test_failing_device_backs_off(
     assert services  # other devices still mocked
 
 
+async def test_humidifier_droplets_and_night_level(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to("2026-12-13 06:30:00+00:00")
+    _devices(hass)  # the humidifier has been off for a while
+    freezer.move_to("2026-12-13 07:00:00+00:00")  # 23:00 local: quiet hours
+    _set_house(hass)
+    hass.states.async_set("sensor.bedroom_pm25", "60", {"unit_of_measurement": "µg/m³"})
+    await _setup(hass)
+    _mock_services(hass)
+    select = "select.schlafzimmer_control"
+    purifier = hass.states.get(select).attributes["purifier"]
+    assert purifier["plan"] == {"state": "on", "percentage": 20}  # level 2 of 10
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.schlafzimmer_air_purifier_max_level_at_night", "value": 1},
+        blocking=True,
+    )
+    assert hass.states.get(select).attributes["purifier"]["plan"]["percentage"] == 10
+
+    # The humidifier runs: its droplets are not fine dust
+    hass.states.async_set("humidifier.bedroom", "on", HUMIDIFIER[1])
+    await hass.async_block_till_done()
+    assert hass.states.get(select).attributes["purifier"]["plan"] == {"state": "off"}
+    quality = hass.states.get("sensor.schlafzimmer_air_quality")
+    assert quality.attributes["pm25_ignored_humidifier"] is True
+
+    # 15 min after it stopped, PM2.5 counts again
+    hass.states.async_set("humidifier.bedroom", "off", HUMIDIFIER[1])
+    freezer.tick(timedelta(minutes=16))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(select).attributes["purifier"]["plan"]["state"] == "on"
+
+
 async def test_manual_change_pauses_control(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

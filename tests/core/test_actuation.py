@@ -152,4 +152,6 @@ def test_purifier() -> None:
     assert raised.on and raised.preset == "Auto"
     night = plan_purifier(PurifierInputs({"voc": 2}, quiet_hours=True, presets=presets))
     assert night.percentage == 20
+    critical = PurifierInputs({"pm25": 3}, quiet_hours=True, night_max_percentage=10)
+    assert plan_purifier(critical).percentage == 10
     assert plan_purifier(PurifierInputs({"pm25": 2}, presets=presets)).percentage == 70

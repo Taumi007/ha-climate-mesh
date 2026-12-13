@@ -293,6 +293,7 @@ class PurifierInputs:
     quiet_hours: bool = False
     currently_on: bool = False
     presets: tuple[str, ...] = ()
+    night_max_percentage: int | None = None  # speed limit during quiet hours
 
 
 FILTERABLE = ("pm25", "voc")
@@ -308,7 +309,11 @@ def plan_purifier(inp: PurifierInputs) -> PurifierCommand:
     what = ", ".join(n.upper().replace("PM25", "PM2.5") for n in names)
     if inp.quiet_hours:
         pct = 20 if worst < 3 else 40
-        return PurifierCommand(True, percentage=pct, reason=f"{what} raised, quiet hours")
+        if inp.night_max_percentage is not None:
+            pct = min(pct, inp.night_max_percentage)
+        return PurifierCommand(
+            True, percentage=pct, reason=f"{what} raised, quiet hours (max {pct} %)"
+        )
     if worst >= 2:
         return PurifierCommand(True, percentage=70, reason=f"{what} poor")
     auto = next((p for p in inp.presets if p.lower() == "auto"), None)

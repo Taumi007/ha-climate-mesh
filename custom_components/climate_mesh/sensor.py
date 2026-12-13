@@ -192,6 +192,7 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
             if s.air_quality
             else {},
             "worst": s.air_quality.worst_pollutants if s.air_quality else [],
+            "pm25_ignored_humidifier": s.pm25_ignored,
         },
         exists_fn=lambda r: any(r.sensors.get(k) for k in ("co2", "pm25", "voc", "radon")),
     ),

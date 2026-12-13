@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-beta.5
+
+- **Befeuchter-Tröpfchen**: Solange der Befeuchter läuft und 15 min danach
+  wird PM2.5 ignoriert (Luftreiniger, Luftqualität, Lüftungsempfehlung); VOC
+  zählt weiter. Attribut `pm25_ignored_humidifier` an der Luftqualität.
+- Neue Entität **Luftreiniger max. Stufe nachts** (1–10, Standard 2): begrenzt
+  den Luftreiniger in den Ruhezeiten.
+
 ## 0.2.0-beta.4
 
 - Ein abgelehnter Befehl startet keine Mindestlaufzeit mehr; das Gerät wird

@@ -380,6 +380,11 @@
           "active": "Aktiv – Geräte steuern"
         }
       }
+    },
+    "number": {
+      "purifier_night_level": {
+        "name": "Luftreiniger max. Stufe nachts"
+      }
     }
   }
 }

@@ -94,6 +94,12 @@ MIN_CYCLE_SECONDS: Final = 10 * 60
 OVERRIDE_SECONDS: Final = 60 * 60
 # State changes this soon after a command are the device confirming it.
 COMMAND_GRACE_SECONDS: Final = 120
+# Humidifier droplets read as PM2.5: ignore PM2.5 while the humidifier runs
+# and this long after it stopped.
+HUMIDIFIER_DROPLET_SECONDS: Final = 15 * 60
+# Air purifier speed limit during quiet hours, in device steps (1-10).
+DEFAULT_PURIFIER_NIGHT_LEVEL: Final = 2
+
 # A device that refused a command is retried after this long.
 ERROR_BACKOFF_SECONDS: Final = 15 * 60
 

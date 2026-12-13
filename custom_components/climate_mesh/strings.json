@@ -380,6 +380,11 @@
           "active": "active – control devices"
         }
       }
+    },
+    "number": {
+      "purifier_night_level": {
+        "name": "Air purifier max. level at night"
+      }
     }
   }
 }
