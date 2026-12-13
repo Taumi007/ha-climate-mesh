@@ -1,0 +1,174 @@
+"""Room network: connections, a split serving its neighbours, draught."""
+
+from __future__ import annotations
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.climate_mesh.const import DOMAIN
+
+from .test_integration import HUB_OPTIONS
+
+NOON = "2026-12-13 20:00:00+00:00"
+
+GANG = {
+    "sensors": {"temperature": "sensor.gang_temperature"},
+    "openings": {"windows": ["binary_sensor.gang_window"]},
+    "heat_pump": {"climate": "climate.gang_split", "power": "sensor.gang_split_power"},
+    "radiator": {},
+    "air": {},
+    "schedule": {"quiet_start": "22:00:00", "quiet_end": "07:00:00"},
+}
+BAD = {
+    "sensors": {"temperature": "sensor.bad_temperature"},
+    "openings": {"windows": ["binary_sensor.bad_window"]},
+    "heat_pump": {},
+    "radiator": {"climate": "climate.bad_radiator"},
+    "air": {},
+    "schedule": {"quiet_start": "22:00:00", "quiet_end": "07:00:00"},
+}
+SPLIT_ATTRS = {
+    "hvac_modes": ["off", "heat", "cool", "dry"],
+    "fan_modes": ["quiet", "low", "medium", "high"],
+    "min_temp": 16,
+    "max_temp": 31,
+    "target_temp_step": 1,
+}
+
+
+def _states(hass: HomeAssistant, **overrides: str) -> None:
+    states = {
+        "sensor.outdoor_temperature": ("-4.7", {"unit_of_measurement": "°C"}),
+        "sensor.grid_power": ("300", {"unit_of_measurement": "W"}),
+        "sensor.gang_temperature": ("21.0", {"unit_of_measurement": "°C"}),
+        "sensor.bad_temperature": ("19.5", {"unit_of_measurement": "°C"}),
+        "binary_sensor.gang_window": ("off", {}),
+        "binary_sensor.bad_window": ("off", {}),
+        "binary_sensor.bad_door": ("on", {}),
+        "climate.gang_split": ("off", SPLIT_ATTRS),
+        "sensor.gang_split_power": ("5", {"unit_of_measurement": "W"}),
+        "climate.bad_radiator": ("heat", {"min_temp": 5, "max_temp": 25, "temperature": 21}),
+    }
+    for entity_id, value in overrides.items():
+        states[entity_id] = (value, states[entity_id][1])
+    for entity_id, (state, attrs) in states.items():
+        hass.states.async_set(entity_id, state, attrs)
+
+
+async def _setup(hass: HomeAssistant, kind: str = "passage") -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ClimateMesh",
+        unique_id=DOMAIN,
+        options={**HUB_OPTIONS, "district_heating": {}},
+        subentries_data=[
+            ConfigSubentryData(
+                data=GANG, subentry_type="room", title="Gang EG", unique_id=None, subentry_id="gang"
+            ),
+            ConfigSubentryData(
+                data=BAD, subentry_type="room", title="Bad EG", unique_id=None, subentry_id="bad"
+            ),
+            ConfigSubentryData(
+                data={
+                    "room_a": "gang",
+                    "room_b": "bad",
+                    "kind": kind,
+                    **({"contact": "binary_sensor.bad_door"} if kind == "door" else {}),
+                },
+                subentry_type="connection",
+                title="Gang EG ↔ Bad EG",
+                unique_id=None,
+            ),
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _plan(hass: HomeAssistant, room: str, device: str) -> dict:
+    return hass.states.get(f"select.{room}_control").attributes[device]
+
+
+async def test_split_serves_neighbour_through_passage(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _states(hass)
+    await _setup(hass)
+
+    source = hass.states.get("sensor.bad_eg_recommended_source")
+    assert source.state == "neighbour_split"
+    assert "Gang EG, 70 % reach" in source.attributes["reason"]
+    assert hass.states.get("sensor.bad_eg_served_by").state == "Gang EG"
+    assert hass.states.get("sensor.bad_eg_served_by").attributes["reach"] == {"Gang EG": 0.7}
+
+    split = _plan(hass, "gang_eg", "split")
+    assert split["plan"]["state"] == "heat"
+    assert split["plan"]["temperature"] == 22.0  # own setpoint + 1 K to push heat out
+    assert "Bad EG" in split["reason"]
+    # The bathroom radiator stands by as a backup
+    assert _plan(hass, "bad_eg", "radiator")["plan"]["temperature"] == 19.0
+
+    network = hass.states.get("sensor.climatemesh_room_network")
+    assert network.state == "1"
+    assert network.attributes["edges"][0]["kind"] == "passage"
+
+
+async def test_closed_door_falls_back_to_radiator(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _states(hass, **{"sensor.grid_power": "-2000"})  # PV export: the split is cheap
+    await _setup(hass, kind="door")
+    assert hass.states.get("sensor.bad_eg_recommended_source").state == "neighbour_split"
+
+    hass.states.async_set("binary_sensor.bad_door", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.bad_eg_recommended_source").state == "radiator"
+    assert hass.states.get("sensor.bad_eg_served_by").state == "none"
+    assert _plan(hass, "bad_eg", "radiator")["plan"]["temperature"] == 21.0
+
+
+async def test_window_blocks_split_and_draught(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _states(hass, **{"sensor.gang_temperature": "20.0"})
+    await _setup(hass)
+    assert _plan(hass, "gang_eg", "split")["plan"]["state"] == "heat"
+
+    hass.states.async_set("binary_sensor.bad_window", "on")
+    await hass.async_block_till_done()
+    split = _plan(hass, "gang_eg", "split")
+    assert split["plan"]["state"] == "off" and split["reason"] == "window open in Bad EG"
+    assert hass.states.get("binary_sensor.gang_eg_draught").state == "off"
+
+    hass.states.async_set("binary_sensor.gang_window", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.gang_eg_draught").state == "on"
+    assert hass.states.get("binary_sensor.bad_eg_draught").state == "on"
+
+
+async def test_connection_flow(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(NOON)
+    _states(hass)
+    entry = await _setup(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "connection"), context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"room_a": "bad", "room_b": "bad", "kind": "door"}
+    )
+    assert result["errors"] == {"base": "same_room"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"room_a": "bad", "room_b": "outside", "kind": "door"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Bad EG ↔ Outside"

@@ -239,3 +239,19 @@ async def test_hub_rejects_bad_notify_service(hass: HomeAssistant) -> None:
     bad = {**HUB_OPTIONS, "notifications": {"notify_service": "send me a message"}}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], bad)
     assert result["errors"] == {"notifications": "invalid_service"}
+
+
+async def test_thermostat_restores_heat_mode_setpoint(hass: HomeAssistant) -> None:
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    mock_restore_cache(
+        hass,
+        [State("climate.schlafzimmer", "heat", {"temperature": 22.5, "preset_mode": "comfort"})],
+    )
+    _set_house(hass)
+    await _setup(hass)
+    state = hass.states.get("climate.schlafzimmer")
+    assert state.state == "heat"
+    assert state.attributes["temperature"] == 22.5
+    assert state.attributes["heat_setpoint"] == 22.5

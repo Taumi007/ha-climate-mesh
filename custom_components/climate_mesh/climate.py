@@ -138,6 +138,10 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             "shadow_mode": self.room.control_mode != CONTROL_ACTIVE,
             "effective_heat_setpoint": snap.heat_setpoint or targets.effective_heat_setpoint,
             "effective_cool_setpoint": snap.cool_setpoint or targets.effective_cool_setpoint,
+            # Stored for restore: Home Assistant only writes target_temp_low/high
+            # in heat_cool mode.
+            "heat_setpoint": targets.heat_setpoint,
+            "cool_setpoint": targets.cool_setpoint,
             "pv_bonus_active": snap.pv_bonus_active,
             "schedule": None if snap.schedule_on is None else ("on" if snap.schedule_on else "off"),
             "preferred_source": snap.preferred_source,
@@ -198,10 +202,18 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
         if last.state in (m.value for m in HVACMode):
             targets.mode = last.state
         attrs = last.attributes
-        if (low := attrs.get(ATTR_TARGET_TEMP_LOW)) is not None:
-            targets.heat_setpoint = float(low)
-        if (high := attrs.get(ATTR_TARGET_TEMP_HIGH)) is not None:
-            targets.cool_setpoint = float(high)
+        heat = attrs.get("heat_setpoint", attrs.get(ATTR_TARGET_TEMP_LOW))
+        cool = attrs.get("cool_setpoint", attrs.get(ATTR_TARGET_TEMP_HIGH))
+        # Older versions in heat or cool mode only left "temperature".
+        single = attrs.get(ATTR_TEMPERATURE)
+        if heat is None and last.state == HVACMode.HEAT and single is not None:
+            heat = single
+        if cool is None and last.state == HVACMode.COOL and single is not None:
+            cool = single
+        if heat is not None:
+            targets.heat_setpoint = float(heat)
+        if cool is not None:
+            targets.cool_setpoint = float(cool)
         if attrs.get("preset_mode") in PRESET_OFFSETS:
             targets.preset = attrs["preset_mode"]
         self.room.targets_changed()

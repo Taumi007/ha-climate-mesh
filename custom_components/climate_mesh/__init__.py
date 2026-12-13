@@ -7,7 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_AREA, DOMAIN, SUBENTRY_ROOM
+from .const import CONF_AREA, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
 from .entity import hub_device_fields
 
@@ -29,6 +29,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     for subentry in entry.subentries.values():
         if subentry.subentry_type == SUBENTRY_ROOM:
             hub.add_room(subentry)
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_CONNECTION:
+            hub.add_connection(subentry)
     hub.configuration = _configuration(entry)
     # Register the hub device first so room devices can link to it by id.
     hub.device_id = (
@@ -72,7 +75,7 @@ def _configuration(entry: ClimateMeshConfigEntry) -> tuple:
         {
             sid: (sub.title, dict(sub.data))
             for sid, sub in entry.subentries.items()
-            if sub.subentry_type == SUBENTRY_ROOM
+            if sub.subentry_type in (SUBENTRY_ROOM, SUBENTRY_CONNECTION)
         },
     )
 

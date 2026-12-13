@@ -322,6 +322,50 @@
       "abort": {
         "reconfigure_successful": "Room updated."
       }
+    },
+    "connection": {
+      "entry_type": "Connection",
+      "initiate_flow": {
+        "user": "Add connection"
+      },
+      "step": {
+        "user": {
+          "title": "Connection between rooms",
+          "description": "A door, an open passage or a stairwell. ClimateMesh estimates from these how far a split unit reaches and detects draught.",
+          "data": {
+            "room_a": "Room",
+            "room_b": "Connected to",
+            "kind": "Kind",
+            "contact": "Door contact"
+          },
+          "data_description": {
+            "contact": "For doors: on means open. Without a contact the door counts as closed.",
+            "room_b": "Another room or the outside."
+          }
+        },
+        "reconfigure": {
+          "title": "Connection",
+          "description": "A door, an open passage or a stairwell. ClimateMesh estimates from these how far a split unit reaches and detects draught.",
+          "data": {
+            "room_a": "Room",
+            "room_b": "Connected to",
+            "kind": "Kind",
+            "contact": "Door contact"
+          },
+          "data_description": {
+            "contact": "For doors: on means open. Without a contact the door counts as closed.",
+            "room_b": "Another room or the outside."
+          }
+        }
+      },
+      "error": {
+        "same_room": "A room cannot be connected to itself.",
+        "stairs_outside": "Stairs lead to another room."
+      },
+      "abort": {
+        "no_rooms": "Add a room first.",
+        "reconfigure_successful": "Saved."
+      }
     }
   },
   "entity": {
@@ -355,6 +399,9 @@
       },
       "mould_risk": {
         "name": "Mould risk"
+      },
+      "draught": {
+        "name": "Draught"
       }
     },
     "sensor": {
@@ -413,7 +460,8 @@
         "state": {
           "heat_pump": "Split unit",
           "radiator": "Radiator",
-          "none": "None"
+          "none": "None",
+          "neighbour_split": "Split in a neighbouring room"
         }
       },
       "air_quality": {
@@ -430,6 +478,12 @@
       },
       "radiator_model_coverage": {
         "name": "Radiator model coverage"
+      },
+      "served_by": {
+        "name": "Served by"
+      },
+      "room_network": {
+        "name": "Room network"
       }
     },
     "select": {
@@ -475,6 +529,13 @@
         "eco": "Eco",
         "sleep": "Sleep",
         "away": "Away"
+      }
+    },
+    "connection_kind": {
+      "options": {
+        "door": "Door",
+        "passage": "Open passage",
+        "stairs": "Stairs"
       }
     }
   }

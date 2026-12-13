@@ -40,6 +40,8 @@ from .hvac_mode import Demand
 FAN_LADDER = ("quiet", "low", "medium", "high")
 HOLD_BAND = 1.0  # K past the setpoint before a holding split switches off
 BACKUP_OFFSET = 2.0  # K below setpoint for the radiator while the split heats
+ASSIST_MAX_OVER = 2.0  # K a split's own room may get past its setpoint to help others
+ASSIST_PUSH = 1.0  # K above (below) its own setpoint while helping
 DRY_MIN_OUTDOOR = 12.0  # °C; below this dry mode would cool the room too much
 
 
@@ -58,6 +60,7 @@ class SplitCommand:
     temperature: float | None = None
     fan_mode: str | None = None
     reason: str = ""
+    assist: bool = False  # running for neighbouring rooms
 
 
 def fan_mode(
@@ -115,11 +118,16 @@ class SplitInputs:
     pv_export: bool  # PV is exported: the split may run harder
     dehumidify: bool
     previous_mode: str | None  # what the executor last commanded
+    blocked: str | None = None  # e.g. a window open in a room it reaches
+    # Neighbouring rooms this split serves: (room name, demand, error in K)
+    assists: tuple[tuple[str, Demand, float], ...] = ()
 
 
 def plan_split(inp: SplitInputs, caps: SplitCapabilities) -> SplitCommand:
     if inp.window_open:
         return SplitCommand("off", reason="window open")
+    if inp.blocked:
+        return SplitCommand("off", reason=inp.blocked)
     if inp.room is None:
         return SplitCommand("off", reason="room temperature unknown")
     pv_export = inp.pv_export
@@ -139,6 +147,23 @@ def plan_split(inp: SplitInputs, caps: SplitCapabilities) -> SplitCommand:
         return run("heat", inp.heat_setpoint, inp.heat_setpoint - inp.room, "heating")
     if inp.source is Source.HEAT_PUMP and inp.demand is Demand.COOL and "cool" in caps.hvac_modes:
         return run("cool", inp.cool_setpoint, inp.room - inp.cool_setpoint, "cooling")
+
+    # Serve neighbouring rooms through open doors.
+    for demand, mode, sign in ((Demand.HEAT, "heat", 1.0), (Demand.COOL, "cool", -1.0)):
+        helped = [(name, err) for name, d, err in inp.assists if d is demand]
+        if not helped or mode not in caps.hvac_modes or inp.demand not in (Demand.IDLE, demand):
+            continue
+        own_sp = inp.heat_setpoint if demand is Demand.HEAT else inp.cool_setpoint
+        if sign * (inp.room - own_sp) >= ASSIST_MAX_OVER:
+            continue  # its own room would get too warm (cold)
+        names = ", ".join(name for name, _ in helped)
+        cmd = run(
+            mode,
+            own_sp + sign * ASSIST_PUSH,
+            max(err for _, err in helped),
+            f"{'heating' if demand is Demand.HEAT else 'cooling'} {names}",
+        )
+        return SplitCommand(cmd.hvac_mode, cmd.temperature, cmd.fan_mode, cmd.reason, True)
 
     # Keep an inverter running gently instead of cycling it.
     if inp.demand is Demand.IDLE and inp.source is Source.NONE:

@@ -45,6 +45,13 @@ def _round(value: float | None, digits: int = 1) -> float | None:
 
 ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
     RoomSensorDescription(
+        key="served_by",
+        icon="mdi:arrow-decision",
+        value_fn=lambda s: s.serving_room or "none",
+        attrs_fn=lambda s: {"reach": s.served_by},
+        exists_fn=lambda r: r.hub.has_network,
+    ),
+    RoomSensorDescription(
         key="temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -237,6 +244,8 @@ async def async_setup_entry(
 ) -> None:
     hub = entry.runtime_data
     async_add_entities(HubSensor(hub, desc) for desc in HUB_SENSORS if desc.exists_fn(hub))
+    if hub.has_network:
+        async_add_entities([RoomNetworkSensor(hub)])
     for subentry_id, room in hub.rooms.items():
         async_add_entities(
             (RoomSensor(room, desc) for desc in ROOM_SENSORS if desc.exists_fn(room)),
@@ -272,3 +281,42 @@ class HubSensor(HubEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self.hub.snapshot)
+
+
+class RoomNetworkSensor(HubEntity, SensorEntity):
+    """The room network: open connections, plus nodes and edges for a map card."""
+
+    _attr_icon = "mdi:graph-outline"
+    _attr_native_unit_of_measurement = None
+
+    def __init__(self, hub: ClimateMeshHub) -> None:
+        super().__init__(hub, "room_network")
+
+    @property
+    def native_value(self) -> int | None:
+        graph = self.hub.graph
+        return None if graph is None else sum(1 for e in graph.edges if e.open)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        hub, graph = self.hub, self.hub.graph
+        nodes = [
+            {
+                "id": rid,
+                "name": room.name,
+                "level": hub.levels.get(rid),
+                "temperature": room.snapshot.temperature,
+                "draught": room.snapshot.draught,
+                "has_split": "split" in room.controls,
+            }
+            for rid, room in hub.rooms.items()
+        ]
+        edges = (
+            [
+                {"a": e.a, "b": e.b, "kind": e.kind.value, "open": e.open, "name": e.name}
+                for e in graph.edges
+            ]
+            if graph is not None
+            else []
+        )
+        return {"nodes": nodes, "edges": edges}

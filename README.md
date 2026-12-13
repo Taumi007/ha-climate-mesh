@@ -96,6 +96,23 @@ Luftreiniger, Lüfter; Ruhezeiten.
   Zusätzlich wird immer das Event `climate_mesh_ventilation_reminder` (Raum,
   Stufe, Schadstoffe) ausgelöst – für eigene Automationen.
 
+### Raumnetz
+
+Mit **Verbindung hinzufügen** (am ClimateMesh-Eintrag) werden Räume
+verbunden: Tür (mit Kontakt, sonst gilt sie als zu), offener Durchgang oder
+Treppe – auch nach *draußen*. Die Stockwerke der HA-Bereiche sagen, was oben
+liegt. Daraus folgt:
+
+* **Reichweite**: wie viel einer Klima in welchem Raum ankommt (Tür 50 %,
+  Durchgang 70 %, Treppe heizend aufwärts 60 %, abwärts 25 %; kühlend
+  umgekehrt – Kälte sinkt). Ein Raum ohne eigene Klima kann über *Klima im
+  Nachbarraum* mitversorgt werden; ist die Tür zu, heizt die Fernwärme.
+* **Durchzug**: hängen über offene Verbindungen zwei Räume mit offenem
+  Fenster zusammen. Eine Klima heizt nicht durch ein offenes Fenster in einem
+  Raum, den sie gut erreicht.
+* Entitäten: **Versorgt durch**, **Durchzug** je Raum; **Raumnetz** am
+  Haus-Gerät mit Knoten und Kanten.
+
 Am Haus-Gerät: **Heizkörpermodell Summe** und **Abdeckung** – wie viel der vom
 Wärmezähler gemessenen Leistung die modellierten Heizkörper erklären.
 

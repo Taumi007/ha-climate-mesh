@@ -165,3 +165,20 @@ def test_purifier() -> None:
         {"pm25": 3, "voc": 3}, presets=presets, droplets=True, night_max_percentage=20
     )
     assert plan_purifier(both).percentage == 20
+
+
+def test_split_assists_neighbours_and_respects_own_room() -> None:
+    idle = dict(demand=Demand.IDLE, source=Source.NONE, room=21.0)
+    cmd = plan_split(_inputs(assists=(("Bad EG", Demand.HEAT, 1.5),), **idle), CAPS)
+    assert cmd.assist and cmd.hvac_mode == "heat" and cmd.temperature == 22.0
+    assert cmd.fan_mode == "medium" and "Bad EG" in cmd.reason
+    # Own room already 2 K above its setpoint: no more help
+    hot = dict(demand=Demand.IDLE, source=Source.NONE, room=23.0, previous_mode="off")
+    assert plan_split(_inputs(assists=(("Bad EG", Demand.HEAT, 1.5),), **hot), CAPS).hvac_mode == (
+        "off"
+    )
+
+
+def test_split_blocked_by_window_elsewhere() -> None:
+    cmd = plan_split(_inputs(blocked="window open in Bad EG"), CAPS)
+    assert cmd.hvac_mode == "off" and cmd.reason == "window open in Bad EG"

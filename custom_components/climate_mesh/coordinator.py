@@ -31,6 +31,8 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
@@ -38,7 +40,9 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AREA,
     CONF_CO2,
+    CONF_CONTACT,
     CONF_DH_FLOW_TEMP,
     CONF_DH_POWER,
     CONF_DH_PUMP,
@@ -56,6 +60,7 @@ from .const import (
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
+    CONF_KIND,
     CONF_LOW_TARIFF_END,
     CONF_LOW_TARIFF_MONTHS,
     CONF_LOW_TARIFF_PRICE,
@@ -79,6 +84,8 @@ from .const import (
     CONF_RADON,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
+    CONF_ROOM_A,
+    CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
@@ -104,6 +111,7 @@ from .const import (
     DEFAULT_TARGET_HUMIDITY,
     EVENT_VENTILATION_REMINDER,
     HUMIDIFIER_DROPLET_SECONDS,
+    OUTSIDE,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
@@ -121,6 +129,7 @@ from .control import Desired, DeviceControl, climate_calls, fan_calls, humidifie
 from .core import actuation, air_quality, psychro
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
+from .core.graph import Edge, EdgeKind, RoomGraph
 from .core.heat_pump import HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
 from .core.radiator import Radiator, share_of_meter
@@ -128,6 +137,9 @@ from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 
 _LOGGER = logging.getLogger(__name__)
+
+# A split stops when a room it reaches this well has an open window.
+BLOCK_SHARE = 0.4
 
 # Electrical draw assumed for a split that is not running yet, to judge
 # whether it would fit into the PV surplus.
@@ -223,6 +235,13 @@ class RoomSnapshot:
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
     heat_pump_allowed: bool = True
+
+    # Room network
+    draught: bool = False
+    served_by: dict[str, float] = field(default_factory=dict)  # room name -> share
+    serving_room: str | None = None  # name of the neighbour whose split serves this room
+    split_blocked: str | None = None  # why this room's split must not run
+    assists: list[tuple[str, Demand, float]] = field(default_factory=list)
 
 
 # --- State helpers ------------------------------------------------------------
@@ -337,6 +356,9 @@ class ClimateMeshHub:
         self.notify: Mapping[str, Any] = options.get(SECTION_NOTIFICATIONS, {})
         self.low_tariff = _low_tariff(self.energy)
         self.rooms: dict[str, RoomController] = {}
+        self.connections: list[ConfigSubentry] = []
+        self.levels: dict[str, int | None] = {}
+        self.graph: RoomGraph | None = None
         self.snapshot = HubSnapshot()
         self.heat_pump_model = HeatPumpModel()
         self.configuration: tuple = ()
@@ -365,14 +387,33 @@ class ClimateMeshHub:
     def radiator_temperatures_known(self) -> bool:
         return bool(self.district.get(CONF_DH_FLOW_TEMP) and self.district.get(CONF_DH_RETURN_TEMP))
 
+    def add_connection(self, subentry: ConfigSubentry) -> None:
+        self.connections.append(subentry)
+
     def add_room(self, subentry: ConfigSubentry) -> RoomController:
         room = RoomController(self, subentry)
         self.rooms[subentry.subentry_id] = room
         return room
 
+    def _room_levels(self) -> dict[str, int | None]:
+        """Floor level of each room, from the floor of its area."""
+        areas, floors = ar.async_get(self.hass), fr.async_get(self.hass)
+        levels: dict[str, int | None] = {}
+        for room_id, room in self.rooms.items():
+            area = areas.async_get_area(room.subentry.data.get(CONF_AREA) or "")
+            floor = floors.async_get_floor(area.floor_id) if area and area.floor_id else None
+            levels[room_id] = floor.level if floor is not None else None
+        return levels
+
+    @property
+    def has_network(self) -> bool:
+        return bool(self.connections)
+
     @callback
     def async_start(self) -> None:
+        self.levels = self._room_levels()
         entities = list(self.tracked_entities)
+        entities.extend(c for sub in self.connections if (c := sub.data.get(CONF_CONTACT)))
         for room in self.rooms.values():
             entities.extend(room.tracked_entities)
         if entities:
@@ -414,6 +455,91 @@ class ClimateMeshHub:
                 if control.entity_id == entity_id:
                     control.observe(event.data["old_state"], event.data["new_state"], now)
         self.async_evaluate()
+
+    def _network_pass(self) -> None:
+        """Draught, split reach into neighbouring rooms, and assisting splits."""
+        if not self.connections:
+            return
+        edges = []
+        for sub in self.connections:
+            a, b = sub.data.get(CONF_ROOM_A), sub.data.get(CONF_ROOM_B)
+            if a not in self.rooms or (b != OUTSIDE and b not in self.rooms):
+                continue  # a room was removed
+            kind = EdgeKind(sub.data.get(CONF_KIND, "door"))
+            contact = sub.data.get(CONF_CONTACT)
+            is_open = (
+                _is_on(self.hass, contact)
+                if kind is EdgeKind.DOOR and contact
+                else (kind is not EdgeKind.DOOR)
+            )
+            edges.append(Edge(a, b, kind, is_open, sub.title))
+        graph = RoomGraph(set(self.rooms), edges, self.levels)
+        self.graph = graph
+
+        windows = {
+            rid
+            for rid, r in self.rooms.items()
+            if r.snapshot.window_open or r.snapshot.exterior_door_open
+        }
+        draught = graph.draught(windows)
+        for rid, room in self.rooms.items():
+            room.snapshot.draught = rid in draught
+
+        owners = [r for r in self.rooms.values() if "split" in r.controls]
+        reach = {
+            o.subentry.subentry_id: (
+                graph.reach(o.subentry.subentry_id, heating=True),
+                graph.reach(o.subentry.subentry_id, heating=False),
+            )
+            for o in owners
+        }
+        # A split must not heat or cool through an open window it reaches well.
+        for owner in owners:
+            heat_reach, cool_reach = reach[owner.subentry.subentry_id]
+            for rid in windows:
+                share = max(heat_reach.get(rid, 0.0), cool_reach.get(rid, 0.0))
+                if rid in self.rooms and share >= BLOCK_SHARE:
+                    owner.snapshot.split_blocked = f"window open in {self.rooms[rid].name}"
+
+        for rid, room in self.rooms.items():
+            snap = room.snapshot
+            for owner in owners:
+                share = reach[owner.subentry.subentry_id][0].get(rid)
+                if share:
+                    snap.served_by[owner.name] = round(share, 2)
+            demand = snap.decision.demand if snap.decision else Demand.IDLE
+            if demand is Demand.IDLE or snap.window_open or snap.exterior_door_open:
+                continue
+            best: tuple[float, RoomController, float] | None = None
+            for owner in owners:
+                if owner is room or not owner.can_assist(demand):
+                    continue
+                heat_reach, cool_reach = reach[owner.subentry.subentry_id]
+                share = (heat_reach if demand is Demand.HEAT else cool_reach).get(rid)
+                cost = owner.snapshot.heat_pump_heat_cost
+                if not share or cost is None:
+                    continue
+                # Part of the output warms (or cools) the rooms in between.
+                effective = cost / (0.5 + 0.5 * share)
+                if best is None or effective < best[0]:
+                    best = (effective, owner, share)
+            if best is None:
+                continue
+            cost, owner, share = best
+            room.run_dispatch(
+                snap,
+                neighbour_cost=cost,
+                neighbour_note=f"{owner.name}, {share * 100:.0f} % reach",
+            )
+            if snap.dispatch and snap.dispatch.source is Source.NEIGHBOUR_SPLIT:
+                snap.serving_room = owner.name
+                target = (
+                    (snap.heat_setpoint or room.targets.effective_heat_setpoint)
+                    if demand is Demand.HEAT
+                    else (snap.cool_setpoint or room.targets.effective_cool_setpoint)
+                )
+                error = abs(target - (snap.temperature or target))
+                owner.snapshot.assists.append((room.name, demand, error))
 
     def _electricity_price(self, now: datetime) -> float:
         """Current grid price: a price entity wins over the configured tariff."""
@@ -535,6 +661,8 @@ class ClimateMeshHub:
                     snap.radiator_model_total / snap.district_heating_power * 100.0
                 )
 
+        self._network_pass()
+
         for room in self.rooms.values():
             room.plan_devices(now)
             if room.control_mode == CONTROL_ACTIVE:
@@ -567,6 +695,7 @@ class RoomController:
         # Active control
         self.control_mode = CONTROL_SHADOW
         self.split_trim = 0.0
+        self.split_assist = False
         self._pv_export = False
         self._schedule_key: tuple | None = None
         self.reminder = Reminder(
@@ -775,21 +904,7 @@ class RoomController:
         self._setpoints(snap, outdoor)
         snap.decision = self._decide(snap, outdoor)
         self._previous_demand = snap.decision.demand if snap.decision else Demand.IDLE
-        if snap.decision is not None:
-            snap.dispatch = dispatch(
-                snap.decision.demand,
-                window_open=snap.window_open or snap.exterior_door_open,
-                heat_pump_cost=snap.heat_pump_heat_cost if self.has_heat_pump else None,
-                heat_pump_cop=snap.heat_pump_cop,
-                radiator_cost=(
-                    hub.tariffs.district_heat_price
-                    if self.has_radiator and hub.tariffs is not None
-                    else None
-                ),
-                radiator_available=self.has_radiator,
-                settings=self._dispatch_settings(snap),
-                outdoor=outdoor,
-            )
+        self.run_dispatch(snap)
         settings = self._dispatch_settings(snap)
         snap.heat_pump_allowed = not (
             (
@@ -820,6 +935,58 @@ class RoomController:
         return (
             state.state == "off"
             and (now - state.last_changed).total_seconds() < HUMIDIFIER_DROPLET_SECONDS
+        )
+
+    def can_assist(self, demand: Demand) -> bool:
+        """Whether this room's split may heat (cool) a neighbouring room now."""
+        snap, mode = self.snapshot, self.targets.mode
+        if mode == MasterMode.OFF or snap.split_blocked or snap.temperature is None:
+            return False
+        if snap.window_open or snap.exterior_door_open:
+            return False
+        own = snap.decision.demand if snap.decision else Demand.IDLE
+        if demand is Demand.HEAT:
+            return (
+                mode != MasterMode.COOL
+                and own is not Demand.COOL
+                and snap.heat_pump_allowed
+                and snap.temperature
+                < (snap.heat_setpoint or self.targets.effective_heat_setpoint)
+                + actuation.ASSIST_MAX_OVER
+            )
+        return (
+            mode != MasterMode.HEAT
+            and own is not Demand.HEAT
+            and snap.temperature
+            > (snap.cool_setpoint or self.targets.effective_cool_setpoint)
+            - actuation.ASSIST_MAX_OVER
+        )
+
+    def run_dispatch(
+        self,
+        snap: RoomSnapshot,
+        neighbour_cost: float | None = None,
+        neighbour_note: str = "",
+    ) -> None:
+        """Choose the source; again with a neighbour's split once the network is known."""
+        if snap.decision is None:
+            return
+        hub = self.hub.snapshot
+        snap.dispatch = dispatch(
+            snap.decision.demand,
+            window_open=snap.window_open or snap.exterior_door_open,
+            heat_pump_cost=snap.heat_pump_heat_cost if self.has_heat_pump else None,
+            heat_pump_cop=snap.heat_pump_cop,
+            radiator_cost=(
+                hub.tariffs.district_heat_price
+                if self.has_radiator and hub.tariffs is not None
+                else None
+            ),
+            radiator_available=self.has_radiator,
+            settings=self._dispatch_settings(snap),
+            outdoor=hub.outdoor_temperature,
+            neighbour_cost=neighbour_cost,
+            neighbour_note=neighbour_note,
         )
 
     def _dispatch_settings(self, snap: RoomSnapshot) -> DispatchSettings:
@@ -929,11 +1096,14 @@ class RoomController:
                         pv_export=snap.pv_export,
                         dehumidify=snap.humidity_action == "dehumidify",
                         previous_mode=previous if snap.heat_pump_allowed else None,
+                        blocked=snap.split_blocked,
+                        assists=tuple(snap.assists),
                     ),
                     caps,
                 )
             self._update_trim(cmd, state, now)
             split_heating = cmd.hvac_mode == "heat"
+            self.split_assist = cmd.assist
             plan["split"] = (
                 {"state": cmd.hvac_mode, "temperature": cmd.temperature, "fan_mode": cmd.fan_mode},
                 cmd.reason,
@@ -948,7 +1118,7 @@ class RoomController:
                 master_off=master_off,
                 window_open=window,
                 heat_setpoint=targets.effective_heat_setpoint,
-                split_heating=split_heating,
+                split_heating=split_heating or source is Source.NEIGHBOUR_SPLIT,
                 min_temp=float(attrs.get("min_temp", 5)),
                 max_temp=float(attrs.get("max_temp", 25)),
             )
@@ -1033,6 +1203,7 @@ class RoomController:
             or snap.temperature is None
             or state is None
             or cmd.hvac_mode not in ("heat", "cool")
+            or cmd.assist  # runs past its own setpoint on purpose
             or state.state != cmd.hvac_mode
         ):
             return

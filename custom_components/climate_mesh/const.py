@@ -8,6 +8,15 @@ DOMAIN: Final = "climate_mesh"
 NAME: Final = "ClimateMesh"
 
 SUBENTRY_ROOM: Final = "room"
+SUBENTRY_CONNECTION: Final = "connection"
+
+# --- Connection subentry (an edge of the room network) -----------------------
+CONF_ROOM_A: Final = "room_a"
+CONF_ROOM_B: Final = "room_b"
+CONF_KIND: Final = "kind"
+CONF_CONTACT: Final = "contact"
+CONNECTION_KINDS: Final = ("door", "passage", "stairs")
+OUTSIDE: Final = "outside"
 
 # --- Hub options (house-wide) -------------------------------------------------
 CONF_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"

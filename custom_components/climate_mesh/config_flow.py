@@ -22,6 +22,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_AREA,
     CONF_CO2,
+    CONF_CONTACT,
     CONF_DH_FLOW_TEMP,
     CONF_DH_POWER,
     CONF_DH_PUMP,
@@ -39,6 +40,7 @@ from .const import (
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
+    CONF_KIND,
     CONF_LOW_TARIFF_END,
     CONF_LOW_TARIFF_MONTHS,
     CONF_LOW_TARIFF_PRICE,
@@ -63,6 +65,8 @@ from .const import (
     CONF_RADON,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
+    CONF_ROOM_A,
+    CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
@@ -71,6 +75,7 @@ from .const import (
     CONF_VOC,
     CONF_WEATHER,
     CONF_WINDOWS,
+    CONNECTION_KINDS,
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
@@ -84,6 +89,7 @@ from .const import (
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
     NAME,
+    OUTSIDE,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
@@ -95,6 +101,7 @@ from .const import (
     SECTION_SCHEDULE,
     SECTION_SENSORS,
     SETBACK_PRESETS,
+    SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
 
@@ -292,7 +299,7 @@ class ClimateMeshConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUBENTRY_ROOM: RoomSubentryFlow}
+        return {SUBENTRY_ROOM: RoomSubentryFlow, SUBENTRY_CONNECTION: ConnectionSubentryFlow}
 
 
 class HubOptionsFlow(OptionsFlow):
@@ -474,4 +481,101 @@ class RoomSubentryFlow(ConfigSubentryFlow):
             data_schema=room_schema(subentry.data, include_name=False),
             errors=errors,
             description_placeholders={"room": subentry.title},
+        )
+
+
+# --- Connections ------------------------------------------------------------------
+
+
+def connection_schema(
+    rooms: Mapping[str, str], current: Mapping[str, Any], outside_label: str
+) -> vol.Schema:
+    """``rooms``: subentry id -> room name."""
+    room_options = [selector.SelectOptionDict(value=k, label=v) for k, v in rooms.items()]
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_ROOM_A, default=current.get(CONF_ROOM_A, vol.UNDEFINED)
+            ): selector.SelectSelector(selector.SelectSelectorConfig(options=room_options)),
+            vol.Required(
+                CONF_ROOM_B, default=current.get(CONF_ROOM_B, vol.UNDEFINED)
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        *room_options,
+                        selector.SelectOptionDict(value=OUTSIDE, label=outside_label),
+                    ]
+                )
+            ),
+            vol.Required(CONF_KIND, default=current.get(CONF_KIND, "door")): _choice(
+                list(CONNECTION_KINDS), "connection_kind"
+            ),
+            _opt(CONF_CONTACT, current): _entity("binary_sensor"),
+        }
+    )
+
+
+class ConnectionSubentryFlow(ConfigSubentryFlow):
+    """A door, passage or stairwell between two rooms (or to the outside)."""
+
+    def _rooms(self) -> dict[str, str]:
+        return {
+            sid: sub.title
+            for sid, sub in self._get_entry().subentries.items()
+            if sub.subentry_type == SUBENTRY_ROOM
+        }
+
+    def _outside_label(self) -> str:
+        return "Draußen" if self.hass.config.language.startswith("de") else "Outside"
+
+    def _title(self, data: Mapping[str, Any]) -> str:
+        rooms = self._rooms()
+        b = data[CONF_ROOM_B]
+        return f"{rooms.get(data[CONF_ROOM_A], '?')} ↔ " + (
+            self._outside_label() if b == OUTSIDE else rooms.get(b, "?")
+        )
+
+    @staticmethod
+    def _validate(data: Mapping[str, Any]) -> dict[str, str]:
+        if data[CONF_ROOM_A] == data[CONF_ROOM_B]:
+            return {"base": "same_room"}
+        if data[CONF_KIND] == "stairs" and data[CONF_ROOM_B] == OUTSIDE:
+            return {"base": "stairs_outside"}
+        return {}
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        rooms = self._rooms()
+        if len(rooms) < 1:
+            return self.async_abort(reason="no_rooms")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = self._validate(user_input)
+            if not errors:
+                return self.async_create_entry(title=self._title(user_input), data=user_input)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=connection_schema(rooms, user_input or {}, self._outside_label()),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = self._validate(user_input)
+            if not errors:
+                return self.async_update_and_abort(
+                    self._get_entry(),
+                    subentry,
+                    title=self._title(user_input),
+                    data=user_input,
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=connection_schema(
+                self._rooms(), user_input or subentry.data, self._outside_label()
+            ),
+            errors=errors,
         )

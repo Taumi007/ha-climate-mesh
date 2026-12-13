@@ -322,6 +322,50 @@
       "abort": {
         "reconfigure_successful": "Raum aktualisiert."
       }
+    },
+    "connection": {
+      "entry_type": "Verbindung",
+      "initiate_flow": {
+        "user": "Verbindung hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Verbindung zwischen Räumen",
+          "description": "Eine Tür, ein offener Durchgang oder ein Treppenhaus. Daraus schätzt ClimateMesh, wie weit eine Split-Klima reicht, und erkennt Durchzug.",
+          "data": {
+            "room_a": "Raum",
+            "room_b": "Verbunden mit",
+            "kind": "Art",
+            "contact": "Türkontakt"
+          },
+          "data_description": {
+            "contact": "Für Türen: an heißt offen. Ohne Kontakt gilt die Tür als geschlossen.",
+            "room_b": "Ein anderer Raum oder draußen."
+          }
+        },
+        "reconfigure": {
+          "title": "Verbindung",
+          "description": "Eine Tür, ein offener Durchgang oder ein Treppenhaus. Daraus schätzt ClimateMesh, wie weit eine Split-Klima reicht, und erkennt Durchzug.",
+          "data": {
+            "room_a": "Raum",
+            "room_b": "Verbunden mit",
+            "kind": "Art",
+            "contact": "Türkontakt"
+          },
+          "data_description": {
+            "contact": "Für Türen: an heißt offen. Ohne Kontakt gilt die Tür als geschlossen.",
+            "room_b": "Ein anderer Raum oder draußen."
+          }
+        }
+      },
+      "error": {
+        "same_room": "Ein Raum kann nicht mit sich selbst verbunden werden.",
+        "stairs_outside": "Eine Treppe führt in einen anderen Raum."
+      },
+      "abort": {
+        "no_rooms": "Zuerst einen Raum anlegen.",
+        "reconfigure_successful": "Gespeichert."
+      }
     }
   },
   "entity": {
@@ -355,6 +399,9 @@
       },
       "mould_risk": {
         "name": "Schimmelrisiko"
+      },
+      "draught": {
+        "name": "Durchzug"
       }
     },
     "sensor": {
@@ -413,7 +460,8 @@
         "state": {
           "heat_pump": "Split-Klima",
           "radiator": "Heizkörper",
-          "none": "Keine"
+          "none": "Keine",
+          "neighbour_split": "Klima im Nachbarraum"
         }
       },
       "air_quality": {
@@ -430,6 +478,12 @@
       },
       "radiator_model_coverage": {
         "name": "Heizkörpermodell Abdeckung"
+      },
+      "served_by": {
+        "name": "Versorgt durch"
+      },
+      "room_network": {
+        "name": "Raumnetz"
       }
     },
     "select": {
@@ -475,6 +529,13 @@
         "eco": "Eco",
         "sleep": "Schlafen",
         "away": "Abwesend"
+      }
+    },
+    "connection_kind": {
+      "options": {
+        "door": "Tür",
+        "passage": "Offener Durchgang",
+        "stairs": "Treppe"
       }
     }
   }

@@ -41,6 +41,12 @@ ROOM_BINARY_SENSORS: tuple[RoomBinaryDescription, ...] = (
         exists_fn=lambda r: any(r.sensors.get(k) for k in ("co2", "voc", "radon")),
     ),
     RoomBinaryDescription(
+        key="draught",
+        icon="mdi:weather-windy",
+        value_fn=lambda s: s.draught,
+        exists_fn=lambda r: r.hub.has_network,
+    ),
+    RoomBinaryDescription(
         key="mould_risk",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda s: s.mould_risk,

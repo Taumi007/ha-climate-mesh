@@ -23,6 +23,7 @@ from .hvac_mode import Demand
 class Source(StrEnum):
     HEAT_PUMP = "heat_pump"
     RADIATOR = "radiator"
+    NEIGHBOUR_SPLIT = "neighbour_split"  # a split in another room, via open doors
     NONE = "none"
 
 
@@ -63,6 +64,8 @@ def dispatch(
     radiator_available: bool,
     settings: DispatchSettings,
     outdoor: float | None = None,
+    neighbour_cost: float | None = None,
+    neighbour_note: str = "",
 ) -> DispatchResult:
     """Pick the cheapest available source for the demand."""
     if window_open:
@@ -90,6 +93,9 @@ def dispatch(
             available = False
             notes.append(f"outdoor below {settings.min_outdoor:g} °C changeover")
         options.append(SourceOption(Source.HEAT_PUMP, cost, available, ", ".join(notes)))
+
+    if neighbour_cost is not None:
+        options.append(SourceOption(Source.NEIGHBOUR_SPLIT, neighbour_cost, True, neighbour_note))
 
     if demand is Demand.HEAT and radiator_cost is not None:
         options.append(

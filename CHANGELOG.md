@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0-beta.1
+
+Phase 4: Raumnetz.
+
+- Neuer Eintrag **Verbindung** (Tür mit/ohne Kontakt, offener Durchgang,
+  Treppe) zwischen zwei Räumen oder nach draußen. Oben/unten kommt aus den
+  Stockwerken der HA-Bereiche.
+- **Reichweite der Splits** über offene Verbindungen (Tür 50 %, Durchgang
+  70 %, Treppe beim Heizen aufwärts 60 %/abwärts 25 %, beim Kühlen umgekehrt).
+  Neue Quelle **Klima im Nachbarraum**: ein Raum ohne eigene Klima kann von
+  der Klima im Gang mitgeheizt/-gekühlt werden, wenn das günstiger ist; die
+  Klima läuft dann 1 K über ihrem eigenen Sollwert (höchstens 2 K), der
+  Heizkörper des Raums bleibt als Reserve 2 K tiefer. Tür zu → Fernwärme.
+- Eine Klima stoppt, wenn ein Raum, den sie gut erreicht (≥ 40 %), ein
+  offenes Fenster hat.
+- **Durchzug** (Binärsensor je Raum), **Versorgt durch** (Sensor je Raum) und
+  **Raumnetz** (Haus-Sensor mit Knoten und Kanten für eine spätere Karte).
+- Das Master-Thermostat stellt im Heiz- oder Kühlmodus nach einem Neustart
+  wieder den richtigen Sollwert her.
+
 ## 0.3.0-beta.3
 
 - Luftreiniger schaltet bei PM2.5 wieder selbst ein, auch während der
