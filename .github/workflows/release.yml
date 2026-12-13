@@ -1,25 +1,90 @@
 name: Release
 
+# Every push to main that carries a version not released yet creates a
+# GitHub release for it. The version comes from manifest.json; a version with
+# a pre-release part (e.g. 0.1.0-beta.2) becomes a pre-release.
+
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  zip:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set version from tag
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          jq --arg v "$version" '.version = $v' custom_components/climate_mesh/manifest.json > m.json
-          mv m.json custom_components/climate_mesh/manifest.json
-      - name: Zip integration
-        run: cd custom_components/climate_mesh && zip -r ../../climate_mesh.zip .
-      - name: Upload asset
+          version=$(jq -r .version custom_components/climate_mesh/manifest.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check whether the release exists
+        id: exists
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" climate_mesh.zip --clobber
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python
+        if: steps.exists.outputs.exists == 'false'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run tests
+        if: steps.exists.outputs.exists == 'false'
+        run: |
+          pip install -r requirements_test.txt
+          pytest -q
+
+      - name: Zip integration
+        if: steps.exists.outputs.exists == 'false'
+        run: cd custom_components/climate_mesh && zip -r ../../climate_mesh.zip .
+
+      - name: Create release
+        if: steps.exists.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes_file=$(mktemp)
+          section=$(awk -v v="${{ steps.version.outputs.version }}" '
+            $0 ~ "^## " v "( |$)" {found=1; next}
+            found && /^## / {exit}
+            found {print}
+          ' CHANGELOG.md 2>/dev/null || true)
+          if [ -n "$section" ]; then
+            printf '%s\n' "$section" > "$notes_file"
+          else
+            git log -1 --pretty=%B > "$notes_file"
+          fi
+          flags=()
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${{ steps.version.outputs.tag }}" climate_mesh.zip \
+            --target "$GITHUB_SHA" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --notes-file "$notes_file" \
+            "${flags[@]}"
