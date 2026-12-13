@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-beta.2
+
+- Die Sollwert-Korrektur der Split-Klima reicht jetzt bis ±6 K (vorher ±3 K)
+  und lernt schneller: Der eigene Sensor der Klima liegt meist 3–4 K daneben.
+  Seine Temperatur wird weiterhin nirgends verwendet.
+
 ## 0.2.0-beta.1
 
 **Aktive Steuerung** – pro Raum umschaltbar, Standard bleibt der Schattenmodus.

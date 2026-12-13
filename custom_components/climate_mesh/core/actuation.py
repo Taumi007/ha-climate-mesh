@@ -11,8 +11,9 @@ Split unit
       which is more efficient than cycling) until the room is clearly past
       the setpoint or another source takes over
     * the setpoint sent to the split is the room setpoint plus a slowly
-      learnt trim, because the split measures at the ceiling, not where
-      the room sensor is
+      learnt trim. The split's own temperature reading is never used: it
+      sits at the ceiling and is typically 3–4 K off, so the trim has to
+      absorb that offset
     * the fan speed follows the distance to the setpoint, is quiet during
       quiet hours and one step higher while PV is exported
     * dry mode when the room is too humid, there is no heat demand and it
@@ -170,13 +171,14 @@ def update_trim(
     setpoint: float,
     room: float,
     minutes: float,
-    gain: float = 0.02,
-    limit: float = 3.0,
+    gain: float = 0.03,
+    limit: float = 6.0,
 ) -> float:
     """Integrate the split's setpoint trim (K) while it runs.
 
-    0.02 K per kelvin and minute: one kelvin of persistent error shifts the
-    split's setpoint by 1.2 K per hour.
+    0.03 K per kelvin and minute: one kelvin of persistent error shifts the
+    split's setpoint by 1.8 K per hour. The limit leaves room for the
+    3–4 K by which the split's own sensor is usually off.
     """
     trim += gain * (setpoint - room) * minutes
     return min(max(trim, -limit), limit)

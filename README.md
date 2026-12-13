@@ -53,7 +53,8 @@ Luftreiniger, Lüfter; Ruhezeiten.
 
 * **Split-Klima**: Heizen oder Kühlen, wenn sie die günstigste Quelle ist. Der
   Sollwert der Klima ist der Raum-Sollwert plus eine langsam gelernte Korrektur
-  (die Klima misst unter der Decke). Die **Lüfterstufe** folgt dem Abstand zum
+  (bis ±6 K). Die Temperaturanzeige der Klima wird **nie** verwendet – sie
+  misst unter der Decke und liegt meist 3–4 K daneben. Die **Lüfterstufe** folgt dem Abstand zum
   Sollwert (quiet → low → medium → high), ist in den Ruhezeiten immer *quiet*
   und läuft bei PV-Einspeisung eine Stufe höher. Ist der Sollwert erreicht,
   läuft sie leise weiter, statt zu takten, bis der Raum 1 K darüber liegt.

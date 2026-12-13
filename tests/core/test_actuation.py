@@ -98,8 +98,8 @@ def test_split_cools_and_dries() -> None:
 
 def test_trim_integrates_and_clamps() -> None:
     trim = update_trim(0.0, setpoint=21.0, room=20.0, minutes=60)
-    assert abs(trim - 1.2) < 1e-9
-    assert update_trim(2.9, setpoint=21.0, room=18.0, minutes=60) == 3.0
+    assert abs(trim - 1.8) < 1e-9
+    assert update_trim(5.9, setpoint=21.0, room=18.0, minutes=60) == 6.0
 
 
 def test_radiator_backup_and_source() -> None:
