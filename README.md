@@ -5,9 +5,9 @@ vorhandenen Geräte – Split-Klima, Fernwärme-Heizkörper, Lüfter, Be- und
 Entfeuchter, Luftreiniger – so, dass der Raum möglichst effizient die Werte
 eines einzigen **Master-Thermostats** und **Master-Hygrostats** erreicht.
 
-> **Status: Beta, Schattenmodus.** Die Integration rechnet, schätzt und
-> entscheidet, steuert aber noch **kein** Gerät. So lassen sich die
-> Entscheidungen im Alltag prüfen, bevor sie wirksam werden.
+> **Status: Beta.** Jeder Raum startet im **Schattenmodus**: ClimateMesh
+> rechnet und zeigt, was es tun würde, steuert aber kein Gerät. Erst mit
+> *Steuerung → Aktiv* werden die Geräte des Raums angesteuert.
 
 ## Installation (HACS)
 
@@ -46,6 +46,27 @@ Luftreiniger, Lüfter; Ruhezeiten.
 | Empfohlene Quelle | Günstigste verfügbare Quelle, mit Begründung und allen Optionen |
 | Luftqualität, Lüften empfohlen | CO₂, PM2.5, VOC, Radon |
 | Fenster offen | Fenster oder Außentür offen |
+
+| Steuerung (`select`) | **Schatten** (nur anzeigen) oder **Aktiv**. Attribute je Gerät: Plan, Begründung, Status (gesendet, synchron, Mindestlaufzeit, manuell übersteuert bis …) und die gelernte Sollwert-Korrektur der Klima |
+
+### Aktive Steuerung
+
+* **Split-Klima**: Heizen oder Kühlen, wenn sie die günstigste Quelle ist. Der
+  Sollwert der Klima ist der Raum-Sollwert plus eine langsam gelernte Korrektur
+  (die Klima misst unter der Decke). Die **Lüfterstufe** folgt dem Abstand zum
+  Sollwert (quiet → low → medium → high), ist in den Ruhezeiten immer *quiet*
+  und läuft bei PV-Einspeisung eine Stufe höher. Ist der Sollwert erreicht,
+  läuft sie leise weiter, statt zu takten, bis der Raum 1 K darüber liegt.
+  Trocknen, wenn es zu feucht ist und außen über 12 °C hat. Unter der
+  **Umschalttemperatur außen** heizt sie nicht.
+* **Heizkörper (Tado)**: Raum-Sollwert, wenn die Fernwärme heizt; 2 K darunter
+  als Reserve, solange die Klima heizt; aus bei offenem Fenster oder Kühlen.
+* **Befeuchter**: an unter dem Ziel (begrenzt durch die Wände), Schlafmodus in
+  den Ruhezeiten.
+* **Luftreiniger**: an bei erhöhtem PM2.5 oder VOC (Auto, nachts leise 20 %).
+* **Schutz**: nur Änderungen werden gesendet; Ein/Aus höchstens alle 10 min
+  (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
+  60 min Vorrang.
 
 Am Haus-Gerät: **Heizkörpermodell Summe** und **Abdeckung** – wie viel der vom
 Wärmezähler gemessenen Leistung die modellierten Heizkörper erklären.

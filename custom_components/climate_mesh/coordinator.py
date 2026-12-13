@@ -2,8 +2,9 @@
 
 Everything is push based: state changes of the configured entities trigger
 a re-evaluation, plus a periodic tick for time-dependent rules (quiet hours,
-stale sensors). Phase 1 runs in **shadow mode only**: the controllers
-compute what they would do and expose it, but never call a service.
+stale sensors). Every room computes a plan for its devices. In shadow mode
+(the default) the plan is only shown; in active mode the executor in
+``control.py`` brings the devices there.
 """
 
 from __future__ import annotations
@@ -48,12 +49,15 @@ from .const import (
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
     CONF_HP_CLIMATE,
+    CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HUMIDIFIER,
     CONF_HUMIDITY,
     CONF_OUTDOOR_HUMIDITY,
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
+    CONF_PURIFIER,
     CONF_PV_POWER,
     CONF_QUIET_END,
     CONF_QUIET_START,
@@ -66,6 +70,8 @@ from .const import (
     CONF_TEMPERATURE_FALLBACKS,
     CONF_VOC,
     CONF_WINDOWS,
+    CONTROL_ACTIVE,
+    CONTROL_SHADOW,
     DEFAULT_COOL_SETPOINT,
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
@@ -75,6 +81,7 @@ from .const import (
     DEFAULT_QUIET_START,
     DEFAULT_RAD_EXPONENT,
     DEFAULT_TARGET_HUMIDITY,
+    SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
@@ -86,8 +93,9 @@ from .const import (
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
 )
-from .core import air_quality, psychro
-from .core.dispatch import DispatchResult, DispatchSettings, dispatch
+from .control import Desired, DeviceControl, climate_calls, fan_calls, humidifier_calls
+from .core import actuation, air_quality, psychro
+from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.heat_pump import HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
@@ -180,6 +188,7 @@ class RoomSnapshot:
     quiet_hours: bool = False
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
+    heat_pump_allowed: bool = True
 
 
 # --- State helpers ------------------------------------------------------------
@@ -345,7 +354,17 @@ class ClimateMeshHub:
 
     @callback
     def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
+        entity_id = event.data["entity_id"]
+        now = dt_util.utcnow()
+        for room in self.rooms.values():
+            for control in room.controls.values():
+                if control.entity_id == entity_id:
+                    control.observe(event.data["old_state"], event.data["new_state"], now)
         self.async_evaluate()
+
+    def spawn(self, coro: Any, name: str) -> None:
+        """Run a device command in the background, tied to the entry."""
+        self.entry.async_create_background_task(self.hass, coro, name)
 
     @callback
     def _handle_tick(self, now: datetime) -> None:
@@ -411,6 +430,11 @@ class ClimateMeshHub:
                     snap.radiator_model_total / snap.district_heating_power * 100.0
                 )
 
+        for room in self.rooms.values():
+            room.plan_devices(now)
+            if room.control_mode == CONTROL_ACTIVE:
+                room.apply(now)
+
         for update in list(self._listeners):
             update()
 
@@ -430,9 +454,26 @@ class RoomController:
         self.heat_pump: Mapping[str, Any] = data.get(SECTION_HEAT_PUMP, {})
         self.radiator_conf: Mapping[str, Any] = data.get(SECTION_RADIATOR, {})
         self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
+        self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
         self.targets = RoomTargets()
         self.snapshot = RoomSnapshot()
         self._previous_demand = Demand.IDLE
+
+        # Active control
+        self.control_mode = CONTROL_SHADOW
+        self.split_trim = 0.0
+        self._trim_at: datetime | None = None
+        self.plan: dict[str, tuple[Desired, str]] = {}
+        self.controls: dict[str, DeviceControl] = {}
+        hass, spawn = hub.hass, hub.spawn
+        for key, entity_id, builder in (
+            ("split", self.heat_pump.get(CONF_HP_CLIMATE), climate_calls),
+            ("radiator", self.radiator_conf.get(CONF_RAD_CLIMATE), climate_calls),
+            ("humidifier", self.air.get(CONF_HUMIDIFIER), humidifier_calls),
+            ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
+        ):
+            if entity_id:
+                self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
 
         nominal = self.radiator_conf.get(CONF_RAD_NOMINAL_POWER)
         self.radiator: Radiator | None = (
@@ -474,6 +515,8 @@ class RoomController:
                 self.heat_pump.get(CONF_HP_POWER),
                 self.radiator_conf.get(CONF_RAD_CLIMATE),
                 self.radiator_conf.get(CONF_RAD_VALVE),
+                self.air.get(CONF_HUMIDIFIER),
+                self.air.get(CONF_PURIFIER),
             ]
         )
 
@@ -620,11 +663,184 @@ class RoomController:
                     else None
                 ),
                 radiator_available=self.has_radiator,
-                settings=DispatchSettings(quiet_hours_active=snap.quiet_hours),
+                settings=self._dispatch_settings(snap),
+                outdoor=outdoor,
             )
+        settings = self._dispatch_settings(snap)
+        snap.heat_pump_allowed = not (
+            (
+                settings.min_outdoor is not None
+                and outdoor is not None
+                and outdoor < settings.min_outdoor
+            )
+            or (snap.heat_pump_cop is not None and snap.heat_pump_cop < settings.min_cop)
+        )
 
         self.snapshot = snap
         self.finish_heat_supply()
+
+    def _dispatch_settings(self, snap: RoomSnapshot) -> DispatchSettings:
+        min_outdoor = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
+        return DispatchSettings(
+            quiet_hours_active=snap.quiet_hours,
+            min_outdoor=float(min_outdoor) if min_outdoor is not None else None,
+        )
+
+    # --- Active control ---------------------------------------------------------
+
+    @callback
+    def set_control_mode(self, mode: str) -> None:
+        self.control_mode = mode
+        for control in self.controls.values():
+            control.clear_override()
+        self.hub.async_evaluate()
+
+    def plan_devices(self, now: datetime) -> None:
+        """Compute the wanted state of every controlled device."""
+        hass = self.hub.hass
+        snap = self.snapshot
+        targets = self.targets
+        demand = snap.decision.demand if snap.decision else Demand.IDLE
+        source = snap.dispatch.source if snap.dispatch else Source.NONE
+        master_off = targets.mode == MasterMode.OFF
+        window = snap.window_open or snap.exterior_door_open
+        plan: dict[str, tuple[Desired, str]] = {}
+
+        split_heating = False
+        if (control := self.controls.get("split")) is not None:
+            state = hass.states.get(control.entity_id)
+            attrs = state.attributes if state is not None else {}
+            caps = actuation.SplitCapabilities(
+                hvac_modes=tuple(attrs.get("hvac_modes", ())),
+                fan_modes=tuple(attrs.get("fan_modes", ())),
+                min_temp=float(attrs.get("min_temp", 16)),
+                max_temp=float(attrs.get("max_temp", 31)),
+                step=float(attrs.get("target_temp_step", 1) or 1),
+            )
+            previous = (
+                control.last_command.get("state")
+                if control.last_command
+                else (state.state if state is not None else None)
+            )
+            if master_off:
+                cmd = actuation.SplitCommand("off", reason="master thermostat off")
+            else:
+                cmd = actuation.plan_split(
+                    actuation.SplitInputs(
+                        demand=demand,
+                        source=source,
+                        room=snap.temperature,
+                        outdoor=self.hub.snapshot.outdoor_temperature,
+                        heat_setpoint=targets.effective_heat_setpoint,
+                        cool_setpoint=targets.effective_cool_setpoint,
+                        trim=self.split_trim,
+                        window_open=window,
+                        quiet_hours=snap.quiet_hours,
+                        grid_power=self.hub.snapshot.grid_power,
+                        dehumidify=snap.humidity_action == "dehumidify",
+                        previous_mode=previous if snap.heat_pump_allowed else None,
+                    ),
+                    caps,
+                )
+            self._update_trim(cmd, state, now)
+            split_heating = cmd.hvac_mode == "heat"
+            plan["split"] = (
+                {"state": cmd.hvac_mode, "temperature": cmd.temperature, "fan_mode": cmd.fan_mode},
+                cmd.reason,
+            )
+
+        if (control := self.controls.get("radiator")) is not None:
+            state = hass.states.get(control.entity_id)
+            attrs = state.attributes if state is not None else {}
+            rad = actuation.plan_radiator(
+                demand=demand,
+                source=source,
+                master_off=master_off,
+                window_open=window,
+                heat_setpoint=targets.effective_heat_setpoint,
+                split_heating=split_heating,
+                min_temp=float(attrs.get("min_temp", 5)),
+                max_temp=float(attrs.get("max_temp", 25)),
+            )
+            plan["radiator"] = (
+                {"state": rad.hvac_mode, "temperature": rad.temperature},
+                rad.reason,
+            )
+
+        if (control := self.controls.get("humidifier")) is not None:
+            state = hass.states.get(control.entity_id)
+            attrs = state.attributes if state is not None else {}
+            hum = actuation.plan_humidifier(
+                enabled=targets.humidity_on,
+                humidity=snap.humidity,
+                target=targets.target_humidity,
+                max_humidity=snap.max_humidity,
+                window_open=window,
+                quiet_hours=snap.quiet_hours,
+                currently_on=state is not None and state.state == STATE_ON,
+                modes=tuple(attrs.get("available_modes") or ()),
+                min_humidity=int(attrs.get("min_humidity", 30)),
+                max_humidity_device=int(attrs.get("max_humidity", 80)),
+            )
+            plan["humidifier"] = (
+                {
+                    "state": "on" if hum.on else "off",
+                    "humidity": hum.humidity,
+                    "mode": hum.mode,
+                },
+                hum.reason,
+            )
+
+        if (control := self.controls.get("purifier")) is not None and snap.air_quality:
+            state = hass.states.get(control.entity_id)
+            attrs = state.attributes if state is not None else {}
+            pur = actuation.plan_purifier(
+                actuation.PurifierInputs(
+                    levels={k: int(v) for k, v in snap.air_quality.by_pollutant.items()},
+                    quiet_hours=snap.quiet_hours,
+                    currently_on=state is not None and state.state == STATE_ON,
+                    presets=tuple(attrs.get("preset_modes") or ()),
+                )
+            )
+            plan["purifier"] = (
+                {
+                    "state": "on" if pur.on else "off",
+                    "percentage": pur.percentage,
+                    "preset_mode": pur.preset,
+                },
+                pur.reason,
+            )
+
+        self.plan = plan
+
+    def _update_trim(self, cmd: actuation.SplitCommand, state: State | None, now: datetime) -> None:
+        """Learn the split's setpoint offset while it runs under our control."""
+        snap = self.snapshot
+        previous, self._trim_at = self._trim_at, now
+        if (
+            self.control_mode != CONTROL_ACTIVE
+            or previous is None
+            or snap.temperature is None
+            or state is None
+            or cmd.hvac_mode not in ("heat", "cool")
+            or state.state != cmd.hvac_mode
+        ):
+            return
+        setpoint = (
+            self.targets.effective_heat_setpoint
+            if cmd.hvac_mode == "heat"
+            else self.targets.effective_cool_setpoint
+        )
+        minutes = min((now - previous).total_seconds() / 60.0, 5.0)
+        self.split_trim = actuation.update_trim(
+            self.split_trim, setpoint=setpoint, room=snap.temperature, minutes=minutes
+        )
+
+    def apply(self, now: datetime) -> None:
+        snap = self.snapshot
+        urgent = snap.window_open or snap.exterior_door_open or self.targets.mode == MasterMode.OFF
+        for key, (desired, _reason) in self.plan.items():
+            self.controls[key].apply(desired, now, urgent=urgent)
 
     def finish_heat_supply(self) -> None:
         snap = self.snapshot

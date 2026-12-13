@@ -28,8 +28,14 @@ custom_components/climate_mesh/
   Sensoren).
 * **Veraltete Sensoren**: ein Wert, der länger als 3 h nicht gemeldet wurde
   (`last_reported`), gilt als fehlend; dann greifen Ersatzsensoren.
-* **Schattenmodus**: Phase 1 ruft keinen einzigen Dienst auf. Ein Test sichert
-  das ab.
+* **Schatten / Aktiv** pro Raum (`select`, Standard Schatten). Jeder Raum
+  plant immer (`core/actuation.py`, reine Funktionen); nur im Aktivmodus
+  bringt der Ausführer (`control.py`) die Geräte dorthin. Ein Test sichert ab,
+  dass ein Raum im Schattenmodus keinen Dienst aufruft.
+* **Ausführer**: vergleicht Plan und Ist, sendet nur Unterschiede, Ein/Aus
+  höchstens alle 10 min (außer Fenster offen / Master aus). Eine fremde
+  Änderung an einem gesteuerten Feld (Benutzer-Kontext, oder später als 2 min
+  nach dem eigenen Befehl) pausiert das Gerät 60 min.
 
 ## Modelle
 
@@ -79,7 +85,7 @@ arbeitet mit ±5 % Band.
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 1 | Gerüst, Haus + Räume, Schattenmodus, Modelle, Schlafzimmer | **Beta** |
-| 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | |
+| 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | **Beta** |
 | 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | |
 | 4 | Raum-Netz: Kanten (Tür, offen, Treppe, Decke), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | |
 | 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | |
@@ -91,6 +97,13 @@ arbeitet mit ±5 % Band.
 
 ## Bekannte Konflikte im bestehenden Setup
 
-Im Schlafzimmer laufen eigene Automationen (`Schlafzimmer Klimaanlage
-Automatik`, `Schlafzimmer Luftbefeuchter - Überwachung`, …). Vor Phase 2 müssen
-sie für Räume im Aktivmodus abgeschaltet werden.
+Geprüft vor Phase 2 (Schlafzimmer):
+
+* `Schlafzimmer Klimaanlage Automatik` stellt nur die Tarife der
+  Energiezähler nach dem Modus der Klima um; die Zweige, die Geräte schalten,
+  sind deaktiviert. Verträglich – zählt die von ClimateMesh gesetzten Modi mit.
+* `Schlafzimmer Klimamodus Automatik` (aus) schaltete unter einer
+  Außentemperatur-Grenze (−7 °C) von Klima auf Fernwärme. Übernommen als
+  *Umschalttemperatur außen* im Abschnitt Split-Klima.
+* `Schlafzimmer Luftbefeuchter - Überwachung` meldet nur den leeren Tank.
+  Verträglich.

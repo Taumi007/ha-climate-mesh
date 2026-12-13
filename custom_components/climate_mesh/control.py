@@ -1,0 +1,246 @@
+"""Executor: bring devices to the planned state, carefully.
+
+* Only differences between the plan and the device's actual state are sent.
+* A device is switched on or off at most once per ``MIN_CYCLE_SECONDS``.
+* A change made by someone else (app, remote, another automation) pauses
+  control of that device for ``OVERRIDE_SECONDS``. Changes shortly after
+  our own command are treated as the device confirming it.
+* Commands run in the background; a failing device is logged, not fatal.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+
+from .const import COMMAND_GRACE_SECONDS, MIN_CYCLE_SECONDS, OVERRIDE_SECONDS
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True, frozen=True)
+class ServiceCall:
+    domain: str
+    service: str
+    data: Mapping[str, Any]
+
+
+# Desired state: field -> value. ``state`` is the main state ("off", "heat",
+# "on", ...); other keys are attributes. A value of None means "don't care".
+Desired = dict[str, Any]
+
+
+def _close(actual: Any, wanted: Any) -> bool:
+    if isinstance(wanted, (int, float)) and not isinstance(wanted, bool):
+        try:
+            return abs(float(actual) - float(wanted)) < 0.05
+        except (TypeError, ValueError):
+            return False
+    return actual == wanted
+
+
+def differences(state: State, desired: Desired) -> dict[str, Any]:
+    """Fields of ``desired`` that the device does not show yet."""
+    diff: dict[str, Any] = {}
+    for key, wanted in desired.items():
+        if wanted is None:
+            continue
+        actual = state.state if key == "state" else state.attributes.get(key)
+        if not _close(actual, wanted):
+            diff[key] = wanted
+    return diff
+
+
+def _is_active(value: str) -> bool:
+    return value not in (STATE_OFF, STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+
+class DeviceControl:
+    """Controls one device on behalf of one room."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entity_id: str,
+        build_calls: Callable[[str, State, Desired, dict[str, Any]], list[ServiceCall]],
+        spawn: Callable[[Any, str], Any],
+    ) -> None:
+        self.hass = hass
+        self.entity_id = entity_id
+        self._build_calls = build_calls
+        self._spawn = spawn
+        self.last_command: Desired | None = None
+        self.last_command_at: datetime | None = None
+        self.last_switch_at: datetime | None = None
+        self.override_until: datetime | None = None
+        self.status: str = "idle"
+        self._contexts: set[str] = set()
+        self._busy = False
+
+    # --- Override detection -------------------------------------------------
+
+    def observe(self, old: State | None, new: State | None, now: datetime) -> None:
+        """Watch a state change of the device for manual intervention."""
+        if new is None or old is None or self.last_command is None:
+            return
+        if new.context.id in self._contexts:
+            return
+        fields = [k for k, v in self.last_command.items() if v is not None]
+        changed = [
+            k
+            for k in fields
+            if (old.state if k == "state" else old.attributes.get(k))
+            != (new.state if k == "state" else new.attributes.get(k))
+        ]
+        if not changed or new.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return
+        by_user = new.context.user_id is not None
+        in_grace = (
+            self.last_command_at is not None
+            and (now - self.last_command_at).total_seconds() < COMMAND_GRACE_SECONDS
+        )
+        if in_grace and not by_user:
+            return  # the device reporting back on our command
+        if not differences(new, self.last_command):
+            return  # it now matches what we wanted anyway
+        self.override_until = now + timedelta(seconds=OVERRIDE_SECONDS)
+        _LOGGER.info(
+            "%s changed outside ClimateMesh (%s); pausing control until %s",
+            self.entity_id,
+            ", ".join(changed),
+            dt_util.as_local(self.override_until).strftime("%H:%M"),
+        )
+
+    def clear_override(self) -> None:
+        self.override_until = None
+
+    # --- Applying a plan ----------------------------------------------------
+
+    def apply(self, desired: Desired, now: datetime, *, urgent: bool = False) -> None:
+        """Send what differs. ``urgent`` (window open, master off) skips the cycle limit."""
+        state = self.hass.states.get(self.entity_id)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            self.status = "unavailable"
+            return
+        if self.override_until is not None:
+            if now < self.override_until:
+                local = dt_util.as_local(self.override_until).strftime("%H:%M")
+                self.status = f"manual override until {local}"
+                return
+            self.override_until = None
+        diff = differences(state, desired)
+        if not diff:
+            self.status = "in sync"
+            return
+        if self._busy:
+            self.status = "sending"
+            return
+        if (
+            desired == self.last_command
+            and self.last_command_at is not None
+            and (now - self.last_command_at).total_seconds() < COMMAND_GRACE_SECONDS
+        ):
+            self.status = "waiting for the device"
+            return
+        switching = "state" in diff and _is_active(str(diff["state"])) != _is_active(state.state)
+        if (
+            switching
+            and not urgent
+            and self.last_switch_at is not None
+            and (now - self.last_switch_at).total_seconds() < MIN_CYCLE_SECONDS
+        ):
+            wait = MIN_CYCLE_SECONDS - (now - self.last_switch_at).total_seconds()
+            self.status = f"minimum cycle time, {wait / 60:.0f} min left"
+            return
+
+        calls = self._build_calls(self.entity_id, state, desired, diff)
+        if not calls:
+            self.status = "in sync"
+            return
+        context = Context()
+        self._contexts = {context.id}
+        self.last_command = dict(desired)
+        self.last_command_at = now
+        if switching:
+            self.last_switch_at = now
+        self.status = "sent: " + ", ".join(f"{k}={v}" for k, v in diff.items())
+        self._busy = True
+        self._spawn(self._send(calls, context), f"climate_mesh {self.entity_id}")
+
+    async def _send(self, calls: list[ServiceCall], context: Context) -> None:
+        try:
+            for call in calls:
+                await self.hass.services.async_call(
+                    call.domain,
+                    call.service,
+                    {"entity_id": self.entity_id, **call.data},
+                    blocking=True,
+                    context=context,
+                )
+        except (HomeAssistantError, ValueError) as err:
+            self.status = f"error: {err}"
+            _LOGGER.warning("ClimateMesh could not control %s: %s", self.entity_id, err)
+        finally:
+            self._busy = False
+
+
+# --- Service calls per device type ------------------------------------------
+
+
+def climate_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    calls: list[ServiceCall] = []
+    mode = desired.get("state")
+    if "state" in diff:
+        calls.append(ServiceCall("climate", "set_hvac_mode", {"hvac_mode": mode}))
+    if mode == STATE_OFF:
+        return calls
+    if "temperature" in diff:
+        calls.append(
+            ServiceCall("climate", "set_temperature", {"temperature": desired["temperature"]})
+        )
+    if "fan_mode" in diff:
+        calls.append(ServiceCall("climate", "set_fan_mode", {"fan_mode": desired["fan_mode"]}))
+    return calls
+
+
+def humidifier_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    if desired.get("state") == STATE_OFF:
+        return [ServiceCall("humidifier", "turn_off", {})] if "state" in diff else []
+    calls: list[ServiceCall] = []
+    if "state" in diff:
+        calls.append(ServiceCall("humidifier", "turn_on", {}))
+    if "humidity" in diff:
+        calls.append(ServiceCall("humidifier", "set_humidity", {"humidity": desired["humidity"]}))
+    if "mode" in diff:
+        calls.append(ServiceCall("humidifier", "set_mode", {"mode": desired["mode"]}))
+    return calls
+
+
+def fan_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    if desired.get("state") == STATE_OFF:
+        return [ServiceCall("fan", "turn_off", {})] if "state" in diff else []
+    if desired.get("preset_mode") is not None:
+        if "preset_mode" in diff or "state" in diff:
+            return [ServiceCall("fan", "turn_on", {"preset_mode": desired["preset_mode"]})]
+        return []
+    if desired.get("percentage") is not None and ("percentage" in diff or "state" in diff):
+        if state.state == STATE_ON:
+            return [ServiceCall("fan", "set_percentage", {"percentage": desired["percentage"]})]
+        return [ServiceCall("fan", "turn_on", {"percentage": desired["percentage"]})]
+    if "state" in diff:
+        return [ServiceCall("fan", "turn_on", {})]
+    return []

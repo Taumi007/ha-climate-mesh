@@ -1,0 +1,192 @@
+"""Active control: commands, cycle limits, manual overrides."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import Context, HomeAssistant
+from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
+
+from .test_integration import _set_house, _setup
+
+NOON = "2026-12-13 20:00:00+00:00"  # 12:00 in the test time zone (US/Pacific)
+
+SPLIT = (
+    "off",
+    {
+        "hvac_modes": ["off", "heat_cool", "cool", "heat", "fan_only", "dry"],
+        "fan_modes": ["auto", "low", "medium", "high", "middle", "focus", "diffuse", "quiet"],
+        "min_temp": 16,
+        "max_temp": 31,
+        "target_temp_step": 1,
+        "temperature": 21,
+        "fan_mode": "auto",
+    },
+)
+RADIATOR = (
+    "heat",
+    {"hvac_modes": ["off", "heat"], "min_temp": 5, "max_temp": 25, "temperature": 21},
+)
+HUMIDIFIER = (
+    "off",
+    {
+        "available_modes": ["auto", "normal", "sleep"],
+        "min_humidity": 30,
+        "max_humidity": 80,
+        "humidity": 57,
+        "mode": "auto",
+    },
+)
+PURIFIER = ("off", {"preset_modes": ["Auto", "Normal"], "percentage": 0})
+
+
+def _devices(hass: HomeAssistant, split=SPLIT, context: Context | None = None) -> None:
+    hass.states.async_set("climate.bedroom_split", split[0], split[1], context=context)
+    hass.states.async_set("climate.bedroom_radiator", *RADIATOR)
+    hass.states.async_set("humidifier.bedroom", *HUMIDIFIER)
+    hass.states.async_set("fan.bedroom_purifier", *PURIFIER)
+
+
+def _mock_services(hass: HomeAssistant) -> dict[str, list]:
+    """Mock device services; call after setup, which registers the real ones."""
+    calls: dict[str, list] = {}
+    for domain, names in {
+        "climate": ("set_hvac_mode", "set_temperature", "set_fan_mode"),
+        "humidifier": ("turn_on", "turn_off", "set_humidity", "set_mode"),
+        "fan": ("turn_on", "turn_off", "set_percentage"),
+    }.items():
+        for name in names:
+            calls[f"{domain}.{name}"] = async_mock_service(hass, domain, name)
+    return calls
+
+
+def _sent(calls: dict[str, list], entity_id: str) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for key, items in calls.items():
+        for call in items:
+            target = call.data["entity_id"]
+            if entity_id in ([target] if isinstance(target, str) else target):
+                out[key] = {k: v for k, v in call.data.items() if k != "entity_id"}
+    return out
+
+
+async def _activate(hass: HomeAssistant) -> None:
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.schlafzimmer_control", "option": "active"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+
+async def test_shadow_shows_plan_without_calls(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    select = hass.states.get("select.schlafzimmer_control")
+    assert select.state == "shadow"
+    assert select.attributes["split"]["plan"]["state"] == "heat"
+    assert select.attributes["split"]["status"] == "shadow"
+    assert all(not c for c in services.values())
+
+
+async def test_active_heats_with_split_and_radiator_backup(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    await _activate(hass)
+
+    split = _sent(services, "climate.bedroom_split")
+    assert split["climate.set_hvac_mode"] == {"hvac_mode": "heat"}
+    # 1 K below setpoint -> medium; the target is already 21, so not resent
+    assert split["climate.set_fan_mode"] == {"fan_mode": "medium"}
+    assert "climate.set_temperature" not in split
+
+    radiator = _sent(services, "climate.bedroom_radiator")
+    assert radiator["climate.set_temperature"] == {"temperature": 19.0}
+
+    humidifier = _sent(services, "humidifier.bedroom")
+    assert "humidifier.turn_on" in humidifier
+    assert humidifier["humidifier.set_humidity"]["humidity"] <= 45
+
+    # Clean air: the purifier stays off, nothing sent
+    assert _sent(services, "fan.bedroom_purifier") == {}
+
+    select = hass.states.get("select.schlafzimmer_control")
+    assert select.attributes["split"]["status"].startswith("sent")
+    assert hass.states.get("climate.schlafzimmer").attributes["shadow_mode"] is False
+
+
+async def test_minimum_cycle_and_window(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    await _activate(hass)
+    # The split reports heating as commanded
+    _devices(hass, split=("heat", {**SPLIT[1], "fan_mode": "medium"}))
+    await hass.async_block_till_done()
+    services["climate.set_hvac_mode"].clear()
+
+    # Room overheats right away: wants off, but the minimum cycle holds it
+    hass.states.async_set("sensor.bedroom_temperature", "23.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    assert not _sent(services, "climate.bedroom_split").get("climate.set_hvac_mode")
+    assert (
+        "minimum cycle"
+        in hass.states.get("select.schlafzimmer_control").attributes["split"]["status"]
+    )
+
+    # An open window switches off at once
+    hass.states.async_set("binary_sensor.bedroom_window", "on")
+    await hass.async_block_till_done()
+    assert _sent(services, "climate.bedroom_split")["climate.set_hvac_mode"] == {"hvac_mode": "off"}
+
+
+async def test_manual_change_pauses_control(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    await _setup(hass)
+    services = _mock_services(hass)
+    await _activate(hass)
+    _devices(hass, split=("heat", {**SPLIT[1], "fan_mode": "medium"}))
+    await hass.async_block_till_done()
+
+    # Later someone sets the fan to high in the app
+    freezer.tick(timedelta(minutes=5))
+    _devices(
+        hass,
+        split=("heat", {**SPLIT[1], "fan_mode": "high"}),
+        context=Context(user_id="someone"),
+    )
+    await hass.async_block_till_done()
+    services["climate.set_fan_mode"].clear()
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not _sent(services, "climate.bedroom_split").get("climate.set_fan_mode")
+    status = hass.states.get("select.schlafzimmer_control").attributes["split"]["status"]
+    assert status.startswith("manual override")
+
+    # After the pause ClimateMesh takes over again
+    freezer.tick(timedelta(minutes=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _sent(services, "climate.bedroom_split")["climate.set_fan_mode"] == {
+        "fan_mode": "medium"
+    }

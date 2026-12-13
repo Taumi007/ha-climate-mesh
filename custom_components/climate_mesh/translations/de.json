@@ -134,7 +134,11 @@
               "name": "Split-Klima",
               "data": {
                 "climate": "Split-Klima",
-                "power": "Elektrische Leistung"
+                "power": "Elektrische Leistung",
+                "min_outdoor_temperature": "Umschalttemperatur außen"
+              },
+              "data_description": {
+                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt."
               }
             },
             "radiator": {
@@ -208,7 +212,11 @@
               "name": "Split-Klima",
               "data": {
                 "climate": "Split-Klima",
-                "power": "Elektrische Leistung"
+                "power": "Elektrische Leistung",
+                "min_outdoor_temperature": "Umschalttemperatur außen"
+              },
+              "data_description": {
+                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt."
               }
             },
             "radiator": {
@@ -360,6 +368,15 @@
       },
       "radiator_model_coverage": {
         "name": "Heizkörpermodell Abdeckung"
+      }
+    },
+    "select": {
+      "control_mode": {
+        "name": "Steuerung",
+        "state": {
+          "shadow": "Schatten – nur anzeigen",
+          "active": "Aktiv – Geräte steuern"
+        }
       }
     }
   }

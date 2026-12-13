@@ -1,8 +1,8 @@
 """Master thermostat per room.
 
 The user sets the targets here; ClimateMesh decides which devices reach
-them. In phase 1 (shadow mode) the entity shows the decision as its
-``hvac_action`` and attributes but does not touch any device.
+them. The decision is shown as ``hvac_action`` and attributes; whether the
+devices are actually driven is chosen with the room's control mode select.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import ClimateMeshConfigEntry
+from .const import CONTROL_ACTIVE
 from .coordinator import PRESET_OFFSETS, RoomController
 from .core.hvac_mode import Demand
 from .entity import RoomEntity
@@ -134,7 +135,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
         snap = self.room.snapshot
         targets = self.room.targets
         return {
-            "shadow_mode": True,
+            "shadow_mode": self.room.control_mode != CONTROL_ACTIVE,
             "effective_heat_setpoint": targets.effective_heat_setpoint,
             "effective_cool_setpoint": targets.effective_cool_setpoint,
             "decision": snap.decision.reason if snap.decision else None,

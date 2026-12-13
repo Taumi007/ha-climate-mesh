@@ -53,6 +53,7 @@ CONF_EXTERIOR_DOORS: Final = "exterior_doors"
 SECTION_HEAT_PUMP: Final = "heat_pump"
 CONF_HP_CLIMATE: Final = "climate"
 CONF_HP_POWER: Final = "power"
+CONF_HP_MIN_OUTDOOR: Final = "min_outdoor_temperature"
 
 SECTION_RADIATOR: Final = "radiator"
 CONF_RAD_CLIMATE: Final = "climate"
@@ -80,6 +81,18 @@ DEFAULT_QUIET_END: Final = "07:00:00"
 DEFAULT_HEAT_SETPOINT: Final = 21.0
 DEFAULT_COOL_SETPOINT: Final = 25.0
 DEFAULT_TARGET_HUMIDITY: Final = 45
+
+# --- Active control -----------------------------------------------------------
+CONTROL_SHADOW: Final = "shadow"
+CONTROL_ACTIVE: Final = "active"
+CONTROL_MODES: Final = (CONTROL_SHADOW, CONTROL_ACTIVE)
+
+# A device is switched on or off at most once in this time.
+MIN_CYCLE_SECONDS: Final = 10 * 60
+# A manual change of a controlled device pauses control of it this long.
+OVERRIDE_SECONDS: Final = 60 * 60
+# State changes this soon after a command are the device confirming it.
+COMMAND_GRACE_SECONDS: Final = 120
 
 # A sensor that has not reported for this long is treated as missing.
 STALE_AFTER_SECONDS: Final = 3 * 3600

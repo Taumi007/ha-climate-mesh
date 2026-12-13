@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0-beta.1
+
+**Aktive Steuerung** – pro Raum umschaltbar, Standard bleibt der Schattenmodus.
+
+- Neue Entität **Steuerung** (Schatten / Aktiv) mit Plan, Begründung und Status
+  je Gerät.
+- Split-Klima: Modus, Sollwert mit gelernter Korrektur, **automatische
+  Lüfterstufe** (nach Abstand zum Sollwert, nachts leise, bei PV-Einspeisung
+  stärker), Weiterlaufen statt Takten, Trocknen bei hoher Feuchte.
+- Neue Raum-Option **Umschalttemperatur außen**: darunter heizt die Fernwärme
+  statt der Klima.
+- Heizkörper (Tado): Sollwert oder Reserve 2 K darunter, solange die Klima heizt.
+- Befeuchter und Luftreiniger nach Hygrostat und Luftqualität.
+- Schutz: nur Änderungen senden, Ein/Aus höchstens alle 10 min, offenes Fenster
+  sofort, manuelle Änderung am Gerät hat 60 min Vorrang.
+
 ## 0.1.0-beta.3
 
 - Geräteinfos werden in einem Schritt erzeugt; Home Assistant 2026.12 meldet

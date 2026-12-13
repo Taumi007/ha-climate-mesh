@@ -32,6 +32,7 @@ from .const import (
     CONF_FEED_IN_TARIFF,
     CONF_GRID_POWER,
     CONF_HP_CLIMATE,
+    CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
     CONF_HUMIDIFIER,
     CONF_HUMIDITY,
@@ -254,6 +255,15 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
             {
                 _opt(CONF_HP_CLIMATE, hp): _entity("climate"),
                 _opt(CONF_HP_POWER, hp): _sensor("power"),
+                _opt(CONF_HP_MIN_OUTDOOR, hp): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=-30,
+                        max=20,
+                        step=0.5,
+                        unit_of_measurement="°C",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         ),
         {"collapsed": True},

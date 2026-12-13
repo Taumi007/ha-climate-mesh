@@ -134,7 +134,11 @@
               "name": "Split unit",
               "data": {
                 "climate": "Split unit",
-                "power": "Electrical power"
+                "power": "Electrical power",
+                "min_outdoor_temperature": "Changeover outdoor temperature"
+              },
+              "data_description": {
+                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over."
               }
             },
             "radiator": {
@@ -208,7 +212,11 @@
               "name": "Split unit",
               "data": {
                 "climate": "Split unit",
-                "power": "Electrical power"
+                "power": "Electrical power",
+                "min_outdoor_temperature": "Changeover outdoor temperature"
+              },
+              "data_description": {
+                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over."
               }
             },
             "radiator": {
@@ -360,6 +368,15 @@
       },
       "radiator_model_coverage": {
         "name": "Radiator model coverage"
+      }
+    },
+    "select": {
+      "control_mode": {
+        "name": "Control",
+        "state": {
+          "shadow": "shadow – only show",
+          "active": "active – control devices"
+        }
       }
     }
   }

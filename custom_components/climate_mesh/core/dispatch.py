@@ -46,6 +46,9 @@ class DispatchSettings:
     quiet_hours_active: bool = False
     quiet_penalty: float = 1.5  # multiplies the split's cost in quiet hours
     min_cop: float = 1.8
+    # Below this outdoor temperature the split does not heat (changeover to
+    # district heating). None: no limit.
+    min_outdoor: float | None = None
 
 
 def dispatch(
@@ -57,6 +60,7 @@ def dispatch(
     radiator_cost: float | None,
     radiator_available: bool,
     settings: DispatchSettings,
+    outdoor: float | None = None,
 ) -> DispatchResult:
     """Pick the cheapest available source for the demand."""
     if window_open:
@@ -75,6 +79,14 @@ def dispatch(
         if demand is Demand.HEAT and heat_pump_cop is not None and heat_pump_cop < settings.min_cop:
             available = False
             notes.append(f"COP {heat_pump_cop:.1f} below minimum")
+        if (
+            demand is Demand.HEAT
+            and settings.min_outdoor is not None
+            and outdoor is not None
+            and outdoor < settings.min_outdoor
+        ):
+            available = False
+            notes.append(f"outdoor below {settings.min_outdoor:g} °C changeover")
         options.append(SourceOption(Source.HEAT_PUMP, cost, available, ", ".join(notes)))
 
     if demand is Demand.HEAT and radiator_cost is not None:
