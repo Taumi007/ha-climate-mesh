@@ -349,3 +349,32 @@ async def test_thermostat_restores_heat_mode_setpoint(hass: HomeAssistant) -> No
     assert state.state == "heat"
     assert state.attributes["temperature"] == 22.5
     assert state.attributes["heat_setpoint"] == 22.5
+
+
+async def test_prices_from_entities(hass: HomeAssistant) -> None:
+    """Price entities win over the fixed prices; ct/kWh is converted."""
+    _set_house(hass)
+    hass.states.async_set("sensor.price", "0.200076", {"unit_of_measurement": "EUR/kWh"})
+    hass.states.async_set("sensor.feed_in", "6.5", {"unit_of_measurement": "ct/kWh"})
+    options = {
+        **HUB_OPTIONS,
+        "energy": {
+            **HUB_OPTIONS["energy"],
+            "electricity_price_entity": "sensor.price",
+            "feed_in_tariff_entity": "sensor.feed_in",
+            "district_heat_price_entity": "sensor.missing",
+        },
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="ClimateMesh", unique_id=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    price = hass.states.get("sensor.climatemesh_electricity_price")
+    assert float(price.state) == 0.2001
+    assert price.attributes["source"] == "sensor.price"
+    feed_in = hass.states.get("sensor.climatemesh_feed_in_tariff")
+    assert float(feed_in.state) == 0.065
+    district = hass.states.get("sensor.climatemesh_district_heat_price")
+    assert float(district.state) == 0.13
+    assert district.attributes["source"] == "fixed"

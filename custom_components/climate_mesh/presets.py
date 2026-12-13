@@ -89,7 +89,9 @@ class PresetStore:
             return heat, cool
         comfort = tuple(own.get(COMFORT, DEFAULT_COMFORT))
         d_heat, d_cool = DEFAULT_OFFSETS.get(preset, (0.0, 0.0))
-        return comfort[0] + d_heat, comfort[1] + d_cool
+        heat = min(max(comfort[0] + d_heat, MIN_TEMP), MAX_TEMP - MIN_BAND)
+        cool = min(max(comfort[1] + d_cool, heat + MIN_BAND), MAX_TEMP)
+        return heat, cool
 
     def table(self, room: str) -> dict[str, dict[str, Any]]:
         own = self.values.get(room, {})

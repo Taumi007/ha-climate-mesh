@@ -35,6 +35,8 @@
               "feed_in_tariff": "Feed-in tariff",
               "district_heat_price": "District heat price",
               "electricity_price_entity": "Electricity price entity",
+              "feed_in_tariff_entity": "Feed-in tariff entity",
+              "district_heat_price_entity": "District heat price entity",
               "low_tariff_price": "Low tariff price",
               "low_tariff_start": "Low tariff from",
               "low_tariff_end": "Low tariff until",
@@ -44,10 +46,12 @@
             },
             "data_description": {
               "grid_power": "Positive for import, negative for export.",
-              "electricity_price_entity": "Optional. When set, its value (€/kWh) replaces the fixed price and the low tariff.",
+              "electricity_price_entity": "Optional. When set, its value replaces the fixed price and the low tariff. €/kWh, ct/kWh and €/MWh are understood; the fixed price stays as fallback while the entity is unavailable.",
               "low_tariff_months": "Empty: every month.",
               "pv_bonus": "While PV is exported the split heats this much warmer (or cools this much cooler) to store the energy in the building.",
-              "pv_export_threshold": "Export (W) from which the PV bonus applies."
+              "pv_export_threshold": "Export (W) from which the PV bonus applies.",
+              "feed_in_tariff_entity": "Optional. When set, its value replaces the fixed feed-in tariff.",
+              "district_heat_price_entity": "Optional. When set, its value replaces the fixed district heat price."
             }
           },
           "notifications": {
@@ -108,6 +112,8 @@
               "feed_in_tariff": "Feed-in tariff",
               "district_heat_price": "District heat price",
               "electricity_price_entity": "Electricity price entity",
+              "feed_in_tariff_entity": "Feed-in tariff entity",
+              "district_heat_price_entity": "District heat price entity",
               "low_tariff_price": "Low tariff price",
               "low_tariff_start": "Low tariff from",
               "low_tariff_end": "Low tariff until",
@@ -117,10 +123,12 @@
             },
             "data_description": {
               "grid_power": "Positive for import, negative for export.",
-              "electricity_price_entity": "Optional. When set, its value (€/kWh) replaces the fixed price and the low tariff.",
+              "electricity_price_entity": "Optional. When set, its value replaces the fixed price and the low tariff. €/kWh, ct/kWh and €/MWh are understood; the fixed price stays as fallback while the entity is unavailable.",
               "low_tariff_months": "Empty: every month.",
               "pv_bonus": "While PV is exported the split heats this much warmer (or cools this much cooler) to store the energy in the building.",
-              "pv_export_threshold": "Export (W) from which the PV bonus applies."
+              "pv_export_threshold": "Export (W) from which the PV bonus applies.",
+              "feed_in_tariff_entity": "Optional. When set, its value replaces the fixed feed-in tariff.",
+              "district_heat_price_entity": "Optional. When set, its value replaces the fixed district heat price."
             }
           },
           "notifications": {
@@ -525,6 +533,15 @@
       },
       "room_network": {
         "name": "Room network"
+      },
+      "electricity_price": {
+        "name": "Electricity price"
+      },
+      "feed_in_tariff": {
+        "name": "Feed-in tariff"
+      },
+      "district_heat_price": {
+        "name": "District heat price"
       }
     },
     "select": {

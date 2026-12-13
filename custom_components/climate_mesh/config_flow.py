@@ -28,11 +28,13 @@ from .const import (
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
     CONF_DISTRICT_HEAT_PRICE,
+    CONF_DISTRICT_HEAT_PRICE_ENTITY,
     CONF_DOORS,
     CONF_ELECTRICITY_PRICE,
     CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
+    CONF_FEED_IN_TARIFF_ENTITY,
     CONF_GRID_POWER,
     CONF_HEATER,
     CONF_HEATER_PLUG,
@@ -240,6 +242,12 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                             ),
                         ): _price(),
                         _opt(CONF_ELECTRICITY_PRICE_ENTITY, energy): _entity(
+                            ["sensor", "input_number", "number"]
+                        ),
+                        _opt(CONF_FEED_IN_TARIFF_ENTITY, energy): _entity(
+                            ["sensor", "input_number", "number"]
+                        ),
+                        _opt(CONF_DISTRICT_HEAT_PRICE_ENTITY, energy): _entity(
                             ["sensor", "input_number", "number"]
                         ),
                         _opt(CONF_LOW_TARIFF_PRICE, energy): _price(),

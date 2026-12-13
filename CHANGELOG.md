@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.3
+
+- **Alle Preise aus Entitäten**: neben der Strompreis-Entität gibt es jetzt
+  auch eine **Einspeisevergütung-Entität** und eine **Fernwärmepreis-Entität**.
+  Eine gesetzte Entität ersetzt den festen Preis; der feste Preis gilt nur,
+  solange die Entität nicht verfügbar ist. €/kWh, ct/kWh und €/MWh werden
+  erkannt. Preise gelten nicht als veraltet, auch wenn sie sich stundenlang
+  nicht ändern.
+- Neue Diagnose-Sensoren **Strompreis**, **Einspeisevergütung** und
+  **Fernwärmepreis** zeigen, welcher Preis gerade verwendet wird; das
+  Attribut `source` nennt die Entität oder „fixed“ bzw. „low_tariff“.
+- Abgeleitete Presets halten immer mindestens 1 K zwischen Heiz- und
+  Kühlsollwert (Boost bei engem Komfortband ergab z. B. 24/24 °C).
+
 ## 0.6.0-beta.2
 
 - **Presets je Raum**: neuer Reiter **Presets** im Panel – eine Tabelle Raum ×

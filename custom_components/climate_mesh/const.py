@@ -37,6 +37,8 @@ CONF_FEED_IN_TARIFF: Final = "feed_in_tariff"
 CONF_DISTRICT_HEAT_PRICE: Final = "district_heat_price"
 
 CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"
+CONF_FEED_IN_TARIFF_ENTITY: Final = "feed_in_tariff_entity"
+CONF_DISTRICT_HEAT_PRICE_ENTITY: Final = "district_heat_price_entity"
 CONF_LOW_TARIFF_PRICE: Final = "low_tariff_price"
 CONF_LOW_TARIFF_START: Final = "low_tariff_start"
 CONF_LOW_TARIFF_END: Final = "low_tariff_end"

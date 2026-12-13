@@ -96,3 +96,13 @@ async def test_custom_presets(hass: HomeAssistant, hass_ws_client) -> None:
     state = hass.states.get(THERMOSTAT)
     assert state.attributes["preset_mode"] == "comfort"
     assert state.attributes["target_temp_low"] == 21.0
+
+
+def test_derived_presets_keep_the_band() -> None:
+    from custom_components.climate_mesh.presets import PresetStore
+
+    store = PresetStore.__new__(PresetStore)
+    store.values = {"r": {"comfort": [23.0, 25.0]}}
+    store.custom = []
+    heat, cool = store.get("r", "boost")
+    assert (heat, cool) == (24.0, 25.0)

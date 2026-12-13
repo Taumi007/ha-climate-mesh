@@ -35,6 +35,8 @@
               "feed_in_tariff": "Einspeisevergütung",
               "district_heat_price": "Fernwärmepreis",
               "electricity_price_entity": "Strompreis-Entität",
+              "feed_in_tariff_entity": "Einspeisevergütung-Entität",
+              "district_heat_price_entity": "Fernwärmepreis-Entität",
               "low_tariff_price": "Niedertarif Preis",
               "low_tariff_start": "Niedertarif ab",
               "low_tariff_end": "Niedertarif bis",
@@ -44,10 +46,12 @@
             },
             "data_description": {
               "grid_power": "Positiv bei Bezug, negativ bei Einspeisung.",
-              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert (€/kWh) den festen Preis und den Niedertarif.",
+              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert den festen Preis und den Niedertarif. €/kWh, ct/kWh und €/MWh werden erkannt; der feste Preis gilt nur, solange die Entität nicht verfügbar ist.",
               "low_tariff_months": "Leer: jeden Monat.",
               "pv_bonus": "Solange PV eingespeist wird, heizt die Klima um so viel wärmer (bzw. kühlt kälter) und speichert die Energie im Gebäude.",
-              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt."
+              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt.",
+              "feed_in_tariff_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert die feste Einspeisevergütung.",
+              "district_heat_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert den festen Fernwärmepreis."
             }
           },
           "notifications": {
@@ -108,6 +112,8 @@
               "feed_in_tariff": "Einspeisevergütung",
               "district_heat_price": "Fernwärmepreis",
               "electricity_price_entity": "Strompreis-Entität",
+              "feed_in_tariff_entity": "Einspeisevergütung-Entität",
+              "district_heat_price_entity": "Fernwärmepreis-Entität",
               "low_tariff_price": "Niedertarif Preis",
               "low_tariff_start": "Niedertarif ab",
               "low_tariff_end": "Niedertarif bis",
@@ -117,10 +123,12 @@
             },
             "data_description": {
               "grid_power": "Positiv bei Bezug, negativ bei Einspeisung.",
-              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert (€/kWh) den festen Preis und den Niedertarif.",
+              "electricity_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert den festen Preis und den Niedertarif. €/kWh, ct/kWh und €/MWh werden erkannt; der feste Preis gilt nur, solange die Entität nicht verfügbar ist.",
               "low_tariff_months": "Leer: jeden Monat.",
               "pv_bonus": "Solange PV eingespeist wird, heizt die Klima um so viel wärmer (bzw. kühlt kälter) und speichert die Energie im Gebäude.",
-              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt."
+              "pv_export_threshold": "Einspeisung (W), ab der der PV-Bonus gilt.",
+              "feed_in_tariff_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert die feste Einspeisevergütung.",
+              "district_heat_price_entity": "Optional. Wenn gesetzt, ersetzt ihr Wert den festen Fernwärmepreis."
             }
           },
           "notifications": {
@@ -525,6 +533,15 @@
       },
       "room_network": {
         "name": "Raumnetz"
+      },
+      "electricity_price": {
+        "name": "Strompreis"
+      },
+      "feed_in_tariff": {
+        "name": "Einspeisevergütung"
+      },
+      "district_heat_price": {
+        "name": "Fernwärmepreis"
       }
     },
     "select": {

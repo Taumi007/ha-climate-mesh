@@ -49,11 +49,13 @@ from .const import (
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
     CONF_DISTRICT_HEAT_PRICE,
+    CONF_DISTRICT_HEAT_PRICE_ENTITY,
     CONF_DOORS,
     CONF_ELECTRICITY_PRICE,
     CONF_ELECTRICITY_PRICE_ENTITY,
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
+    CONF_FEED_IN_TARIFF_ENTITY,
     CONF_GRID_POWER,
     CONF_HEATER,
     CONF_HEATER_PLUG,
@@ -288,6 +290,28 @@ def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float |
         return None
 
 
+def _price(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    """A price entity in €/kWh; ct/kWh and €/MWh are converted.
+
+    Prices change rarely, so unlike measurements they never go stale.
+    """
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    unit = str(state.attributes.get("unit_of_measurement") or "").lower().replace(" ", "")
+    if unit.startswith(("ct", "cent", "c/")):
+        value /= 100
+    elif "mwh" in unit:
+        value /= 1000
+    return value
+
+
 def _power_w(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float | None:
     """Read a power sensor and normalise it to W."""
     value = _float(hass, entity_id, now)
@@ -364,6 +388,7 @@ class HubSnapshot:
     radiator_model_total: float | None = None
     radiator_model_coverage: float | None = None
     tariffs: Tariffs | None = None
+    price_sources: dict[str, str] = field(default_factory=dict)
 
 
 class ClimateMeshHub:
@@ -412,6 +437,8 @@ class ClimateMeshHub:
                 self.energy.get(CONF_GRID_POWER),
                 self.energy.get(CONF_PV_POWER),
                 self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY),
+                self.energy.get(CONF_FEED_IN_TARIFF_ENTITY),
+                self.energy.get(CONF_DISTRICT_HEAT_PRICE_ENTITY),
             ]
         )
 
@@ -571,13 +598,23 @@ class ClimateMeshHub:
                 error = abs(target - (snap.temperature or target))
                 owner.snapshot.assists.append((room.name, demand, error))
 
-    def _electricity_price(self, now: datetime) -> float:
+    def _electricity_price(self, now: datetime) -> tuple[float, str]:
         """Current grid price: a price entity wins over the configured tariff."""
-        live = _float(self.hass, self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY), now)
+        entity_id = self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY)
+        live = _price(self.hass, entity_id)
         if live is not None:
-            return live
+            return live, entity_id
         base = self.energy.get(CONF_ELECTRICITY_PRICE, DEFAULT_ELECTRICITY_PRICE)
-        return electricity_price(base, self.low_tariff, dt_util.as_local(now))
+        local = dt_util.as_local(now)
+        price = electricity_price(base, self.low_tariff, local)
+        return price, ("low_tariff" if price != base else "fixed")
+
+    def _fixed_or_live(self, entity_key: str, key: str, default: float) -> tuple[float, str]:
+        entity_id = self.energy.get(entity_key)
+        live = _price(self.hass, entity_id)
+        if live is not None:
+            return live, entity_id
+        return float(self.energy.get(key, default)), "fixed"
 
     @property
     def pv_bonus(self) -> float:
@@ -652,14 +689,24 @@ class ClimateMeshHub:
             ),
             flow_temperature=_float(hass, self.district.get(CONF_DH_FLOW_TEMP), now),
             return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
-            tariffs=Tariffs(
-                electricity_price=self._electricity_price(now),
-                feed_in_tariff=self.energy.get(CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF),
-                district_heat_price=self.energy.get(
-                    CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
-                ),
-            ),
         )
+        electricity, electricity_src = self._electricity_price(now)
+        feed_in, feed_in_src = self._fixed_or_live(
+            CONF_FEED_IN_TARIFF_ENTITY, CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF
+        )
+        district, district_src = self._fixed_or_live(
+            CONF_DISTRICT_HEAT_PRICE_ENTITY, CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
+        )
+        snap.tariffs = Tariffs(
+            electricity_price=electricity,
+            feed_in_tariff=feed_in,
+            district_heat_price=district,
+        )
+        snap.price_sources = {
+            "electricity_price": electricity_src,
+            "feed_in_tariff": feed_in_src,
+            "district_heat_price": district_src,
+        }
         self.snapshot = snap
 
         # First pass: every room on its own.

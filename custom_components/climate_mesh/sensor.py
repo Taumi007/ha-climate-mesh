@@ -211,7 +211,29 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
 @dataclass(frozen=True, kw_only=True)
 class HubSensorDescription(SensorEntityDescription):
     value_fn: Callable[[HubSnapshot], Any]
+    attrs_fn: Callable[[HubSnapshot], dict[str, Any]] | None = None
     exists_fn: Callable[[ClimateMeshHub], bool] = lambda hub: True
+
+
+def _tariff(key: str) -> Callable[[HubSnapshot], Any]:
+    return lambda s: None if s.tariffs is None else round(getattr(s.tariffs, key), 4)
+
+
+def _price_source(key: str) -> Callable[[HubSnapshot], dict[str, Any]]:
+    return lambda s: {"source": s.price_sources.get(key)}
+
+
+def _price_sensor(key: str, icon: str) -> HubSensorDescription:
+    """The price ClimateMesh uses right now; attribute ``source``: entity or fixed."""
+    return HubSensorDescription(
+        key=key,
+        icon=icon,
+        native_unit_of_measurement=COST_UNIT,
+        suggested_display_precision=3,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_tariff(key),
+        attrs_fn=_price_source(key),
+    )
 
 
 HUB_SENSORS: tuple[HubSensorDescription, ...] = (
@@ -236,6 +258,9 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
             hub.radiator_temperatures_known and bool(hub.district.get("district_heating_power"))
         ),
     ),
+    _price_sensor("electricity_price", "mdi:transmission-tower-import"),
+    _price_sensor("feed_in_tariff", "mdi:transmission-tower-export"),
+    _price_sensor("district_heat_price", "mdi:radiator"),
 )
 
 
@@ -283,6 +308,12 @@ class HubSensor(HubEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self.hub.snapshot)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.entity_description.attrs_fn is None:
+            return None
+        return self.entity_description.attrs_fn(self.hub.snapshot)
 
 
 class RoomNetworkSensor(HubEntity, SensorEntity):
