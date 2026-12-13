@@ -186,6 +186,9 @@ async def test_failing_device_backs_off(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(attempts) == 2
+    # The refused attempts did not start the minimum cycle time
+    status = hass.states.get("select.schlafzimmer_control").attributes["humidifier"]["status"]
+    assert "minimum cycle" not in status
     assert services  # other devices still mocked
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-beta.4
+
+- Ein abgelehnter Befehl startet keine Mindestlaufzeit mehr; das Gerät wird
+  nach dem Fehler-Abstand sofort geschaltet.
+
 ## 0.2.0-beta.3
 
 - Neue Raum-Option **Befeuchter Wassermangel** (Binärsensor): bei leerem Tank

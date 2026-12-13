@@ -178,13 +178,16 @@ class DeviceControl:
         self._contexts = {context.id}
         self.last_command = dict(desired)
         self.last_command_at = now
+        previous_switch = self.last_switch_at
         if switching:
             self.last_switch_at = now
         self.status = "sent: " + ", ".join(f"{k}={v}" for k, v in diff.items())
         self._busy = True
-        self._spawn(self._send(calls, context), f"climate_mesh {self.entity_id}")
+        self._spawn(self._send(calls, context, previous_switch), f"climate_mesh {self.entity_id}")
 
-    async def _send(self, calls: list[ServiceCall], context: Context) -> None:
+    async def _send(
+        self, calls: list[ServiceCall], context: Context, previous_switch: datetime | None
+    ) -> None:
         try:
             for call in calls:
                 await self.hass.services.async_call(
@@ -195,6 +198,8 @@ class DeviceControl:
                     context=context,
                 )
         except (HomeAssistantError, ValueError) as err:
+            # A refused command did not switch the device.
+            self.last_switch_at = previous_switch
             self._retry_at = dt_util.utcnow() + timedelta(seconds=ERROR_BACKOFF_SECONDS)
             local = dt_util.as_local(self._retry_at).strftime("%H:%M")
             self.status = f"error: {err} (retry at {local})"
