@@ -1,0 +1,366 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ClimateMesh",
+        "description": "Hausweite Einstellungen. Jeder Raum wird danach als eigener Eintrag hinzugefügt.",
+        "sections": {
+          "outdoor": {
+            "name": "Außen",
+            "data": {
+              "outdoor_temperature": "Außentemperatur",
+              "outdoor_humidity": "Außenluftfeuchtigkeit",
+              "outdoor_pm25": "Feinstaub PM2.5 außen",
+              "weather": "Wettervorhersage"
+            }
+          },
+          "district_heating": {
+            "name": "Fernwärme",
+            "data": {
+              "district_heating_power": "Leistung Wärmezähler",
+              "heating_circuit_pump": "Heizkreispumpe",
+              "heating_circuit_flow_temperature": "Heizkreis Vorlauftemperatur",
+              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur"
+            },
+            "data_description": {
+              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442)."
+            }
+          },
+          "energy": {
+            "name": "Energie und Tarife",
+            "data": {
+              "grid_power": "Netzleistung",
+              "pv_power": "PV-Leistung",
+              "electricity_price": "Strompreis",
+              "feed_in_tariff": "Einspeisevergütung",
+              "district_heat_price": "Fernwärmepreis"
+            },
+            "data_description": {
+              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung."
+            }
+          }
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ClimateMesh ist bereits eingerichtet. Räume fügst du mit dem +-Knopf des Eintrags hinzu."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Haus-Einstellungen",
+        "sections": {
+          "outdoor": {
+            "name": "Außen",
+            "data": {
+              "outdoor_temperature": "Außentemperatur",
+              "outdoor_humidity": "Außenluftfeuchtigkeit",
+              "outdoor_pm25": "Feinstaub PM2.5 außen",
+              "weather": "Wettervorhersage"
+            }
+          },
+          "district_heating": {
+            "name": "Fernwärme",
+            "data": {
+              "district_heating_power": "Leistung Wärmezähler",
+              "heating_circuit_pump": "Heizkreispumpe",
+              "heating_circuit_flow_temperature": "Heizkreis Vorlauftemperatur",
+              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur"
+            },
+            "data_description": {
+              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442)."
+            }
+          },
+          "energy": {
+            "name": "Energie und Tarife",
+            "data": {
+              "grid_power": "Netzleistung",
+              "pv_power": "PV-Leistung",
+              "electricity_price": "Strompreis",
+              "feed_in_tariff": "Einspeisevergütung",
+              "district_heat_price": "Fernwärmepreis"
+            },
+            "data_description": {
+              "grid_power": "Positiv bei Bezug, negativ bei Einspeisung."
+            }
+          }
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "room": {
+      "entry_type": "Raum",
+      "initiate_flow": {
+        "user": "Raum hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Raum hinzufügen",
+          "data": {
+            "name": "Name",
+            "area": "Bereich"
+          },
+          "sections": {
+            "sensors": {
+              "name": "Sensoren",
+              "data": {
+                "temperature": "Temperatur",
+                "temperature_fallbacks": "Ersatz-Temperatursensoren",
+                "humidity": "Luftfeuchtigkeit",
+                "co2": "CO₂",
+                "pm25": "PM2.5",
+                "voc": "VOC-Index",
+                "radon": "Radon"
+              },
+              "data_description": {
+                "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
+                "voc": "Schwellen nach dem Dyson-Index 0–10."
+              }
+            },
+            "openings": {
+              "name": "Fenster und Türen",
+              "data": {
+                "windows": "Fenster",
+                "exterior_doors": "Außentüren",
+                "doors": "Innentüren"
+              },
+              "data_description": {
+                "doors": "Noch ungenutzt; wird später für das Raum-Netz gebraucht."
+              }
+            },
+            "heat_pump": {
+              "name": "Split-Klima",
+              "data": {
+                "climate": "Split-Klima",
+                "power": "Elektrische Leistung"
+              }
+            },
+            "radiator": {
+              "name": "Heizkörper",
+              "data": {
+                "climate": "Heizkörperthermostat",
+                "valve": "Ventilöffnung",
+                "nominal_power": "Nennleistung",
+                "exponent": "Heizkörperexponent"
+              },
+              "data_description": {
+                "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“).",
+                "nominal_power": "Normleistung bei 75/65/20 °C (EN 442).",
+                "exponent": "1,3 für Flachheizkörper, sonst 1,2–1,4."
+              }
+            },
+            "air": {
+              "name": "Luft",
+              "data": {
+                "humidifier": "Luftbefeuchter",
+                "purifier": "Luftreiniger",
+                "ventilation": "Lüfter"
+              }
+            },
+            "schedule": {
+              "name": "Zeitplan",
+              "data": {
+                "quiet_start": "Ruhezeit Beginn",
+                "quiet_end": "Ruhezeit Ende"
+              },
+              "data_description": {
+                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Raum bearbeiten",
+          "data": {
+            "area": "Bereich"
+          },
+          "sections": {
+            "sensors": {
+              "name": "Sensoren",
+              "data": {
+                "temperature": "Temperatur",
+                "temperature_fallbacks": "Ersatz-Temperatursensoren",
+                "humidity": "Luftfeuchtigkeit",
+                "co2": "CO₂",
+                "pm25": "PM2.5",
+                "voc": "VOC-Index",
+                "radon": "Radon"
+              },
+              "data_description": {
+                "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
+                "voc": "Schwellen nach dem Dyson-Index 0–10."
+              }
+            },
+            "openings": {
+              "name": "Fenster und Türen",
+              "data": {
+                "windows": "Fenster",
+                "exterior_doors": "Außentüren",
+                "doors": "Innentüren"
+              },
+              "data_description": {
+                "doors": "Noch ungenutzt; wird später für das Raum-Netz gebraucht."
+              }
+            },
+            "heat_pump": {
+              "name": "Split-Klima",
+              "data": {
+                "climate": "Split-Klima",
+                "power": "Elektrische Leistung"
+              }
+            },
+            "radiator": {
+              "name": "Heizkörper",
+              "data": {
+                "climate": "Heizkörperthermostat",
+                "valve": "Ventilöffnung",
+                "nominal_power": "Nennleistung",
+                "exponent": "Heizkörperexponent"
+              },
+              "data_description": {
+                "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“).",
+                "nominal_power": "Normleistung bei 75/65/20 °C (EN 442).",
+                "exponent": "1,3 für Flachheizkörper, sonst 1,2–1,4."
+              }
+            },
+            "air": {
+              "name": "Luft",
+              "data": {
+                "humidifier": "Luftbefeuchter",
+                "purifier": "Luftreiniger",
+                "ventilation": "Lüfter"
+              }
+            },
+            "schedule": {
+              "name": "Zeitplan",
+              "data": {
+                "quiet_start": "Ruhezeit Beginn",
+                "quiet_end": "Ruhezeit Ende"
+              },
+              "data_description": {
+                "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist."
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "nominal_power_required": "Für den Ventilsensor wird die Nennleistung des Heizkörpers benötigt."
+      },
+      "abort": {
+        "reconfigure_successful": "Raum aktualisiert."
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "Thermostat",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Komfort",
+              "eco": "Eco",
+              "sleep": "Schlafen",
+              "away": "Abwesend",
+              "boost": "Boost"
+            }
+          }
+        }
+      }
+    },
+    "humidifier": {
+      "hygrostat": {
+        "name": "Hygrostat"
+      }
+    },
+    "binary_sensor": {
+      "opening": {
+        "name": "Fenster offen"
+      },
+      "ventilation_recommended": {
+        "name": "Lüften empfohlen"
+      },
+      "mould_risk": {
+        "name": "Schimmelrisiko"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit"
+      },
+      "dew_point": {
+        "name": "Taupunkt"
+      },
+      "absolute_humidity": {
+        "name": "Absolute Luftfeuchtigkeit"
+      },
+      "wall_surface_humidity": {
+        "name": "Feuchte an der Wandoberfläche"
+      },
+      "max_humidity": {
+        "name": "Maximale Feuchte für Wände"
+      },
+      "humidity_action": {
+        "name": "Feuchte-Aktion",
+        "state": {
+          "humidify": "Befeuchten",
+          "dehumidify": "Entfeuchten",
+          "idle": "Untätig",
+          "off": "Aus"
+        }
+      },
+      "heat_pump_thermal_power": {
+        "name": "Wärmeleistung Split-Klima"
+      },
+      "heat_pump_cop": {
+        "name": "COP Split-Klima"
+      },
+      "heat_pump_heat_cost": {
+        "name": "Wärmekosten Split-Klima"
+      },
+      "radiator_power": {
+        "name": "Wärmeleistung Heizkörper"
+      },
+      "heat_supply": {
+        "name": "Wärmezufuhr"
+      },
+      "demand": {
+        "name": "Bedarf",
+        "state": {
+          "heat": "Heizen",
+          "cool": "Kühlen",
+          "idle": "Keiner"
+        }
+      },
+      "recommended_source": {
+        "name": "Empfohlene Quelle",
+        "state": {
+          "heat_pump": "Split-Klima",
+          "radiator": "Heizkörper",
+          "none": "Keine"
+        }
+      },
+      "air_quality": {
+        "name": "Luftqualität",
+        "state": {
+          "good": "Gut",
+          "moderate": "Mäßig",
+          "poor": "Schlecht",
+          "critical": "Kritisch"
+        }
+      },
+      "radiator_model_total": {
+        "name": "Heizkörpermodell Summe"
+      },
+      "radiator_model_coverage": {
+        "name": "Heizkörpermodell Abdeckung"
+      }
+    }
+  }
+}

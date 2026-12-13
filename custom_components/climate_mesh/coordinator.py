@@ -1,0 +1,668 @@
+"""Runtime model: the hub and one controller per room.
+
+Everything is push based: state changes of the configured entities trigger
+a re-evaluation, plus a periodic tick for time-dependent rules (quiet hours,
+stale sensors). Phase 1 runs in **shadow mode only**: the controllers
+compute what they would do and expose it, but never call a service.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.const import (
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfPower,
+)
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_CO2,
+    CONF_DH_FLOW_TEMP,
+    CONF_DH_POWER,
+    CONF_DH_PUMP,
+    CONF_DH_RETURN_TEMP,
+    CONF_DISTRICT_HEAT_PRICE,
+    CONF_DOORS,
+    CONF_ELECTRICITY_PRICE,
+    CONF_EXTERIOR_DOORS,
+    CONF_FEED_IN_TARIFF,
+    CONF_GRID_POWER,
+    CONF_HP_CLIMATE,
+    CONF_HP_POWER,
+    CONF_HUMIDITY,
+    CONF_OUTDOOR_HUMIDITY,
+    CONF_OUTDOOR_PM25,
+    CONF_OUTDOOR_TEMPERATURE,
+    CONF_PM25,
+    CONF_PV_POWER,
+    CONF_QUIET_END,
+    CONF_QUIET_START,
+    CONF_RAD_CLIMATE,
+    CONF_RAD_EXPONENT,
+    CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_VALVE,
+    CONF_RADON,
+    CONF_TEMPERATURE,
+    CONF_TEMPERATURE_FALLBACKS,
+    CONF_VOC,
+    CONF_WINDOWS,
+    DEFAULT_COOL_SETPOINT,
+    DEFAULT_DISTRICT_HEAT_PRICE,
+    DEFAULT_ELECTRICITY_PRICE,
+    DEFAULT_FEED_IN_TARIFF,
+    DEFAULT_HEAT_SETPOINT,
+    DEFAULT_QUIET_END,
+    DEFAULT_QUIET_START,
+    DEFAULT_RAD_EXPONENT,
+    DEFAULT_TARGET_HUMIDITY,
+    SECTION_DISTRICT_HEATING,
+    SECTION_ENERGY,
+    SECTION_HEAT_PUMP,
+    SECTION_OPENINGS,
+    SECTION_OUTDOOR,
+    SECTION_RADIATOR,
+    SECTION_SCHEDULE,
+    SECTION_SENSORS,
+    STALE_AFTER_SECONDS,
+    UPDATE_INTERVAL_SECONDS,
+)
+from .core import air_quality, psychro
+from .core.dispatch import DispatchResult, DispatchSettings, dispatch
+from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
+from .core.heat_pump import HeatPumpModel, thermal_power
+from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
+from .core.radiator import Radiator, share_of_meter
+
+_LOGGER = logging.getLogger(__name__)
+
+# Electrical draw assumed for a split that is not running yet, to judge
+# whether it would fit into the PV surplus.
+ASSUMED_HEAT_PUMP_LOAD_W = 800.0
+
+# Relative humidity at the wall surface that the hygrostat keeps below.
+SURFACE_RH_TARGET = 75.0
+HUMIDITY_BAND = 5.0
+
+
+class MasterMode:
+    """Operating modes of the master thermostat (mirrors HVACMode values)."""
+
+    OFF = "off"
+    HEAT = "heat"
+    COOL = "cool"
+    AUTO = "heat_cool"
+
+
+PRESET_OFFSETS: dict[str, tuple[float, float]] = {
+    # preset: (offset heating setpoint, offset cooling setpoint)
+    "comfort": (0.0, 0.0),
+    "eco": (-2.0, 2.0),
+    "sleep": (-1.0, 1.0),
+    "away": (-4.0, 4.0),
+    "boost": (1.0, -1.0),
+}
+
+
+@dataclass(slots=True)
+class RoomTargets:
+    """What the user asked for via the master thermostat and hygrostat."""
+
+    mode: str = MasterMode.AUTO
+    heat_setpoint: float = DEFAULT_HEAT_SETPOINT
+    cool_setpoint: float = DEFAULT_COOL_SETPOINT
+    preset: str = "comfort"
+    humidity_on: bool = True
+    target_humidity: float = DEFAULT_TARGET_HUMIDITY
+
+    @property
+    def effective_heat_setpoint(self) -> float:
+        return self.heat_setpoint + PRESET_OFFSETS.get(self.preset, (0.0, 0.0))[0]
+
+    @property
+    def effective_cool_setpoint(self) -> float:
+        return self.cool_setpoint + PRESET_OFFSETS.get(self.preset, (0.0, 0.0))[1]
+
+
+@dataclass(slots=True)
+class RoomSnapshot:
+    """Result of one evaluation of a room. ``None`` means unknown."""
+
+    temperature: float | None = None
+    temperature_source: str | None = None
+    humidity: float | None = None
+    dew_point: float | None = None
+    absolute_humidity: float | None = None
+    wall_surface_humidity: float | None = None
+    mould_risk: bool | None = None
+    max_humidity: float | None = None
+    humidity_action: str | None = None
+
+    window_open: bool = False
+    exterior_door_open: bool = False
+    open_openings: list[str] = field(default_factory=list)
+
+    heat_pump_state: str | None = None
+    heat_pump_electric_power: float | None = None
+    heat_pump_cop: float | None = None
+    heat_pump_thermal_power: float | None = None
+    heat_pump_heat_cost: float | None = None
+
+    radiator_valve: float | None = None
+    radiator_power: float | None = None
+    radiator_method: str | None = None
+    radiator_weight: float = 0.0
+
+    heat_supply: float | None = None
+
+    air_quality: air_quality.AirQualityResult | None = None
+    ventilation_recommended: bool = False
+
+    quiet_hours: bool = False
+    decision: ModeDecision | None = None
+    dispatch: DispatchResult | None = None
+
+
+# --- State helpers ------------------------------------------------------------
+
+
+def _usable(state: State | None, now: datetime) -> bool:
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
+        return False
+    return (now - state.last_reported).total_seconds() <= STALE_AFTER_SECONDS
+
+
+def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float | None:
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    if not _usable(state, now):
+        return None
+    try:
+        return float(state.state)  # type: ignore[union-attr]
+    except ValueError:
+        return None
+
+
+def _power_w(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float | None:
+    """Read a power sensor and normalise it to W."""
+    value = _float(hass, entity_id, now)
+    if value is None or entity_id is None:
+        return None
+    unit = hass.states.get(entity_id).attributes.get("unit_of_measurement")  # type: ignore[union-attr]
+    if unit == UnitOfPower.KILO_WATT:
+        return value * 1000.0
+    if unit == UnitOfPower.MEGA_WATT:
+        return value * 1_000_000.0
+    return value
+
+
+def _is_on(hass: HomeAssistant, entity_id: str) -> bool:
+    state = hass.states.get(entity_id)
+    return state is not None and state.state == STATE_ON
+
+
+def _parse_time(value: str) -> time:
+    return time.fromisoformat(value)
+
+
+def in_window(now: time, start: time, end: time) -> bool:
+    """True when ``now`` lies in [start, end), which may cross midnight."""
+    if start == end:
+        return False
+    if start < end:
+        return start <= now < end
+    return now >= start or now < end
+
+
+def _flatten(values: Iterable[Any]) -> list[str]:
+    out: list[str] = []
+    for value in values:
+        if not value:
+            continue
+        if isinstance(value, str):
+            out.append(value)
+        else:
+            out.extend(v for v in value if v)
+    return out
+
+
+# --- Hub ----------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class HubSnapshot:
+    outdoor_temperature: float | None = None
+    outdoor_humidity: float | None = None
+    outdoor_pm25: float | None = None
+    grid_power: float | None = None
+    pv_power: float | None = None
+    district_heating_power: float | None = None
+    heating_pump_on: bool | None = None
+    flow_temperature: float | None = None
+    return_temperature: float | None = None
+    radiator_model_total: float | None = None
+    radiator_model_coverage: float | None = None
+    tariffs: Tariffs | None = None
+
+
+class ClimateMeshHub:
+    """House-wide state and the set of room controllers."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        options = entry.options
+        self.outdoor: Mapping[str, Any] = options.get(SECTION_OUTDOOR, {})
+        self.district: Mapping[str, Any] = options.get(SECTION_DISTRICT_HEATING, {})
+        self.energy: Mapping[str, Any] = options.get(SECTION_ENERGY, {})
+        self.rooms: dict[str, RoomController] = {}
+        self.snapshot = HubSnapshot()
+        self.heat_pump_model = HeatPumpModel()
+        self.configuration: tuple = ()
+        self._listeners: list[Callable[[], None]] = []
+        self._unsubs: list[CALLBACK_TYPE] = []
+
+    @property
+    def tracked_entities(self) -> list[str]:
+        return _flatten(
+            [
+                self.outdoor.get(CONF_OUTDOOR_TEMPERATURE),
+                self.outdoor.get(CONF_OUTDOOR_HUMIDITY),
+                self.outdoor.get(CONF_OUTDOOR_PM25),
+                self.district.get(CONF_DH_POWER),
+                self.district.get(CONF_DH_PUMP),
+                self.district.get(CONF_DH_FLOW_TEMP),
+                self.district.get(CONF_DH_RETURN_TEMP),
+                self.energy.get(CONF_GRID_POWER),
+                self.energy.get(CONF_PV_POWER),
+            ]
+        )
+
+    @property
+    def radiator_temperatures_known(self) -> bool:
+        return bool(self.district.get(CONF_DH_FLOW_TEMP) and self.district.get(CONF_DH_RETURN_TEMP))
+
+    def add_room(self, subentry: ConfigSubentry) -> RoomController:
+        room = RoomController(self, subentry)
+        self.rooms[subentry.subentry_id] = room
+        return room
+
+    @callback
+    def async_start(self) -> None:
+        entities = list(self.tracked_entities)
+        for room in self.rooms.values():
+            entities.extend(room.tracked_entities)
+        if entities:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, sorted(set(entities)), self._handle_state_change
+                )
+            )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._handle_tick,
+                timedelta(seconds=UPDATE_INTERVAL_SECONDS),
+            )
+        )
+        self.async_evaluate()
+
+    @callback
+    def async_stop(self) -> None:
+        while self._unsubs:
+            self._unsubs.pop()()
+
+    @callback
+    def async_add_listener(self, update: Callable[[], None]) -> CALLBACK_TYPE:
+        self._listeners.append(update)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(update)
+
+        return remove
+
+    @callback
+    def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
+        self.async_evaluate()
+
+    @callback
+    def _handle_tick(self, now: datetime) -> None:
+        self.async_evaluate()
+
+    @callback
+    def async_evaluate(self) -> None:
+        """Re-evaluate the hub and every room, then notify entities."""
+        now = dt_util.utcnow()
+        hass = self.hass
+        snap = HubSnapshot(
+            outdoor_temperature=_float(hass, self.outdoor.get(CONF_OUTDOOR_TEMPERATURE), now),
+            outdoor_humidity=_float(hass, self.outdoor.get(CONF_OUTDOOR_HUMIDITY), now),
+            outdoor_pm25=_float(hass, self.outdoor.get(CONF_OUTDOOR_PM25), now),
+            grid_power=_power_w(hass, self.energy.get(CONF_GRID_POWER), now),
+            pv_power=_power_w(hass, self.energy.get(CONF_PV_POWER), now),
+            district_heating_power=_power_w(hass, self.district.get(CONF_DH_POWER), now),
+            heating_pump_on=(
+                _is_on(hass, self.district[CONF_DH_PUMP])
+                if self.district.get(CONF_DH_PUMP)
+                else None
+            ),
+            flow_temperature=_float(hass, self.district.get(CONF_DH_FLOW_TEMP), now),
+            return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
+            tariffs=Tariffs(
+                electricity_price=self.energy.get(
+                    CONF_ELECTRICITY_PRICE, DEFAULT_ELECTRICITY_PRICE
+                ),
+                feed_in_tariff=self.energy.get(CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF),
+                district_heat_price=self.energy.get(
+                    CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
+                ),
+            ),
+        )
+        self.snapshot = snap
+
+        # First pass: every room on its own.
+        for room in self.rooms.values():
+            room.evaluate(now)
+
+        # Second pass: radiator share of the meter when temperatures are unknown.
+        total_weight = sum(r.snapshot.radiator_weight for r in self.rooms.values())
+        if not self.radiator_temperatures_known and snap.district_heating_power:
+            for room in self.rooms.values():
+                if room.snapshot.radiator_weight > 0:
+                    room.snapshot.radiator_power = share_of_meter(
+                        room.snapshot.radiator_weight,
+                        total_weight,
+                        snap.district_heating_power,
+                    )
+                    room.snapshot.radiator_method = "meter_share"
+                    room.finish_heat_supply()
+
+        model_total = [
+            r.snapshot.radiator_power
+            for r in self.rooms.values()
+            if r.snapshot.radiator_method == "en442" and r.snapshot.radiator_power is not None
+        ]
+        if model_total:
+            snap.radiator_model_total = sum(model_total)
+            if snap.district_heating_power:
+                snap.radiator_model_coverage = (
+                    snap.radiator_model_total / snap.district_heating_power * 100.0
+                )
+
+        for update in list(self._listeners):
+            update()
+
+
+# --- Room ---------------------------------------------------------------------
+
+
+class RoomController:
+    """Evaluates one room. Owned by the hub."""
+
+    def __init__(self, hub: ClimateMeshHub, subentry: ConfigSubentry) -> None:
+        self.hub = hub
+        self.subentry = subentry
+        data = subentry.data
+        self.sensors: Mapping[str, Any] = data.get(SECTION_SENSORS, {})
+        self.openings: Mapping[str, Any] = data.get(SECTION_OPENINGS, {})
+        self.heat_pump: Mapping[str, Any] = data.get(SECTION_HEAT_PUMP, {})
+        self.radiator_conf: Mapping[str, Any] = data.get(SECTION_RADIATOR, {})
+        self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
+        self.targets = RoomTargets()
+        self.snapshot = RoomSnapshot()
+        self._previous_demand = Demand.IDLE
+
+        nominal = self.radiator_conf.get(CONF_RAD_NOMINAL_POWER)
+        self.radiator: Radiator | None = (
+            Radiator(
+                nominal_power=float(nominal),
+                exponent=float(self.radiator_conf.get(CONF_RAD_EXPONENT, DEFAULT_RAD_EXPONENT)),
+            )
+            if nominal
+            else None
+        )
+
+    @property
+    def name(self) -> str:
+        return self.subentry.title
+
+    @property
+    def has_heat_pump(self) -> bool:
+        return bool(self.heat_pump.get(CONF_HP_CLIMATE) or self.heat_pump.get(CONF_HP_POWER))
+
+    @property
+    def has_radiator(self) -> bool:
+        return bool(self.radiator_conf.get(CONF_RAD_CLIMATE) or self.radiator)
+
+    @property
+    def tracked_entities(self) -> list[str]:
+        return _flatten(
+            [
+                self.sensors.get(CONF_TEMPERATURE),
+                self.sensors.get(CONF_TEMPERATURE_FALLBACKS),
+                self.sensors.get(CONF_HUMIDITY),
+                self.sensors.get(CONF_CO2),
+                self.sensors.get(CONF_PM25),
+                self.sensors.get(CONF_VOC),
+                self.sensors.get(CONF_RADON),
+                self.openings.get(CONF_WINDOWS),
+                self.openings.get(CONF_EXTERIOR_DOORS),
+                self.openings.get(CONF_DOORS),
+                self.heat_pump.get(CONF_HP_CLIMATE),
+                self.heat_pump.get(CONF_HP_POWER),
+                self.radiator_conf.get(CONF_RAD_CLIMATE),
+                self.radiator_conf.get(CONF_RAD_VALVE),
+            ]
+        )
+
+    @callback
+    def targets_changed(self) -> None:
+        """Called by the master entities when the user changes a target."""
+        self.hub.async_evaluate()
+
+    def _temperature(self, now: datetime) -> tuple[float | None, str | None]:
+        hass = self.hub.hass
+        for entity_id in _flatten(
+            [
+                self.sensors.get(CONF_TEMPERATURE),
+                self.sensors.get(CONF_TEMPERATURE_FALLBACKS),
+            ]
+        ):
+            value = _float(hass, entity_id, now)
+            if value is not None:
+                return value, entity_id
+        return None, None
+
+    def evaluate(self, now: datetime) -> None:
+        hass = self.hub.hass
+        hub = self.hub.snapshot
+        snap = RoomSnapshot()
+        outdoor = hub.outdoor_temperature
+
+        # --- Climate state ----------------------------------------------------
+        snap.temperature, snap.temperature_source = self._temperature(now)
+        snap.humidity = _float(hass, self.sensors.get(CONF_HUMIDITY), now)
+        if snap.temperature is not None and snap.humidity is not None:
+            snap.dew_point = psychro.dew_point(snap.temperature, snap.humidity)
+            snap.absolute_humidity = psychro.absolute_humidity(snap.temperature, snap.humidity)
+            if outdoor is not None and outdoor < snap.temperature:
+                snap.wall_surface_humidity = psychro.surface_relative_humidity(
+                    snap.temperature, snap.humidity, outdoor
+                )
+                snap.mould_risk = snap.wall_surface_humidity >= psychro.MOULD_SURFACE_RH_LIMIT
+            else:
+                snap.mould_risk = False
+
+        # The highest room humidity that keeps the wall surface below target.
+        if snap.temperature is not None and outdoor is not None and outdoor < snap.temperature:
+            snap.max_humidity = psychro.max_room_humidity(
+                snap.temperature, outdoor, SURFACE_RH_TARGET
+            )
+
+        snap.humidity_action = self._humidity_action(snap)
+
+        # --- Openings ---------------------------------------------------------
+        windows = _flatten([self.openings.get(CONF_WINDOWS)])
+        exterior = _flatten([self.openings.get(CONF_EXTERIOR_DOORS)])
+        snap.open_openings = [e for e in windows + exterior if _is_on(hass, e)]
+        snap.window_open = any(_is_on(hass, e) for e in windows)
+        snap.exterior_door_open = any(_is_on(hass, e) for e in exterior)
+
+        # --- Heat pump --------------------------------------------------------
+        hp_climate = self.heat_pump.get(CONF_HP_CLIMATE)
+        if hp_climate and (state := hass.states.get(hp_climate)) is not None:
+            snap.heat_pump_state = state.state
+        snap.heat_pump_electric_power = _power_w(hass, self.heat_pump.get(CONF_HP_POWER), now)
+        if self.has_heat_pump and snap.temperature is not None and outdoor is not None:
+            model = self.hub.heat_pump_model
+            if snap.heat_pump_state == "cool":
+                snap.heat_pump_cop = model.cop_cooling(snap.temperature, outdoor)
+            else:
+                snap.heat_pump_cop = model.cop_heating(snap.temperature, outdoor)
+            if snap.heat_pump_electric_power is not None:
+                thermal = thermal_power(snap.heat_pump_electric_power, snap.heat_pump_cop)
+                if snap.heat_pump_state == "cool":
+                    thermal = -thermal
+                elif snap.heat_pump_state not in ("heat", "heat_cool", "auto"):
+                    thermal = 0.0  # fan, dry or off: no useful heat
+                snap.heat_pump_thermal_power = thermal
+
+            tariffs = hub.tariffs
+            if tariffs is not None:
+                load = (
+                    snap.heat_pump_electric_power
+                    if snap.heat_pump_electric_power and snap.heat_pump_electric_power > 100
+                    else ASSUMED_HEAT_PUMP_LOAD_W
+                )
+                # A running split is part of the measured grid power already.
+                grid = hub.grid_power
+                if grid is not None and snap.heat_pump_electric_power:
+                    grid -= snap.heat_pump_electric_power
+                price = marginal_electricity_price(tariffs, grid, load)
+                snap.heat_pump_heat_cost = heat_pump_heat_cost(price, snap.heat_pump_cop)
+
+        # --- Radiator ---------------------------------------------------------
+        valve_pct = _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
+        if valve_pct is not None:
+            snap.radiator_valve = min(max(valve_pct / 100.0, 0.0), 1.0)
+        if self.radiator is not None and snap.radiator_valve is not None:
+            if hub.heating_pump_on is False:
+                snap.radiator_power = 0.0
+                snap.radiator_method = "pump_off"
+            elif (
+                hub.flow_temperature is not None
+                and hub.return_temperature is not None
+                and snap.temperature is not None
+            ):
+                snap.radiator_power = self.radiator.output(
+                    snap.radiator_valve,
+                    hub.flow_temperature,
+                    hub.return_temperature,
+                    snap.temperature,
+                )
+                snap.radiator_method = "en442"
+            else:
+                snap.radiator_weight = self.radiator.weight(snap.radiator_valve)
+
+        # --- Air quality ------------------------------------------------------
+        snap.air_quality = air_quality.assess(
+            co2=_float(hass, self.sensors.get(CONF_CO2), now),
+            pm25=_float(hass, self.sensors.get(CONF_PM25), now),
+            voc=_float(hass, self.sensors.get(CONF_VOC), now),
+            radon=_float(hass, self.sensors.get(CONF_RADON), now),
+        )
+        snap.ventilation_recommended = air_quality.ventilation_recommended(
+            snap.air_quality,
+            window_open=snap.window_open or snap.exterior_door_open,
+            outdoor_pm25=hub.outdoor_pm25,
+        )
+
+        # --- Decision (shadow) ------------------------------------------------
+        local_now = dt_util.as_local(now).time()
+        snap.quiet_hours = in_window(
+            local_now,
+            _parse_time(self.schedule.get(CONF_QUIET_START, DEFAULT_QUIET_START)),
+            _parse_time(self.schedule.get(CONF_QUIET_END, DEFAULT_QUIET_END)),
+        )
+        snap.decision = self._decide(snap, outdoor)
+        self._previous_demand = snap.decision.demand if snap.decision else Demand.IDLE
+        if snap.decision is not None:
+            snap.dispatch = dispatch(
+                snap.decision.demand,
+                window_open=snap.window_open or snap.exterior_door_open,
+                heat_pump_cost=snap.heat_pump_heat_cost if self.has_heat_pump else None,
+                heat_pump_cop=snap.heat_pump_cop,
+                radiator_cost=(
+                    hub.tariffs.district_heat_price
+                    if self.has_radiator and hub.tariffs is not None
+                    else None
+                ),
+                radiator_available=self.has_radiator,
+                settings=DispatchSettings(quiet_hours_active=snap.quiet_hours),
+            )
+
+        self.snapshot = snap
+        self.finish_heat_supply()
+
+    def finish_heat_supply(self) -> None:
+        snap = self.snapshot
+        parts = [p for p in (snap.heat_pump_thermal_power, snap.radiator_power) if p is not None]
+        snap.heat_supply = sum(parts) if parts else None
+
+    def _decide(self, snap: RoomSnapshot, outdoor: float | None) -> ModeDecision | None:
+        mode = self.targets.mode
+        if mode == MasterMode.OFF:
+            return ModeDecision(Demand.IDLE, "master thermostat off")
+        if snap.temperature is None:
+            return None
+        heat_sp = self.targets.effective_heat_setpoint
+        cool_sp = self.targets.effective_cool_setpoint
+        if mode == MasterMode.HEAT:
+            cool_sp = 99.0
+        elif mode == MasterMode.COOL:
+            heat_sp = -99.0
+        return decide(
+            ModeInputs(
+                room=snap.temperature,
+                # Without an outdoor sensor assume the envelope cannot cool.
+                outdoor=outdoor if outdoor is not None else snap.temperature,
+                heat_setpoint=heat_sp,
+                cool_setpoint=cool_sp,
+            ),
+            previous=self._previous_demand,
+        )
+
+    def _humidity_action(self, snap: RoomSnapshot) -> str | None:
+        if snap.humidity is None:
+            return None
+        if not self.targets.humidity_on:
+            return "off"
+        target = self.targets.target_humidity
+        if snap.max_humidity is not None:
+            target = min(target, snap.max_humidity)
+        if snap.humidity < target - HUMIDITY_BAND:
+            return "humidify"
+        if snap.humidity > target + HUMIDITY_BAND:
+            return "dehumidify"
+        return "idle"

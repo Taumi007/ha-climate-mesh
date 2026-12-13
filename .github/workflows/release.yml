@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set version from tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          jq --arg v "$version" '.version = $v' custom_components/climate_mesh/manifest.json > m.json
+          mv m.json custom_components/climate_mesh/manifest.json
+      - name: Zip integration
+        run: cd custom_components/climate_mesh && zip -r ../../climate_mesh.zip .
+      - name: Upload asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" climate_mesh.zip --clobber

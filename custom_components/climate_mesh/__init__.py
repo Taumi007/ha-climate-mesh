@@ -1,0 +1,69 @@
+"""ClimateMesh: room climate orchestration for Home Assistant."""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+
+from .const import CONF_AREA, DOMAIN, SUBENTRY_ROOM
+from .coordinator import ClimateMeshHub
+
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.CLIMATE,
+    Platform.HUMIDIFIER,
+    Platform.SENSOR,
+]
+
+type ClimateMeshConfigEntry = ConfigEntry[ClimateMeshHub]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
+    """Set up the hub and one controller per room subentry."""
+    hub = ClimateMeshHub(hass, entry)
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type == SUBENTRY_ROOM:
+            hub.add_room(subentry)
+    hub.configuration = _configuration(entry)
+    entry.runtime_data = hub
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _assign_areas(hass, entry)
+    hub.async_start()
+    entry.async_on_unload(hub.async_stop)
+    # Hub options, added, removed or reconfigured rooms: reload to rebuild.
+    entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
+    return True
+
+
+def _assign_areas(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
+    """Put each room device into its configured area, unless the user moved it."""
+    registry = dr.async_get(hass)
+    for subentry_id, room in entry.runtime_data.rooms.items():
+        area_id = room.subentry.data.get(CONF_AREA)
+        device = registry.async_get_device(identifiers={(DOMAIN, subentry_id)})
+        if area_id and device is not None and device.area_id is None:
+            registry.async_update_device(device.id, area_id=area_id)
+
+
+async def _async_reload_on_change(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
+    if _configuration(entry) != entry.runtime_data.configuration:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+def _configuration(entry: ClimateMeshConfigEntry) -> tuple:
+    """What the running hub was built from; a change needs a reload."""
+    return (
+        dict(entry.options),
+        {
+            sid: (sub.title, dict(sub.data))
+            for sid, sub in entry.subentries.items()
+            if sub.subentry_type == SUBENTRY_ROOM
+        },
+    )
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

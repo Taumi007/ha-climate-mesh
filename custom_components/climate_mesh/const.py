@@ -1,0 +1,88 @@
+"""Constants for ClimateMesh."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "climate_mesh"
+NAME: Final = "ClimateMesh"
+
+SUBENTRY_ROOM: Final = "room"
+
+# --- Hub options (house-wide) -------------------------------------------------
+CONF_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
+CONF_OUTDOOR_HUMIDITY: Final = "outdoor_humidity"
+CONF_OUTDOOR_PM25: Final = "outdoor_pm25"
+CONF_WEATHER: Final = "weather"
+
+CONF_DH_POWER: Final = "district_heating_power"  # kW or W, meter of the substation
+CONF_DH_PUMP: Final = "heating_circuit_pump"
+CONF_DH_FLOW_TEMP: Final = "heating_circuit_flow_temperature"
+CONF_DH_RETURN_TEMP: Final = "heating_circuit_return_temperature"
+
+CONF_GRID_POWER: Final = "grid_power"  # + import / - export
+CONF_PV_POWER: Final = "pv_power"
+
+CONF_ELECTRICITY_PRICE: Final = "electricity_price"
+CONF_FEED_IN_TARIFF: Final = "feed_in_tariff"
+CONF_DISTRICT_HEAT_PRICE: Final = "district_heat_price"
+
+# Hub option sections (config flow UI grouping)
+SECTION_OUTDOOR: Final = "outdoor"
+SECTION_DISTRICT_HEATING: Final = "district_heating"
+SECTION_ENERGY: Final = "energy"
+
+# --- Room subentry ------------------------------------------------------------
+CONF_NAME: Final = "name"
+CONF_AREA: Final = "area"
+
+SECTION_SENSORS: Final = "sensors"
+CONF_TEMPERATURE: Final = "temperature"
+CONF_TEMPERATURE_FALLBACKS: Final = "temperature_fallbacks"
+CONF_HUMIDITY: Final = "humidity"
+CONF_CO2: Final = "co2"
+CONF_PM25: Final = "pm25"
+CONF_VOC: Final = "voc"
+CONF_RADON: Final = "radon"
+
+SECTION_OPENINGS: Final = "openings"
+CONF_WINDOWS: Final = "windows"
+CONF_DOORS: Final = "doors"
+CONF_EXTERIOR_DOORS: Final = "exterior_doors"
+
+SECTION_HEAT_PUMP: Final = "heat_pump"
+CONF_HP_CLIMATE: Final = "climate"
+CONF_HP_POWER: Final = "power"
+
+SECTION_RADIATOR: Final = "radiator"
+CONF_RAD_CLIMATE: Final = "climate"
+CONF_RAD_VALVE: Final = "valve"
+CONF_RAD_NOMINAL_POWER: Final = "nominal_power"
+CONF_RAD_EXPONENT: Final = "exponent"
+
+SECTION_AIR: Final = "air"
+CONF_HUMIDIFIER: Final = "humidifier"
+CONF_PURIFIER: Final = "purifier"
+CONF_VENTILATION: Final = "ventilation"
+
+SECTION_SCHEDULE: Final = "schedule"
+CONF_QUIET_START: Final = "quiet_start"
+CONF_QUIET_END: Final = "quiet_end"
+
+# --- Defaults -----------------------------------------------------------------
+DEFAULT_ELECTRICITY_PRICE: Final = 0.30
+DEFAULT_FEED_IN_TARIFF: Final = 0.07
+DEFAULT_DISTRICT_HEAT_PRICE: Final = 0.13
+DEFAULT_RAD_EXPONENT: Final = 1.3
+DEFAULT_QUIET_START: Final = "22:00:00"
+DEFAULT_QUIET_END: Final = "07:00:00"
+
+DEFAULT_HEAT_SETPOINT: Final = 21.0
+DEFAULT_COOL_SETPOINT: Final = 25.0
+DEFAULT_TARGET_HUMIDITY: Final = 45
+
+# A sensor that has not reported for this long is treated as missing.
+STALE_AFTER_SECONDS: Final = 3 * 3600
+
+# Seconds between periodic re-evaluations (state changes also trigger one).
+UPDATE_INTERVAL_SECONDS: Final = 60

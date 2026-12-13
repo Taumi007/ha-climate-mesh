@@ -1,0 +1,96 @@
+# ClimateMesh – Design
+
+## Ziel
+
+Pro Raum gibt es **einen** Master-Thermostat und **einen** Master-Hygrostat.
+ClimateMesh nutzt alle Geräte, die den Raum erreichen, um diese Ziele mit den
+geringsten Kosten zu halten – und begründet jede Entscheidung.
+
+## Architektur
+
+```
+custom_components/climate_mesh/
+├── core/            reine Python-Modelle, ohne Home-Assistant-Importe
+│   ├── psychro.py      Taupunkt, absolute Feuchte, Wandoberfläche, Schimmel
+│   ├── radiator.py     Heizkörperleistung (EN 442, Zähleranteil)
+│   ├── heat_pump.py    COP-Modell der Split-Klima
+│   ├── air_quality.py  CO₂, PM2.5, VOC, Radon → Stufen, Lüftungsempfehlung
+│   ├── hvac_mode.py    Heizen / Kühlen / Nichts (mit Hysterese)
+│   ├── economy.py      Tarife, Grenzkosten des Stroms (PV-Überschuss)
+│   └── dispatch.py     Quellenwahl nach Kosten mit Strafen
+├── coordinator.py   Hub + RoomController: liest Zustände, ruft core auf
+├── config_flow.py   Haus-Eintrag + Subentry „Raum“
+└── climate/humidifier/sensor/binary_sensor.py
+```
+
+* **Push-basiert**: Zustandsänderungen aller konfigurierten Entitäten lösen
+  eine Neubewertung aus; zusätzlich ein Takt pro Minute (Ruhezeiten, veraltete
+  Sensoren).
+* **Veraltete Sensoren**: ein Wert, der länger als 3 h nicht gemeldet wurde
+  (`last_reported`), gilt als fehlend; dann greifen Ersatzsensoren.
+* **Schattenmodus**: Phase 1 ruft keinen einzigen Dienst auf. Ein Test sichert
+  das ab.
+
+## Modelle
+
+### Heizkörper (aus `configuration_pack_radiators.yaml` weiterentwickelt)
+
+Bisher: Gewicht = Nennleistung × Ventilöffnung; die Zählerleistung wird nach
+Gewicht verteilt. Das stimmt nur, wenn alle Heizkörper bekannt sind.
+
+Jetzt, wenn Vor- und Rücklauf des Heizkreises bekannt sind (ECL310):
+
+    Q = Ventil · Q_n · (ΔT_log / ΔT_log,n)^n,  n ≈ 1,3, Normpunkt 75/65/20 °C
+
+Die Summe aller Räume im Verhältnis zum Wärmezähler („Abdeckung“) zeigt, wie
+gut das Modell passt bzw. welcher Anteil auf Warmwasser, Verteilverluste und
+noch nicht konfigurierte Räume entfällt. Daraus wird später ein
+Kalibrierfaktor gelernt.
+
+### Split-Klima
+
+COP nach Carnot-Anteil (η = 0,45, Kondensation Raum + 15 K, Verdampfung
+außen − 8 K), begrenzt auf 1–6. Wärmeleistung = elektrische Leistung × COP,
+sobald mehr als 30 W (Standby) gemessen werden. Wird später durch eine aus
+Messungen gelernte COP-Kurve ersetzt.
+
+### Kosten
+
+Grenzkosten je kWh Wärme: Split = Strompreis / COP, wobei Strom aus aktuellem
+PV-Überschuss nur die entgangene Einspeisevergütung kostet; Fernwärme =
+Arbeitspreis. In Ruhezeiten wird die Split mit Faktor 1,5 bestraft; unter
+COP 1,8 ist sie zum Heizen gesperrt.
+
+### Heizen / Kühlen / Nichts
+
+* kalt innen → heizen
+* zu warm innen, außen kühler → nichts (die Hülle kühlt kostenlos)
+* zu warm innen und außen → kühlen
+* Hysterese 0,3 K; Totband zwischen Heiz- und Kühlsollwert ≥ 1 K
+
+### Feuchte
+
+Die Wandoberfläche wird mit T_si = T_a + 0,7 · (T_i − T_a) geschätzt. Der
+Hygrostat begrenzt sein Ziel so, dass dort höchstens 75 % entstehen, und
+arbeitet mit ±5 % Band.
+
+## Fahrplan
+
+| Phase | Inhalt | Stand |
+|---|---|---|
+| 1 | Gerüst, Haus + Räume, Schattenmodus, Modelle, Schlafzimmer | **Beta** |
+| 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | |
+| 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | |
+| 4 | Raum-Netz: Kanten (Tür, offen, Treppe, Decke), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | |
+| 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | |
+| 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | |
+| 7 | Lüftung & Luft: Einzellüfter (Zu-/Abluft, Paare), Radon im Keller (keine reine Abluft!), Luftreiniger bei Feinstaub außen, Differenzdruck | |
+| 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | |
+| 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | |
+| 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | |
+
+## Bekannte Konflikte im bestehenden Setup
+
+Im Schlafzimmer laufen eigene Automationen (`Schlafzimmer Klimaanlage
+Automatik`, `Schlafzimmer Luftbefeuchter - Überwachung`, …). Vor Phase 2 müssen
+sie für Räume im Aktivmodus abgeschaltet werden.

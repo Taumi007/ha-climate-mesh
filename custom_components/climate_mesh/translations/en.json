@@ -1,0 +1,366 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ClimateMesh",
+        "description": "House-wide settings. Every room is added afterwards as its own entry.",
+        "sections": {
+          "outdoor": {
+            "name": "Outdoor",
+            "data": {
+              "outdoor_temperature": "Outdoor temperature",
+              "outdoor_humidity": "Outdoor humidity",
+              "outdoor_pm25": "Outdoor PM2.5",
+              "weather": "Weather forecast"
+            }
+          },
+          "district_heating": {
+            "name": "District heating",
+            "data": {
+              "district_heating_power": "Heat meter power",
+              "heating_circuit_pump": "Heating circuit pump",
+              "heating_circuit_flow_temperature": "Heating circuit flow temperature",
+              "heating_circuit_return_temperature": "Heating circuit return temperature"
+            },
+            "data_description": {
+              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442)."
+            }
+          },
+          "energy": {
+            "name": "Energy and tariffs",
+            "data": {
+              "grid_power": "Grid power",
+              "pv_power": "PV power",
+              "electricity_price": "Electricity price",
+              "feed_in_tariff": "Feed-in tariff",
+              "district_heat_price": "District heat price"
+            },
+            "data_description": {
+              "grid_power": "Positive for import, negative for export."
+            }
+          }
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ClimateMesh is already set up. Add rooms with the + button of the entry."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "House settings",
+        "sections": {
+          "outdoor": {
+            "name": "Outdoor",
+            "data": {
+              "outdoor_temperature": "Outdoor temperature",
+              "outdoor_humidity": "Outdoor humidity",
+              "outdoor_pm25": "Outdoor PM2.5",
+              "weather": "Weather forecast"
+            }
+          },
+          "district_heating": {
+            "name": "District heating",
+            "data": {
+              "district_heating_power": "Heat meter power",
+              "heating_circuit_pump": "Heating circuit pump",
+              "heating_circuit_flow_temperature": "Heating circuit flow temperature",
+              "heating_circuit_return_temperature": "Heating circuit return temperature"
+            },
+            "data_description": {
+              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442)."
+            }
+          },
+          "energy": {
+            "name": "Energy and tariffs",
+            "data": {
+              "grid_power": "Grid power",
+              "pv_power": "PV power",
+              "electricity_price": "Electricity price",
+              "feed_in_tariff": "Feed-in tariff",
+              "district_heat_price": "District heat price"
+            },
+            "data_description": {
+              "grid_power": "Positive for import, negative for export."
+            }
+          }
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "room": {
+      "entry_type": "Room",
+      "initiate_flow": {
+        "user": "Add room"
+      },
+      "step": {
+        "user": {
+          "title": "Add room",
+          "data": {
+            "name": "Name",
+            "area": "Area"
+          },
+          "sections": {
+            "sensors": {
+              "name": "Sensors",
+              "data": {
+                "temperature": "Temperature",
+                "temperature_fallbacks": "Fallback temperature sensors",
+                "humidity": "Humidity",
+                "co2": "CO₂",
+                "pm25": "PM2.5",
+                "voc": "VOC index",
+                "radon": "Radon"
+              },
+              "data_description": {
+                "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
+                "voc": "Thresholds follow Dyson's 0–10 index."
+              }
+            },
+            "openings": {
+              "name": "Windows and doors",
+              "data": {
+                "windows": "Windows",
+                "exterior_doors": "Exterior doors",
+                "doors": "Interior doors"
+              },
+              "data_description": {
+                "doors": "Not used yet; needed for the room graph in a later version."
+              }
+            },
+            "heat_pump": {
+              "name": "Split unit",
+              "data": {
+                "climate": "Split unit",
+                "power": "Electrical power"
+              }
+            },
+            "radiator": {
+              "name": "Radiator",
+              "data": {
+                "climate": "Radiator thermostat",
+                "valve": "Valve opening",
+                "nominal_power": "Nominal power",
+                "exponent": "Radiator exponent"
+              },
+              "data_description": {
+                "valve": "Sensor with the valve opening in % (Tado: \"heating power\").",
+                "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
+                "exponent": "1.3 for panel radiators, 1.2–1.4 for others."
+              }
+            },
+            "air": {
+              "name": "Air",
+              "data": {
+                "humidifier": "Humidifier",
+                "purifier": "Air purifier",
+                "ventilation": "Fans"
+              }
+            },
+            "schedule": {
+              "name": "Schedule",
+              "data": {
+                "quiet_start": "Quiet hours start",
+                "quiet_end": "Quiet hours end"
+              },
+              "data_description": {
+                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure room",
+          "data": {
+            "area": "Area"
+          },
+          "sections": {
+            "sensors": {
+              "name": "Sensors",
+              "data": {
+                "temperature": "Temperature",
+                "temperature_fallbacks": "Fallback temperature sensors",
+                "humidity": "Humidity",
+                "co2": "CO₂",
+                "pm25": "PM2.5",
+                "voc": "VOC index",
+                "radon": "Radon"
+              },
+              "data_description": {
+                "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
+                "voc": "Thresholds follow Dyson's 0–10 index."
+              }
+            },
+            "openings": {
+              "name": "Windows and doors",
+              "data": {
+                "windows": "Windows",
+                "exterior_doors": "Exterior doors",
+                "doors": "Interior doors"
+              },
+              "data_description": {
+                "doors": "Not used yet; needed for the room graph in a later version."
+              }
+            },
+            "heat_pump": {
+              "name": "Split unit",
+              "data": {
+                "climate": "Split unit",
+                "power": "Electrical power"
+              }
+            },
+            "radiator": {
+              "name": "Radiator",
+              "data": {
+                "climate": "Radiator thermostat",
+                "valve": "Valve opening",
+                "nominal_power": "Nominal power",
+                "exponent": "Radiator exponent"
+              },
+              "data_description": {
+                "valve": "Sensor with the valve opening in % (Tado: \"heating power\").",
+                "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
+                "exponent": "1.3 for panel radiators, 1.2–1.4 for others."
+              }
+            },
+            "air": {
+              "name": "Air",
+              "data": {
+                "humidifier": "Humidifier",
+                "purifier": "Air purifier",
+                "ventilation": "Fans"
+              }
+            },
+            "schedule": {
+              "name": "Schedule",
+              "data": {
+                "quiet_start": "Quiet hours start",
+                "quiet_end": "Quiet hours end"
+              },
+              "data_description": {
+                "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper."
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "nominal_power_required": "A valve sensor needs the radiator's nominal power."
+      },
+      "abort": {
+        "reconfigure_successful": "Room updated."
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "Thermostat",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Comfort",
+              "eco": "Eco",
+              "sleep": "Sleep",
+              "away": "Away",
+              "boost": "Boost"
+            }
+          }
+        }
+      }
+    },
+    "humidifier": {
+      "hygrostat": {
+        "name": "Hygrostat"
+      }
+    },
+    "binary_sensor": {
+      "opening": {
+        "name": "Window open"
+      },
+      "ventilation_recommended": {
+        "name": "Ventilation recommended"
+      },
+      "mould_risk": {
+        "name": "Mould risk"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "Temperature"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "dew_point": {
+        "name": "Dew point"
+      },
+      "absolute_humidity": {
+        "name": "Absolute humidity"
+      },
+      "wall_surface_humidity": {
+        "name": "Wall surface humidity"
+      },
+      "max_humidity": {
+        "name": "Maximum humidity for walls"
+      },
+      "humidity_action": {
+        "name": "Humidity action",
+        "state": {
+          "humidify": "Humidify",
+          "dehumidify": "Dehumidify",
+          "idle": "Idle",
+          "off": "Off"
+        }
+      },
+      "heat_pump_thermal_power": {
+        "name": "Split unit heat output"
+      },
+      "heat_pump_cop": {
+        "name": "Split unit COP"
+      },
+      "heat_pump_heat_cost": {
+        "name": "Split unit heat cost"
+      },
+      "radiator_power": {
+        "name": "Radiator heat output"
+      },
+      "heat_supply": {
+        "name": "Heat supply"
+      },
+      "demand": {
+        "name": "Demand",
+        "state": {
+          "heat": "Heat",
+          "cool": "Cool",
+          "idle": "Idle"
+        }
+      },
+      "recommended_source": {
+        "name": "Recommended source",
+        "state": {
+          "heat_pump": "Split unit",
+          "radiator": "Radiator",
+          "none": "None"
+        }
+      },
+      "air_quality": {
+        "name": "Air quality",
+        "state": {
+          "good": "Good",
+          "moderate": "Moderate",
+          "poor": "Poor",
+          "critical": "Critical"
+        }
+      },
+      "radiator_model_total": {
+        "name": "Radiator model total"
+      },
+      "radiator_model_coverage": {
+        "name": "Radiator model coverage"
+      }
+    }
+  }
+}

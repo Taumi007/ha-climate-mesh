@@ -1,0 +1,225 @@
+"""End-to-end: config flow, room subentry, entities, shadow decisions."""
+
+from __future__ import annotations
+
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigSubentryData
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.climate_mesh.const import DOMAIN, SUBENTRY_ROOM
+
+HUB_OPTIONS = {
+    "outdoor": {"outdoor_temperature": "sensor.outdoor_temperature"},
+    "district_heating": {
+        "district_heating_power": "sensor.ecl_power",
+        "heating_circuit_pump": "binary_sensor.ecl_pump",
+        "heating_circuit_flow_temperature": "sensor.ecl_flow",
+        "heating_circuit_return_temperature": "sensor.ecl_return",
+    },
+    "energy": {
+        "grid_power": "sensor.grid_power",
+        "electricity_price": 0.30,
+        "feed_in_tariff": 0.07,
+        "district_heat_price": 0.13,
+    },
+}
+
+BEDROOM = {
+    "area": "schlafzimmer",
+    "sensors": {
+        "temperature": "sensor.bedroom_temperature",
+        "temperature_fallbacks": ["sensor.bedroom_air_temperature"],
+        "humidity": "sensor.bedroom_humidity",
+        "co2": "sensor.bedroom_co2",
+        "pm25": "sensor.bedroom_pm25",
+    },
+    "openings": {"windows": ["binary_sensor.bedroom_window"], "doors": []},
+    "heat_pump": {"climate": "climate.bedroom_split", "power": "sensor.bedroom_split_power"},
+    "radiator": {
+        "climate": "climate.bedroom_radiator",
+        "valve": "sensor.bedroom_valve",
+        "nominal_power": 2350,
+        "exponent": 1.3,
+    },
+    "air": {"humidifier": "humidifier.bedroom", "purifier": "fan.bedroom_purifier"},
+    "schedule": {"quiet_start": "22:00:00", "quiet_end": "07:00:00"},
+}
+
+
+def _set_house(hass: HomeAssistant, **overrides) -> None:
+    states = {
+        "sensor.outdoor_temperature": ("-4.7", {"unit_of_measurement": "°C"}),
+        "sensor.ecl_power": ("5.5", {"unit_of_measurement": "kW"}),
+        "binary_sensor.ecl_pump": ("on", {}),
+        "sensor.ecl_flow": ("49.1", {"unit_of_measurement": "°C"}),
+        "sensor.ecl_return": ("43.1", {"unit_of_measurement": "°C"}),
+        "sensor.grid_power": ("300", {"unit_of_measurement": "W"}),
+        "sensor.bedroom_temperature": ("20.0", {"unit_of_measurement": "°C"}),
+        "sensor.bedroom_air_temperature": ("20.4", {"unit_of_measurement": "°C"}),
+        "sensor.bedroom_humidity": ("35.5", {"unit_of_measurement": "%"}),
+        "sensor.bedroom_co2": ("680", {"unit_of_measurement": "ppm"}),
+        "sensor.bedroom_pm25": ("0", {"unit_of_measurement": "µg/m³"}),
+        "binary_sensor.bedroom_window": ("off", {}),
+        "climate.bedroom_split": ("off", {}),
+        "sensor.bedroom_split_power": ("5.8", {"unit_of_measurement": "W"}),
+        "climate.bedroom_radiator": ("heat", {}),
+        "sensor.bedroom_valve": ("72", {"unit_of_measurement": "%"}),
+    }
+    for entity_id, value in overrides.items():
+        states[entity_id] = (value, states.get(entity_id, (None, {}))[1])
+    for entity_id, (state, attrs) in states.items():
+        hass.states.async_set(entity_id, state, attrs)
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ClimateMesh",
+        unique_id=DOMAIN,
+        options=HUB_OPTIONS,
+        subentries_data=[
+            ConfigSubentryData(
+                data=BEDROOM,
+                subentry_type=SUBENTRY_ROOM,
+                title="Schlafzimmer",
+                unique_id=None,
+            )
+        ],
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_hub_config_flow(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], HUB_OPTIONS)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["energy"]["district_heat_price"] == 0.13
+
+    # Only one hub
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.ABORT
+
+
+async def test_room_subentry_flow(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_ROOM), context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+
+    # Valve without nominal power is rejected
+    bad = {**BEDROOM, "name": "Bad EG", "radiator": {"valve": "sensor.bedroom_valve"}}
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], bad)
+    assert result["errors"] == {"radiator": "nominal_power_required"}
+
+    good = {**BEDROOM, "name": "Bad EG"}
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], good)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    titles = {s.title for s in entry.subentries.values()}
+    assert titles == {"Schlafzimmer", "Bad EG"}
+    # The entry reloaded and created the second room's thermostat
+    assert hass.states.get("climate.bad_eg") is not None
+
+
+async def test_bedroom_entities_and_shadow_decision(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    await _setup(hass)
+
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat is not None
+    assert thermostat.state == "heat_cool"
+    assert thermostat.attributes["current_temperature"] == 20.0
+    # 20.0 °C < 21 - 0.3 -> heat
+    assert thermostat.attributes["hvac_action"] == "heating"
+    assert thermostat.attributes["shadow_mode"] is True
+
+    radiator = hass.states.get("sensor.schlafzimmer_radiator_heat_output")
+    assert radiator.attributes["method"] == "en442"
+    assert 500 < float(radiator.state) < 800
+
+    demand = hass.states.get("sensor.schlafzimmer_demand")
+    assert demand.state == "heat"
+
+    source = hass.states.get("sensor.schlafzimmer_recommended_source")
+    assert source.state in ("heat_pump", "radiator")
+    assert "ct/kWh" in source.attributes["reason"]
+
+    assert hass.states.get("sensor.schlafzimmer_air_quality").state == "good"
+    assert hass.states.get("binary_sensor.schlafzimmer_window_open").state == "off"
+    assert hass.states.get("binary_sensor.schlafzimmer_mould_risk").state == "off"
+
+    coverage = hass.states.get("sensor.climatemesh_radiator_model_coverage")
+    assert coverage is not None and float(coverage.state) > 0
+
+
+async def test_window_and_co2_react(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    await _setup(hass)
+
+    hass.states.async_set("sensor.bedroom_co2", "1600", {"unit_of_measurement": "ppm"})
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.schlafzimmer_ventilation_recommended").state == "on"
+    assert hass.states.get("sensor.schlafzimmer_air_quality").state == "critical"
+
+    hass.states.async_set("binary_sensor.bedroom_window", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.schlafzimmer_window_open").state == "on"
+    assert hass.states.get("binary_sensor.schlafzimmer_ventilation_recommended").state == "off"
+    assert hass.states.get("sensor.schlafzimmer_recommended_source").state == "none"
+
+
+async def test_fallback_temperature_and_setpoint(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    await _setup(hass)
+
+    hass.states.async_set("sensor.bedroom_temperature", "unavailable")
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.schlafzimmer_temperature")
+    assert float(state.state) == 20.4
+    assert state.attributes["source"] == "sensor.bedroom_air_temperature"
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": "climate.schlafzimmer", "target_temp_low": 19, "target_temp_high": 24},
+        blocking=True,
+    )
+    assert hass.states.get("sensor.schlafzimmer_demand").state == "idle"
+
+
+async def test_no_service_calls_in_shadow_mode(hass: HomeAssistant) -> None:
+    calls = []
+    hass.bus.async_listen("call_service", lambda event: calls.append(event))
+    _set_house(hass)
+    await _setup(hass)
+    hass.states.async_set("sensor.bedroom_temperature", "17")
+    await hass.async_block_till_done()
+    assert calls == []
+
+
+async def test_unload(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_entity_registry_has_subentry(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    entity = registry.async_get("climate.schlafzimmer")
+    assert entity.config_subentry_id in entry.subentries

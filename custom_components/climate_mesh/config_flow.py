@@ -1,0 +1,355 @@
+"""Config flow: one hub entry for the house, one subentry per room."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    OptionsFlow,
+    SubentryFlowResult,
+)
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_AREA,
+    CONF_CO2,
+    CONF_DH_FLOW_TEMP,
+    CONF_DH_POWER,
+    CONF_DH_PUMP,
+    CONF_DH_RETURN_TEMP,
+    CONF_DISTRICT_HEAT_PRICE,
+    CONF_DOORS,
+    CONF_ELECTRICITY_PRICE,
+    CONF_EXTERIOR_DOORS,
+    CONF_FEED_IN_TARIFF,
+    CONF_GRID_POWER,
+    CONF_HP_CLIMATE,
+    CONF_HP_POWER,
+    CONF_HUMIDIFIER,
+    CONF_HUMIDITY,
+    CONF_NAME,
+    CONF_OUTDOOR_HUMIDITY,
+    CONF_OUTDOOR_PM25,
+    CONF_OUTDOOR_TEMPERATURE,
+    CONF_PM25,
+    CONF_PURIFIER,
+    CONF_PV_POWER,
+    CONF_QUIET_END,
+    CONF_QUIET_START,
+    CONF_RAD_CLIMATE,
+    CONF_RAD_EXPONENT,
+    CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_VALVE,
+    CONF_RADON,
+    CONF_TEMPERATURE,
+    CONF_TEMPERATURE_FALLBACKS,
+    CONF_VENTILATION,
+    CONF_VOC,
+    CONF_WEATHER,
+    CONF_WINDOWS,
+    DEFAULT_DISTRICT_HEAT_PRICE,
+    DEFAULT_ELECTRICITY_PRICE,
+    DEFAULT_FEED_IN_TARIFF,
+    DEFAULT_QUIET_END,
+    DEFAULT_QUIET_START,
+    DEFAULT_RAD_EXPONENT,
+    DOMAIN,
+    NAME,
+    SECTION_AIR,
+    SECTION_DISTRICT_HEATING,
+    SECTION_ENERGY,
+    SECTION_HEAT_PUMP,
+    SECTION_OPENINGS,
+    SECTION_OUTDOOR,
+    SECTION_RADIATOR,
+    SECTION_SCHEDULE,
+    SECTION_SENSORS,
+    SUBENTRY_ROOM,
+)
+
+
+def _sensor(device_class: str | list[str] | None = None, multiple: bool = False):
+    config = selector.EntitySelectorConfig(domain="sensor", multiple=multiple)
+    if device_class is not None:
+        config["device_class"] = device_class
+    return selector.EntitySelector(config)
+
+
+def _entity(domain: str | list[str], multiple: bool = False, device_class=None):
+    config = selector.EntitySelectorConfig(domain=domain, multiple=multiple)
+    if device_class is not None:
+        config["device_class"] = device_class
+    return selector.EntitySelector(config)
+
+
+def _price() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=2,
+            step="any",
+            unit_of_measurement="€/kWh",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _opt(key: str, defaults: Mapping[str, Any]) -> vol.Optional:
+    """Optional key that pre-fills the current value when there is one."""
+    if key in defaults and defaults[key] not in (None, "", []):
+        return vol.Optional(key, description={"suggested_value": defaults[key]})
+    return vol.Optional(key)
+
+
+# --- Hub ------------------------------------------------------------------------
+
+
+def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
+    outdoor = current.get(SECTION_OUTDOOR, {})
+    dh = current.get(SECTION_DISTRICT_HEATING, {})
+    energy = current.get(SECTION_ENERGY, {})
+    return vol.Schema(
+        {
+            vol.Required(SECTION_OUTDOOR): section(
+                vol.Schema(
+                    {
+                        vol.Required(
+                            CONF_OUTDOOR_TEMPERATURE,
+                            default=outdoor.get(CONF_OUTDOOR_TEMPERATURE, vol.UNDEFINED),
+                        ): _sensor("temperature"),
+                        _opt(CONF_OUTDOOR_HUMIDITY, outdoor): _sensor("humidity"),
+                        _opt(CONF_OUTDOOR_PM25, outdoor): _sensor("pm25"),
+                        _opt(CONF_WEATHER, outdoor): _entity("weather"),
+                    }
+                ),
+                {"collapsed": False},
+            ),
+            vol.Required(SECTION_DISTRICT_HEATING): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_DH_POWER, dh): _sensor("power"),
+                        _opt(CONF_DH_PUMP, dh): _entity("binary_sensor"),
+                        _opt(CONF_DH_FLOW_TEMP, dh): _sensor("temperature"),
+                        _opt(CONF_DH_RETURN_TEMP, dh): _sensor("temperature"),
+                    }
+                ),
+                {"collapsed": False},
+            ),
+            vol.Required(SECTION_ENERGY): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_GRID_POWER, energy): _sensor("power"),
+                        _opt(CONF_PV_POWER, energy): _sensor("power"),
+                        vol.Required(
+                            CONF_ELECTRICITY_PRICE,
+                            default=energy.get(CONF_ELECTRICITY_PRICE, DEFAULT_ELECTRICITY_PRICE),
+                        ): _price(),
+                        vol.Required(
+                            CONF_FEED_IN_TARIFF,
+                            default=energy.get(CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF),
+                        ): _price(),
+                        vol.Required(
+                            CONF_DISTRICT_HEAT_PRICE,
+                            default=energy.get(
+                                CONF_DISTRICT_HEAT_PRICE, DEFAULT_DISTRICT_HEAT_PRICE
+                            ),
+                        ): _price(),
+                    }
+                ),
+                {"collapsed": False},
+            ),
+        }
+    )
+
+
+class ClimateMeshConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Create the single ClimateMesh hub."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        await self.async_set_unique_id(DOMAIN)
+        self._abort_if_unique_id_configured()
+        if user_input is not None:
+            return self.async_create_entry(title=NAME, data={}, options=user_input)
+        return self.async_show_form(step_id="user", data_schema=hub_schema({}))
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> HubOptionsFlow:
+        return HubOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        return {SUBENTRY_ROOM: RoomSubentryFlow}
+
+
+class HubOptionsFlow(OptionsFlow):
+    """Edit house-wide settings."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init", data_schema=hub_schema(self.config_entry.options)
+        )
+
+
+# --- Rooms ----------------------------------------------------------------------
+
+
+def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema:
+    sensors = current.get(SECTION_SENSORS, {})
+    openings = current.get(SECTION_OPENINGS, {})
+    hp = current.get(SECTION_HEAT_PUMP, {})
+    rad = current.get(SECTION_RADIATOR, {})
+    air = current.get(SECTION_AIR, {})
+    sched = current.get(SECTION_SCHEDULE, {})
+
+    fields: dict[Any, Any] = {}
+    if include_name:
+        fields[vol.Required(CONF_NAME)] = selector.TextSelector()
+    fields[_opt(CONF_AREA, current)] = selector.AreaSelector()
+
+    fields[vol.Required(SECTION_SENSORS)] = section(
+        vol.Schema(
+            {
+                vol.Required(
+                    CONF_TEMPERATURE,
+                    default=sensors.get(CONF_TEMPERATURE, vol.UNDEFINED),
+                ): _sensor("temperature"),
+                _opt(CONF_TEMPERATURE_FALLBACKS, sensors): _sensor("temperature", multiple=True),
+                _opt(CONF_HUMIDITY, sensors): _sensor("humidity"),
+                _opt(CONF_CO2, sensors): _sensor("carbon_dioxide"),
+                _opt(CONF_PM25, sensors): _sensor("pm25"),
+                _opt(CONF_VOC, sensors): _sensor(),
+                _opt(CONF_RADON, sensors): _sensor(),
+            }
+        ),
+        {"collapsed": False},
+    )
+    fields[vol.Required(SECTION_OPENINGS)] = section(
+        vol.Schema(
+            {
+                _opt(CONF_WINDOWS, openings): _entity("binary_sensor", multiple=True),
+                _opt(CONF_EXTERIOR_DOORS, openings): _entity("binary_sensor", multiple=True),
+                _opt(CONF_DOORS, openings): _entity("binary_sensor", multiple=True),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Required(SECTION_HEAT_PUMP)] = section(
+        vol.Schema(
+            {
+                _opt(CONF_HP_CLIMATE, hp): _entity("climate"),
+                _opt(CONF_HP_POWER, hp): _sensor("power"),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Required(SECTION_RADIATOR)] = section(
+        vol.Schema(
+            {
+                _opt(CONF_RAD_CLIMATE, rad): _entity("climate"),
+                _opt(CONF_RAD_VALVE, rad): _sensor(),
+                _opt(CONF_RAD_NOMINAL_POWER, rad): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=10000,
+                        step=10,
+                        unit_of_measurement="W",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Optional(
+                    CONF_RAD_EXPONENT,
+                    default=rad.get(CONF_RAD_EXPONENT, DEFAULT_RAD_EXPONENT),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1.0, max=1.6, step=0.01, mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Required(SECTION_AIR)] = section(
+        vol.Schema(
+            {
+                _opt(CONF_HUMIDIFIER, air): _entity("humidifier"),
+                _opt(CONF_PURIFIER, air): _entity("fan"),
+                _opt(CONF_VENTILATION, air): _entity(["fan", "switch"], multiple=True),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Required(SECTION_SCHEDULE)] = section(
+        vol.Schema(
+            {
+                vol.Optional(
+                    CONF_QUIET_START,
+                    default=sched.get(CONF_QUIET_START, DEFAULT_QUIET_START),
+                ): selector.TimeSelector(),
+                vol.Optional(
+                    CONF_QUIET_END,
+                    default=sched.get(CONF_QUIET_END, DEFAULT_QUIET_END),
+                ): selector.TimeSelector(),
+            }
+        ),
+        {"collapsed": True},
+    )
+    return vol.Schema(fields)
+
+
+def _validate_room(data: Mapping[str, Any]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    rad = data.get(SECTION_RADIATOR, {})
+    if rad.get(CONF_RAD_VALVE) and not rad.get(CONF_RAD_NOMINAL_POWER):
+        errors[SECTION_RADIATOR] = "nominal_power_required"
+    return errors
+
+
+class RoomSubentryFlow(ConfigSubentryFlow):
+    """Add or reconfigure a room."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _validate_room(user_input)
+            if not errors:
+                name = user_input.pop(CONF_NAME).strip()
+                return self.async_create_entry(title=name, data=user_input)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                room_schema({}, include_name=True), user_input or {}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _validate_room(user_input)
+            if not errors:
+                return self.async_update_and_abort(self._get_entry(), subentry, data=user_input)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=room_schema(subentry.data, include_name=False),
+            errors=errors,
+            description_placeholders={"room": subentry.title},
+        )

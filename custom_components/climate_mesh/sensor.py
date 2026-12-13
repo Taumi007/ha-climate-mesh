@@ -1,0 +1,273 @@
+"""Sensors: what ClimateMesh measures, estimates and would decide."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfPower,
+    UnitOfTemperature,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import ClimateMeshConfigEntry
+from .coordinator import ClimateMeshHub, HubSnapshot, RoomController, RoomSnapshot
+from .core.air_quality import AirQualityLevel
+from .core.dispatch import Source
+from .core.hvac_mode import Demand
+from .entity import HubEntity, RoomEntity
+
+COST_UNIT = "€/kWh"
+ABS_HUMIDITY_UNIT = "g/m³"
+
+
+@dataclass(frozen=True, kw_only=True)
+class RoomSensorDescription(SensorEntityDescription):
+    value_fn: Callable[[RoomSnapshot], Any]
+    attrs_fn: Callable[[RoomSnapshot], dict[str, Any]] | None = None
+    exists_fn: Callable[[RoomController], bool] = lambda room: True
+
+
+def _round(value: float | None, digits: int = 1) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
+    RoomSensorDescription(
+        key="temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        value_fn=lambda s: s.temperature,
+        attrs_fn=lambda s: {"source": s.temperature_source},
+    ),
+    RoomSensorDescription(
+        key="humidity",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        value_fn=lambda s: s.humidity,
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="dew_point",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        value_fn=lambda s: _round(s.dew_point, 2),
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="absolute_humidity",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=ABS_HUMIDITY_UNIT,
+        suggested_display_precision=1,
+        value_fn=lambda s: _round(s.absolute_humidity, 2),
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="wall_surface_humidity",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.wall_surface_humidity),
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="max_humidity",
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.max_humidity),
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="humidity_action",
+        device_class=SensorDeviceClass.ENUM,
+        options=["humidify", "dehumidify", "idle", "off"],
+        value_fn=lambda s: s.humidity_action,
+        exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomSensorDescription(
+        key="heat_pump_thermal_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.heat_pump_thermal_power, 0),
+        attrs_fn=lambda s: {
+            "electric_power": s.heat_pump_electric_power,
+            "unit_state": s.heat_pump_state,
+        },
+        exists_fn=lambda r: r.has_heat_pump,
+    ),
+    RoomSensorDescription(
+        key="heat_pump_cop",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda s: _round(s.heat_pump_cop, 2),
+        exists_fn=lambda r: r.has_heat_pump,
+    ),
+    RoomSensorDescription(
+        key="heat_pump_heat_cost",
+        native_unit_of_measurement=COST_UNIT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=3,
+        value_fn=lambda s: _round(s.heat_pump_heat_cost, 4),
+        exists_fn=lambda r: r.has_heat_pump,
+    ),
+    RoomSensorDescription(
+        key="radiator_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.radiator_power, 0),
+        attrs_fn=lambda s: {
+            "method": s.radiator_method,
+            "valve": None if s.radiator_valve is None else round(s.radiator_valve * 100),
+        },
+        exists_fn=lambda r: r.radiator is not None,
+    ),
+    RoomSensorDescription(
+        key="heat_supply",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.heat_supply, 0),
+        exists_fn=lambda r: r.has_heat_pump or r.radiator is not None,
+    ),
+    RoomSensorDescription(
+        key="demand",
+        device_class=SensorDeviceClass.ENUM,
+        options=[d.value for d in Demand],
+        value_fn=lambda s: s.decision.demand.value if s.decision else None,
+        attrs_fn=lambda s: {
+            "reason": s.decision.reason if s.decision else None,
+            "quiet_hours": s.quiet_hours,
+        },
+    ),
+    RoomSensorDescription(
+        key="recommended_source",
+        device_class=SensorDeviceClass.ENUM,
+        options=[src.value for src in Source],
+        value_fn=lambda s: s.dispatch.source.value if s.dispatch else None,
+        attrs_fn=lambda s: {
+            "reason": s.dispatch.reason if s.dispatch else None,
+            "options": [
+                {
+                    "source": o.source.value,
+                    "cost": round(o.cost, 4),
+                    "available": o.available,
+                    "note": o.note,
+                }
+                for o in (s.dispatch.options if s.dispatch else [])
+            ],
+        },
+    ),
+    RoomSensorDescription(
+        key="air_quality",
+        device_class=SensorDeviceClass.ENUM,
+        options=[lvl.key for lvl in AirQualityLevel],
+        value_fn=lambda s: s.air_quality.level.key if s.air_quality else None,
+        attrs_fn=lambda s: {
+            "pollutants": {name: lvl.key for name, lvl in s.air_quality.by_pollutant.items()}
+            if s.air_quality
+            else {},
+            "worst": s.air_quality.worst_pollutants if s.air_quality else [],
+        },
+        exists_fn=lambda r: any(r.sensors.get(k) for k in ("co2", "pm25", "voc", "radon")),
+    ),
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class HubSensorDescription(SensorEntityDescription):
+    value_fn: Callable[[HubSnapshot], Any]
+    exists_fn: Callable[[ClimateMeshHub], bool] = lambda hub: True
+
+
+HUB_SENSORS: tuple[HubSensorDescription, ...] = (
+    HubSensorDescription(
+        key="radiator_model_total",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: _round(s.radiator_model_total, 0),
+        exists_fn=lambda hub: hub.radiator_temperatures_known,
+    ),
+    HubSensorDescription(
+        key="radiator_model_coverage",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda s: _round(s.radiator_model_coverage, 1),
+        exists_fn=lambda hub: (
+            hub.radiator_temperatures_known and bool(hub.district.get("district_heating_power"))
+        ),
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ClimateMeshConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    hub = entry.runtime_data
+    async_add_entities(HubSensor(hub, desc) for desc in HUB_SENSORS if desc.exists_fn(hub))
+    for subentry_id, room in hub.rooms.items():
+        async_add_entities(
+            (RoomSensor(room, desc) for desc in ROOM_SENSORS if desc.exists_fn(room)),
+            config_subentry_id=subentry_id,
+        )
+
+
+class RoomSensor(RoomEntity, SensorEntity):
+    entity_description: RoomSensorDescription
+
+    def __init__(self, room: RoomController, description: RoomSensorDescription) -> None:
+        super().__init__(room, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.room.snapshot)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.entity_description.attrs_fn is None:
+            return None
+        return self.entity_description.attrs_fn(self.room.snapshot)
+
+
+class HubSensor(HubEntity, SensorEntity):
+    entity_description: HubSensorDescription
+
+    def __init__(self, hub: ClimateMeshHub, description: HubSensorDescription) -> None:
+        super().__init__(hub, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.hub.snapshot)
