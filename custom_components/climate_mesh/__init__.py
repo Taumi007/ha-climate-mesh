@@ -9,7 +9,7 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_AREA, DOMAIN, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
-from .entity import hub_device_info
+from .entity import hub_device_fields
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -31,7 +31,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     # Register the hub device first so room devices can link to it by id.
     hub.device_id = (
         dr.async_get(hass)
-        .async_get_or_create(config_entry_id=entry.entry_id, **hub_device_info(entry.entry_id))
+        .async_get_or_create(config_entry_id=entry.entry_id, **hub_device_fields(entry.entry_id))
         .id
     )
     entry.runtime_data = hub

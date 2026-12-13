@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta.3
+
+- Geräteinfos werden in einem Schritt erzeugt; Home Assistant 2026.12 meldet
+  keine Warnung mehr zu `DeviceInfo` (seit 2026.12 eine Datenklasse).
+
 ## 0.1.0-beta.2
 
 - Keine Deprecation-Warnungen mehr unter Home Assistant 2026.12: Thermostat

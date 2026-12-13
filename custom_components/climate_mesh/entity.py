@@ -13,14 +13,19 @@ from .coordinator import ClimateMeshHub, RoomController
 HAS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
 
 
+def hub_device_fields(entry_id: str) -> dict[str, object]:
+    """Fields of the hub device, as plain keyword arguments."""
+    return {
+        "identifiers": {(DOMAIN, entry_id)},
+        "name": NAME,
+        "manufacturer": NAME,
+        "model": "Hub",
+        "entry_type": DeviceEntryType.SERVICE,
+    }
+
+
 def hub_device_info(entry_id: str) -> DeviceInfo:
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry_id)},
-        name=NAME,
-        manufacturer=NAME,
-        model="Hub",
-        entry_type=DeviceEntryType.SERVICE,
-    )
+    return DeviceInfo(**hub_device_fields(entry_id))  # type: ignore[typeddict-item]
 
 
 class HubEntity(Entity):
@@ -54,18 +59,21 @@ class RoomEntity(Entity):
         sub_id = room.subentry.subentry_id
         self._attr_unique_id = f"{sub_id}_{key}"
         self._attr_translation_key = key
-        info = DeviceInfo(
+        # Build the whole DeviceInfo at once: since 2026.12 it is a dataclass
+        # and setting keys afterwards is deprecated.
+        link: dict[str, object] = (
+            {"via_device_id": room.hub.device_id}
+            if HAS_VIA_DEVICE_ID and room.hub.device_id
+            else {"via_device": (DOMAIN, room.hub.entry.entry_id)}
+        )
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, sub_id)},
             name=room.name,
             manufacturer=NAME,
             model="Room",
             entry_type=DeviceEntryType.SERVICE,
+            **link,  # type: ignore[typeddict-item]
         )
-        if HAS_VIA_DEVICE_ID and room.hub.device_id:
-            info["via_device_id"] = room.hub.device_id  # type: ignore[typeddict-unknown-key]
-        else:
-            info["via_device"] = (DOMAIN, room.hub.entry.entry_id)
-        self._attr_device_info = info
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.room.hub.async_add_listener(self._handle_update))
