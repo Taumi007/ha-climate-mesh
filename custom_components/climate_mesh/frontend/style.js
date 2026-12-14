@@ -36,8 +36,9 @@ header { flex: none; display: flex; align-items: center; gap: 8px; height: var(-
 .menu-btn { display: none; }
 :host([narrow]) .menu-btn, :host([sidebar-hidden]) .menu-btn { display: inline-flex; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 20px; padding-left: 8px; white-space: nowrap; }
-.tabs { display: flex; align-self: stretch; margin-left: auto; }
-.tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 16px; min-width: 64px; color: inherit; opacity: .7; font-weight: 500; }
+.tabs { display: flex; align-self: stretch; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; min-width: 56px; color: inherit; opacity: .7; font-weight: 500; }
 .tab.active { opacity: 1; border-bottom-color: currentColor; }
 :host([narrow]) .brand .name { display: none; }
 
@@ -170,7 +171,37 @@ button.item:hover { background: var(--cm-hover); }
 .pill.busy { color: var(--cm-accent); background: color-mix(in srgb, var(--cm-accent) 14%, transparent); }
 .pill.best { color: var(--cm-accent); background: var(--cm-sel); }
 .chip.danger, .chip.act.danger { color: var(--cm-bad); border-color: var(--cm-bad); }
+select.text { min-height: 44px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-raised); color: var(--cm-text); font: inherit; font-size: 16px; }
 input.text { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-raised); color: var(--cm-text); font: inherit; font-size: 16px; }
+
+/* Weekly plans */
+.plans { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); margin-bottom: 12px; }
+.card.plan { display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; padding: 14px; border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); color: var(--cm-text); font: inherit; }
+.card.plan.off { opacity: .6; }
+.phead2 { display: flex; align-items: center; gap: 8px; }
+.week { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.wrow { display: flex; align-items: center; gap: 8px; }
+.wday { width: 28px; font-size: 11px; color: var(--cm-sub); }
+.wday.today { color: var(--cm-text); font-weight: 700; }
+.wbar { position: relative; flex: 1; height: 12px; border-radius: 4px; overflow: hidden; background: var(--cm-raised); }
+.wbar .seg { position: absolute; top: 0; bottom: 0; opacity: .85; }
+.wbar .now { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--cm-text); }
+.wscale { display: flex; justify-content: space-between; margin-left: 36px; font-size: 10px; color: var(--cm-sub); }
+.legend2 { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--cm-sub); margin-top: 2px; }
+.legend2 > span, .next { display: inline-flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.prow { display: flex; align-items: center; gap: 8px; }
+.prow .grow, input.grow { flex: 1; min-width: 0; }
+input.time { width: 124px; flex: none; }
+.point { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--cm-div); }
+.days { display: flex; gap: 3px; }
+.daychip { flex: 1; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-card); color: var(--cm-sub); font: inherit; font-size: 13px; font-weight: 500; }
+.daychip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
+.section.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.act.primary { background: var(--cm-sel); border-color: var(--cm-accent); }
+.chip[disabled] { opacity: .45; }
+.chip.active { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
+button.linkish { display: flex; align-items: center; gap: 4px; min-height: 44px; border: 0; background: none; padding: 0; color: var(--cm-sub); font: inherit; font-size: 13px; text-align: left; }
 
 /* Presets table: room names stay put while the presets scroll sideways */
 .ptable { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); }

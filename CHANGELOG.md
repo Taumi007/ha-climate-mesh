@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0-beta.4
+
+- **Zeitpläne**: neuer Reiter im Panel. Ein Zeitplan hat einen Namen, eine
+  Gruppe von Räumen und Schaltpunkte (Uhrzeit, Wochentage, Preset).
+  - Ab jedem Schaltpunkt gilt das Preset bis zum nächsten; ein von Hand
+    gewähltes Preset bleibt bis zum nächsten Schaltpunkt.
+  - Die Wochenansicht zeigt je Tag, welches Preset wann gilt, mit Markierung
+    für jetzt; der Editor zeigt eine Vorschau.
+  - Gespeicherte Zeitpläne gelten sofort; ein während eines Neustarts
+    verpasster Schaltpunkt wird nachgeholt. Zeitpläne lassen sich pausieren.
+  - Ein Raum gehört höchstens zu einem aktiven Zeitplan. Ein Panel-Zeitplan
+    hat Vorrang vor der Zeitplan-Entität aus der Raumkonfiguration.
+  - Der Raum-Thermostat zeigt `plan`, `next_switch` und `next_preset`; das
+    Raumblatt zeigt den nächsten Wechsel.
+- Die Reiter oben lassen sich auf schmalen Bildschirmen seitlich wischen.
+
 ## 0.6.0-beta.3
 
 - **Alle Preise aus Entitäten**: neben der Strompreis-Entität gibt es jetzt

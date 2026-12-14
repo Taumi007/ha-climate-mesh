@@ -164,6 +164,7 @@ from .core.radiator import (
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 from .presets import COMFORT, MANUAL, PresetStore
+from .schedules import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -256,6 +257,9 @@ class RoomSnapshot:
     pv_export: bool = False
     pv_bonus_active: bool = False
     schedule_on: bool | None = None
+    plan: str | None = None  # name of the weekly plan the room follows
+    next_switch: datetime | None = None
+    next_preset: str | None = None
     preferred_source: str | None = None
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
@@ -415,6 +419,8 @@ class ClimateMeshHub:
         self._unsubs: list[CALLBACK_TYPE] = []
         self.presets = PresetStore(hass, entry.entry_id)
         self._unsubs.append(self.presets.add_listener(self._presets_changed))
+        self.schedules = ScheduleStore(hass, entry.entry_id)
+        self._unsubs.append(self.schedules.add_listener(self.async_evaluate))
 
     @callback
     def _presets_changed(self) -> None:
@@ -671,10 +677,18 @@ class ClimateMeshHub:
         self.async_evaluate()
 
     @callback
+    def _run_schedules(self, now: datetime) -> None:
+        """Switch the rooms of every plan whose next switch point has come."""
+        for plan, switch in self.schedules.due(dt_util.as_local(now)):
+            for room_id in plan.get("rooms", []):
+                if (room := self.rooms.get(room_id)) is not None:
+                    room.select_preset(switch.preset)
+
     def async_evaluate(self) -> None:
         """Re-evaluate the hub and every room, then notify entities."""
         now = dt_util.utcnow()
         hass = self.hass
+        self._run_schedules(now)
         snap = HubSnapshot(
             outdoor_temperature=_float(hass, self.outdoor.get(CONF_OUTDOOR_TEMPERATURE), now),
             outdoor_humidity=_float(hass, self.outdoor.get(CONF_OUTDOOR_HUMIDITY), now),
@@ -1146,7 +1160,16 @@ class RoomController:
         )
 
     def _apply_schedule(self, snap: RoomSnapshot) -> None:
-        """Follow the schedule entity; a new schedule state sets the preset."""
+        """Follow the schedule entity; a new schedule state sets the preset.
+
+        A weekly plan from the panel wins over the schedule entity.
+        """
+        if (plan := self.hub.schedules.plan_of(self.room_id)) is not None:
+            upcoming = self.hub.schedules.upcoming(plan, dt_util.now())
+            snap.plan = plan["name"]
+            snap.next_switch = upcoming.at if upcoming else None
+            snap.next_preset = upcoming.preset if upcoming else None
+            return
         entity_id = self.schedule.get(CONF_SCHEDULE_ENTITY)
         if not entity_id or (state := self.hub.hass.states.get(entity_id)) is None:
             return

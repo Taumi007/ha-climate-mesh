@@ -26,11 +26,19 @@ from .const import (
     OUTSIDE,
 )
 from .presets import BUILTIN, PresetError
+from .schedules import ScheduleError
 
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
-    for command in (ws_get, ws_preset_set, ws_preset_add, ws_preset_remove):
+    for command in (
+        ws_get,
+        ws_preset_set,
+        ws_preset_add,
+        ws_preset_remove,
+        ws_schedule_save,
+        ws_schedule_remove,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -100,6 +108,7 @@ def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             "builtin": list(BUILTIN),
             "rooms": {room_id: hub.presets.table(room_id) for room_id in hub.rooms},
         },
+        "schedules": hub.schedules.plans,
     }
 
 
@@ -180,3 +189,59 @@ def ws_preset_remove(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
 ) -> None:
     _preset_change(hass, connection, msg, lambda hub: hub.presets.remove(msg["name"]))
+
+
+def _schedule_change(hass, connection, msg, change) -> None:
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    hub = entry.runtime_data
+    try:
+        change(hub)
+    except ScheduleError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], hub.schedules.plans)
+
+
+POINT = vol.Schema(
+    {
+        vol.Required("time"): str,
+        vol.Required("days"): [vol.All(vol.Coerce(int), vol.Range(min=0, max=6))],
+        vol.Required("preset"): str,
+    }
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/schedule/save",
+        vol.Required("plan"): {
+            vol.Optional("id"): vol.Any(str, None),
+            vol.Required("name"): str,
+            vol.Optional("enabled", default=True): bool,
+            vol.Optional("rooms", default=list): [str],
+            vol.Optional("points", default=list): [POINT],
+        },
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_schedule_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    def change(hub: Any) -> None:
+        names = {room_id: room.name for room_id, room in hub.rooms.items()}
+        hub.schedules.save(msg["plan"], names, hub.presets.names)
+
+    _schedule_change(hass, connection, msg, change)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/schedule/remove", vol.Required("plan_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_schedule_remove(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    _schedule_change(hass, connection, msg, lambda hub: hub.schedules.remove(msg["plan_id"]))

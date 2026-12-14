@@ -235,7 +235,22 @@ export class RoomSheet {
               class: `chip ${info.preset === p ? "active" : ""}`,
               onclick: () => this.call("climate", "set_preset_mode", { entity_id: id, preset_mode: p }),
             }, t.presets[p] ?? p)))
-        : null);
+        : null,
+      this.planLine(room));
+  }
+
+  // "Plan Werktage · next 22:00 → Sleep" from the thermostat's attributes
+  planLine(room) {
+    const t = this.p.t;
+    const a = this.p.hass.states[room.entities.thermostat]?.attributes;
+    if (!a?.plan) return null;
+    const next = a.next_switch ? new Date(a.next_switch) : null;
+    const when = next
+      ? `${t.days[(next.getDay() + 6) % 7]} ${next.toLocaleTimeString(this.p.hass.locale?.language, { hour: "2-digit", minute: "2-digit" })}`
+      : null;
+    return h("button", { class: "hint linkish", onclick: () => this.p.setView("schedules") },
+      icon("calendar-clock"), ` ${t.schedule_one}: ${a.plan}`,
+      when ? ` · ${when} → ${t.presets[a.next_preset] ?? a.next_preset}` : "");
   }
 
   stepper(room, info, which, value, pending) {
