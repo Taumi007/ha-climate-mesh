@@ -102,6 +102,10 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "window_double_glazing": {"kind": "window", "u": 1.3, "layers": []},
     "door_wood_old": {"kind": "door", "u": 3.0, "layers": []},
+    # Wooden balcony door with coupled sashes, like the windows of the time.
+    "balcony_door_wood_1960": {"kind": "door", "u": 2.9, "layers": []},
+    # Uninsulated glass blocks, set like a window (DIN 4108-4: about 3.5).
+    "glass_block": {"kind": "window", "u": 3.5, "layers": []},
     "slab_concrete": {
         "kind": "floor",
         "layers": [
@@ -223,7 +227,8 @@ def _parse_layer(layer: Any, cid: str) -> dict[str, Any]:
 def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict[str, Any]:
     """Validated heat-load data of one room."""
     data = data or {}
-    constructions = {c["id"] for c in house["constructions"]}
+    kinds = {c["id"]: c["kind"] for c in house["constructions"]}
+    constructions = set(kinds)
     out: dict[str, Any] = {
         "design_temp": _opt(data.get("design_temp"), 5, 30, "design_temp"),
         "area": _num(data.get("area"), 0.5, 500, "area"),
@@ -258,10 +263,14 @@ def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict
         area = _opt(e.get("area"), 0.01, 500, f"area of {eid}")
         width = _opt(e.get("width"), 0.05, 50, f"width of {eid}")
         height = _opt(e.get("height"), 0.05, 20, f"height of {eid}")
-        if area is None and (width is None or height is None):
+        # A wall without a height reaches from floor to ceiling.
+        wall_height = height is None and kinds[construction] == "wall"
+        if area is None and (width is None or (height is None and not wall_height)):
             raise HeatLoadError("no_area", eid)
         if area is None:
-            el["width"], el["height"] = width, height
+            el["width"] = width
+            if height is not None:
+                el["height"] = height
         else:
             el["area"] = area
         if adjacent == "room":
@@ -368,8 +377,9 @@ class HeatLoadResult:
         }
 
 
-def gross_area(el: Mapping[str, Any]) -> float:
-    one = el["area"] if "area" in el else el["width"] * el["height"]
+def gross_area(el: Mapping[str, Any], room_height: float) -> float:
+    """Area before the openings inside it; a wall without height is room high."""
+    one = el["area"] if "area" in el else el["width"] * el.get("height", room_height)
     return one * el.get("count", 1)
 
 
@@ -391,7 +401,9 @@ def calculate(
     openings: dict[str, float] = {}
     for el in room["elements"]:
         if "within" in el:
-            openings[el["within"]] = openings.get(el["within"], 0.0) + gross_area(el)
+            openings[el["within"]] = openings.get(el["within"], 0.0) + gross_area(
+                el, room["height"]
+            )
     volume = room["area"] * room["height"]
     h_vent = AIR_HEAT * room["air_change"] * volume
     result = HeatLoadResult(
@@ -409,7 +421,7 @@ def calculate(
         u = u_value(c, exterior=exterior)
         if adjacent in ("outside", "ground", "unheated"):
             u += house["bridge"]
-        area = max(0.0, gross_area(el) - openings.get(el["id"], 0.0))
+        area = max(0.0, gross_area(el, room["height"]) - openings.get(el["id"], 0.0))
         if adjacent == "outside":
             temp = outdoor
             result.h_outside += u * area

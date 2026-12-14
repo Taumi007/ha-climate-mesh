@@ -393,8 +393,8 @@ export class RoomSheet {
     const neighbour = Object.entries(a.neighbour || {});
     const total = num(s.state);
     const present = SOURCES.filter(([key]) => sources[key]);
-    const loss = this.heatLoss(room, total);
-    if (!present.length && !neighbour.length && !loss) return null;
+    const loss = [this.heatLoss(room, total), this.measurement(room)].filter(Boolean);
+    if (!present.length && !neighbour.length && !loss.length) return null;
     const hp = state(this.hass, room.entities.heat_pump_thermal_power);
     const cop = num(state(this.hass, room.entities.heat_pump_cop)?.state);
     const how = {
@@ -428,6 +428,29 @@ export class RoomSheet {
         loss));
   }
 
+  // A running heat-loss measurement: status and a stop (tap twice).
+  measurement(room) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const m = state(this.hass, room.entities.heat_loss)?.attributes?.measurement;
+    if (!m || !["heat_up", "settle", "measure"].includes(m.phase)) return null;
+    const sub = [t.ms_phase[m.phase],
+      m.phase === "measure" ? `${fmt(m.hours, 1)} / ${fmt(m.measure_h, 0)} h` : null,
+      m.pause ? `${t.ms_paused}: ${t.ms_pause[m.pause] ?? m.pause}` : null].filter(Boolean).join(" · ");
+    const armed = this._stopArmed === room.id;
+    return h("div", { class: "item" },
+      h("span", { class: "swatch" }),
+      icon("chart-bell-curve-cumulative"),
+      h("div", { class: "txt" }, h("span", {}, t.ms_running_short), h("span", { class: "sub" }, sub)),
+      h("button", { class: `chip act ${armed ? "danger" : ""}`, onclick: (e) => {
+        e.stopPropagation();
+        if (!armed) { this._stopArmed = room.id; this.p.renderSheet(); return; }
+        this._stopArmed = null;
+        this.hass.callWS({ type: "climate_mesh/measurement/stop", room_id: room.id })
+          .catch((err) => this.p.toast(t.ms_err[err?.code] ?? String(err?.message ?? err)));
+      } }, icon("stop"), armed ? t.st_confirm_delete : t.ms_stop));
+  }
+
   // Calculated heat loss (heat-load editor) next to the supply.
   heatLoss(room, supply) {
     const t = this.p.t;
@@ -435,7 +458,7 @@ export class RoomSheet {
     const s = state(this.hass, room.entities.heat_loss);
     const now = num(s?.state);
     const design = s?.attributes?.design;
-    if (now === null && !design) return null;
+    if (!s || (now === null && !design)) return null;
     const cov = s.attributes.coverage;
     const sub = [design ? `${t.hl_at} ${fmt(design.outdoor, 0, " °C")}: ${fmt(design.total, 0, " W")}` : null,
       cov !== null && cov !== undefined && supply ? `${t.hl_coverage} ${cov} %` : null].filter(Boolean).join(" · ");

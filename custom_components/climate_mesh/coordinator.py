@@ -150,6 +150,7 @@ from .control import (
     switch_calls,
 )
 from .core import actuation, air_quality, psychro
+from .core import calibration as cal
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
@@ -168,6 +169,7 @@ from .core.radiator import (
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 from .heat_load import HeatLoadStore
+from .measurement import MeasurementStore
 from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
@@ -265,6 +267,9 @@ class RoomSnapshot:
     heat_loss: float | None = None
     heat_loss_design: dict[str, Any] | None = None
     heat_loss_now: dict[str, Any] | None = None
+    # Heat-loss measurement: the current or last run, and the latest result.
+    measurement: dict[str, Any] | None = None
+    measured: dict[str, Any] | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -395,6 +400,25 @@ def _flatten(values: Iterable[Any]) -> list[str]:
     return out
 
 
+def measurement_summary(run: dict[str, Any]) -> dict[str, Any]:
+    """What the panel shows of a measurement (attribute of the loss sensor)."""
+    return {
+        "phase": run["phase"],
+        "target": run["target"],
+        "started": dt_util.utc_from_timestamp(run["started"]).isoformat(),
+        "since": dt_util.utc_from_timestamp(run["phase_since"]).isoformat(),
+        "settle_h": run["settle_h"],
+        "measure_h": run["measure_h"],
+        "night_only": run["night_only"],
+        "hours": round(run["sums"]["seconds"] / 3600, 2),
+        "progress": round(cal.progress(run) * 100),
+        "pause": run.get("pause"),
+        "reason": run.get("reason"),
+        "heater_on": run["heater_on"],
+        "result": run.get("result"),
+    }
+
+
 # --- Hub ----------------------------------------------------------------------
 
 
@@ -444,6 +468,7 @@ class ClimateMeshHub:
         self._unsubs.append(self.schedules.add_listener(self.async_evaluate))
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
+        self.measurement = MeasurementStore(hass, entry.entry_id)
 
     @callback
     def _presets_changed(self) -> None:
@@ -594,6 +619,81 @@ class ClimateMeshHub:
             snap.heat_loss = round(now.total)
             snap.heat_loss_now = now.as_dict()
 
+    def _open_doors(self, room_id: str) -> bool:
+        """Whether a door of this room with a contact is open now."""
+        for sub in self.connections:
+            if room_id not in (sub.data.get(CONF_ROOM_A), sub.data.get(CONF_ROOM_B)):
+                continue
+            contact = sub.data.get(CONF_CONTACT)
+            if contact and _is_on(self.hass, contact):
+                return True
+        return False
+
+    def measurement_inputs(self, room: RoomController) -> cal.Inputs:
+        snap = room.snapshot
+        now_calc = snap.heat_loss_now or {}
+        h_rooms = dict(now_calc.get("h_rooms") or {})
+        heater_state = self.hass.states.get(room.heater_conf.get(CONF_HEATER, ""))
+        other = (snap.heat_supply or 0.0) - (snap.heater_power or 0.0)
+        other += sum(v for v in snap.neighbour_heat.values() if v > 0)
+        sun = self.hass.states.get("sun.sun")
+        rated = room.heater_conf.get(CONF_HEATER_RATED)
+        return cal.Inputs(
+            inside=snap.temperature,
+            outdoor=self.snapshot.outdoor_temperature,
+            heater_power=snap.heater_power,
+            heater_rated=float(rated) if rated else None,
+            other_heat=other,
+            neighbours={
+                rid: t
+                for rid in h_rooms
+                if rid in self.rooms and (t := self.rooms[rid].snapshot.temperature) is not None
+            },
+            window_open=snap.window_open or snap.exterior_door_open,
+            door_open=self._open_doors(room.room_id),
+            sun_up=sun is not None and sun.state == "above_horizon",
+            heater_available=heater_state is not None
+            and heater_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN),
+            h_rooms=h_rooms,
+        )
+
+    def _measurement_pass(self, now: datetime) -> None:
+        """Advance every running heat-loss measurement (survives restarts)."""
+        store = self.measurement
+        ts = now.timestamp()
+        for rid, room in self.rooms.items():
+            room.measurement_cmd = None
+            run = store.running(rid)
+            if run is None:
+                continue
+            before = run["phase"]
+            x = self.measurement_inputs(room)
+            if "heater" not in room.controls:
+                self.stop_measurement(room, "no_heater")
+                continue
+            if room.control_mode != CONTROL_ACTIVE:
+                # Shadow mode never switches devices. Right after a restart the
+                # mode is not restored yet: wait (switching to shadow ends it).
+                continue
+            room.measurement_cmd = cal.step(run, ts, x)
+            store.stepped(rid, before, room.snapshot.heat_loss_now)
+            if run["phase"] not in cal.RUNNING:
+                room.measurement_cmd = None
+        for rid, room in self.rooms.items():
+            run = store.runs.get(rid)
+            room.snapshot.measurement = None if run is None else measurement_summary(run)
+            history = store.results.get(rid)
+            room.snapshot.measured = history[0] if history else None
+
+    def stop_measurement(self, room: RoomController, reason: str) -> None:
+        """End a running measurement of ``room`` now (with a result if enough)."""
+        run = self.measurement.running(room.room_id)
+        if run is None:
+            return
+        now_calc = room.snapshot.heat_loss_now or {}
+        cal.finish(run, dt_util.utcnow().timestamp(), reason, dict(now_calc.get("h_rooms") or {}))
+        self.measurement.ended(room.room_id, room.snapshot.heat_loss_now)
+
     def _network_pass(self) -> None:
         """Draught, split reach into neighbouring rooms, and assisting splits."""
         if not self.connections:
@@ -662,6 +762,8 @@ class ClimateMeshHub:
                     snap.served_by[owner.name] = round(share, 2)
             demand = snap.decision.demand if snap.decision else Demand.IDLE
             if demand is Demand.IDLE or snap.window_open or snap.exterior_door_open:
+                continue
+            if self.measurement.running(rid):  # no help from neighbours while measuring
                 continue
             best: tuple[float, RoomController, float] | None = None
             for owner in owners:
@@ -844,6 +946,7 @@ class ClimateMeshHub:
 
         self._network_pass()
         self._heat_load_pass()
+        self._measurement_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()
@@ -878,6 +981,8 @@ class RoomController:
 
         # Active control
         self.control_mode = CONTROL_SHADOW
+        # Heater command of a running heat-loss measurement; overrides the plan.
+        self.measurement_cmd: cal.Command | None = None
         self.split_trim = 0.0
         self.split_assist = False
         self._pv_export = False
@@ -1204,6 +1309,8 @@ class RoomController:
         snap, mode = self.snapshot, self.targets.mode
         if mode == MasterMode.OFF or snap.split_blocked or snap.temperature is None:
             return False
+        if self.measurement_cmd is not None:
+            return False
         if snap.window_open or snap.exterior_door_open:
             return False
         own = snap.decision.demand if snap.decision else Demand.IDLE
@@ -1345,6 +1452,8 @@ class RoomController:
 
     @callback
     def set_control_mode(self, mode: str) -> None:
+        if mode != CONTROL_ACTIVE and self.control_mode == CONTROL_ACTIVE:
+            self.hub.stop_measurement(self, "not_active")
         self.control_mode = mode
         for control in self.controls.values():
             control.clear_override()
@@ -1492,10 +1601,23 @@ class RoomController:
                 pur.reason,
             )
 
+        if (m := self.measurement_cmd) is not None:
+            # Heat-loss measurement: only the heater, held at the target.
+            if "split" in plan:
+                plan["split"] = ({"state": "off", "temperature": None, "fan_mode": None}, m.reason)
+            if "radiator" in plan:
+                plan["radiator"] = ({"state": "off", "temperature": None}, m.reason)
+            if (control := self.controls.get("heater")) is not None:
+                plan.update(self._plan_heater(control, demand, master_off, window, force=m))
         self.plan = plan
 
     def _plan_heater(
-        self, control: DeviceControl, demand: Demand, master_off: bool, window: bool
+        self,
+        control: DeviceControl,
+        demand: Demand,
+        master_off: bool,
+        window: bool,
+        force: cal.Command | None = None,
     ) -> dict[str, tuple[Desired, str]]:
         snap, targets = self.snapshot, self.targets
         state = self.hub.hass.states.get(control.entity_id)
@@ -1505,16 +1627,21 @@ class RoomController:
             state is not None and state.state in ("heat", STATE_ON)
         )
         setpoint = snap.heat_setpoint or targets.effective_heat_setpoint
-        cmd = actuation.plan_heater(
-            room=snap.temperature,
-            heat_setpoint=setpoint,
-            demand=demand,
-            boost=targets.preset == "boost",
-            running=running,
-            start_below=float(self.heater_conf.get(CONF_HEATER_START, DEFAULT_HEATER_START)),
-            window_open=window,
-            master_off=master_off,
-        )
+        if force is not None:
+            run = self.hub.measurement.running(self.room_id)
+            setpoint = run["target"] if run else setpoint
+            cmd = actuation.HeaterCommand(force.heater_on, force.reason)
+        else:
+            cmd = actuation.plan_heater(
+                room=snap.temperature,
+                heat_setpoint=setpoint,
+                demand=demand,
+                boost=targets.preset == "boost",
+                running=running,
+                start_below=float(self.heater_conf.get(CONF_HEATER_START, DEFAULT_HEATER_START)),
+                window_open=window,
+                master_off=master_off,
+            )
         desired: Desired
         if control.entity_id.startswith("climate."):
             # Its own thermostat sits on the device: aim above the room

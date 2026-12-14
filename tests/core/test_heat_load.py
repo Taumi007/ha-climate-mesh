@@ -161,3 +161,37 @@ def test_house_needs_u_or_layers() -> None:
     with pytest.raises(HeatLoadError) as err:
         parse_house({"constructions": [{"id": "a", "kind": "wall", "layers": []}]})
     assert err.value.code == "no_u"
+
+
+def test_wall_without_height_is_room_high() -> None:
+    house = _house()
+    room = parse_room(
+        {
+            "area": 12,
+            "height": 2.6,
+            "elements": [
+                {"id": "w", "construction": "ext_wall_brick_wwb", "width": 5},
+                {
+                    "id": "d",
+                    "construction": "balcony_door_wood_1960",
+                    "width": 0.9,
+                    "height": 2.1,
+                    "within": "w",
+                },
+                {"id": "g", "construction": "glass_block", "area": 1, "within": "w"},
+            ],
+        },
+        house,
+    )
+    by = {e.id: e for e in calculate(room, house, 20, 0, {}).elements}
+    assert by["w"].area == pytest.approx(5 * 2.6 - 0.9 * 2.1 - 1)
+    # A window still needs both dimensions.
+    with pytest.raises(HeatLoadError):
+        parse_room(
+            {
+                "area": 1,
+                "height": 2.5,
+                "elements": [{"id": "x", "construction": "window_wood_1960", "width": 1}],
+            },
+            house,
+        )

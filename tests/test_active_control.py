@@ -7,6 +7,7 @@ from datetime import timedelta
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from .test_integration import _set_house, _setup
@@ -526,3 +527,70 @@ async def test_electric_heater_for_a_shower(
     }
     # The plug stays on for the fan's after-run
     assert not switch_off
+
+
+async def test_heat_loss_measurement_survives_a_reload(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Only the heater runs, held at the target; a restart does not end it."""
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("climate.bathroom_heater", *HEATER)
+    hass.states.async_set("sensor.heater_power", "0", {"unit_of_measurement": "W"})
+    entry = await _setup(
+        hass,
+        extra={
+            "electric_heater": {
+                "heater": "climate.bathroom_heater",
+                "power": "sensor.heater_power",
+            }
+        },
+    )
+    services = _mock_services(hass)
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    await _activate(hass)
+
+    def start() -> None:
+        hub.measurement.start(room_id, 22.0, dt_util.utcnow().timestamp(), 0.0, 8.0, False)
+        hub.async_evaluate()
+
+    start()
+    await hass.async_block_till_done()
+    status = hass.states.get("select.schlafzimmer_control").attributes
+    assert status["split"]["plan"]["state"] == "off"
+    assert status["radiator"]["plan"]["state"] == "off"
+    assert status["heater"]["plan"] == {"state": "heat", "temperature": 24.0}
+    assert "measurement" in status["heater"]["reason"]
+    assert _sent(services, "climate.bathroom_heater")
+    loss = hass.states.get("sensor.schlafzimmer_heat_loss").attributes
+    assert loss["measurement"]["phase"] == "heat_up"
+
+    # Target reached: on to settling / measuring
+    hass.states.async_set("sensor.bedroom_temperature", "22.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    phase = hass.states.get("sensor.schlafzimmer_heat_loss").attributes["measurement"]["phase"]
+    assert phase in ("settle", "measure")
+
+    # Restart: the stored measurement carries on
+    freezer.tick(timedelta(minutes=2))
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = entry.runtime_data
+    assert hub.measurement.running(room_id) is not None
+    phase = hass.states.get("sensor.schlafzimmer_heat_loss").attributes["measurement"]["phase"]
+    assert phase in ("settle", "measure")
+
+    # Shadow mode ends it: ClimateMesh may not switch the heater any more
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.schlafzimmer_control", "option": "shadow"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hub.measurement.running(room_id) is None

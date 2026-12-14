@@ -75,7 +75,10 @@ export class SettingsView {
 
   // Presets and schedules apply at once and follow the live states.
   get live() {
-    return !!CATS.find((c) => c.key === this.cat)?.live && !this.root?.contains(this.root.getRootNode().activeElement);
+    if (this.root?.contains(this.root.getRootNode().activeElement)) return false;
+    // Heat load: only when a measurement's status changed.
+    if (this.cat === "heat_load") return this.hl.liveChanged();
+    return !!CATS.find((c) => c.key === this.cat)?.live;
   }
 
   get t() {
@@ -535,14 +538,14 @@ export class SettingsView {
     return out;
   }
 
-  deleteButton(label, action) {
+  deleteButton(label, action, ico = "delete-outline") {
     const t = this.t;
     const armed = this.armed === label;
     return h("button", { class: `chip act danger`, disabled: !!this.busy, onclick: () => {
       if (!armed) { this.armed = label; this.rerender(); return; }
       this.armed = null;
       action();
-    } }, icon("delete-outline"), armed ? t.st_confirm_delete : label);
+    } }, icon(ico), armed ? t.st_confirm_delete : label);
   }
 
   // ── Generic pieces ──────────────────────────────────────────────────────

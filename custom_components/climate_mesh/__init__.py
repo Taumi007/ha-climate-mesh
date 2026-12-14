@@ -58,6 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     await hub.presets.async_load()
     await hub.schedules.async_load()
     await hub.heat_load.async_load()
+    await hub.measurement.async_load()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _assign_areas(hass, entry)
@@ -100,6 +101,8 @@ def _configuration(entry: ClimateMeshConfigEntry) -> tuple:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
+    # Running measurements must be on disk before the next setup reads them.
+    await entry.runtime_data.measurement.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

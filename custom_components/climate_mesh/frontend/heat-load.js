@@ -383,6 +383,7 @@ export class HeatLoadView {
         h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"), t.hl_add_construction)));
     }
     out.push(this.summary(d));
+    out.push(this.measureCard(id, d));
     // Geometry
     const comfort = this.data.design_inside[id];
     const set = (key) => (v) => { d[key] = v; this.change(); };
@@ -398,6 +399,115 @@ export class HeatLoadView {
     ]));
     out.push(this.elementsCard(d, id));
     return out;
+  }
+
+  // ── Measurement (co-heating test) ──────────────────────────────────────
+  lossEntity(roomId) {
+    return this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.heat_loss;
+  }
+
+  // The live run from the loss sensor, else from the last get.
+  run(roomId) {
+    const st = this.s.hass.states[this.lossEntity(roomId)];
+    if (st && "measurement" in st.attributes) return st.attributes.measurement;
+    return this.data.measurements?.[roomId]?.run ?? null;
+  }
+
+  liveChanged() {
+    if (this.sel.kind !== "room" || !this.data) return false;
+    const key = JSON.stringify(this.run(this.sel.id));
+    const changed = this._liveKey !== undefined && key !== this._liveKey;
+    this._liveKey = key;
+    return changed;
+  }
+
+  async measure(type, extra = {}) {
+    try {
+      this.data = await this.s.hass.callWS({ type: `climate_mesh/measurement/${type}`, room_id: this.sel.id, ...extra });
+      this.s.error = null;
+    } catch (err) {
+      this.s.error = this.t.ms_err[err?.code] ?? this.errorText(err);
+    }
+    this.s.rerender();
+  }
+
+  measureCard(roomId, d) {
+    const t = this.t;
+    const s = this.s;
+    const m = this.data.measurements?.[roomId] ?? { ready: {}, results: [] };
+    const ready = m.ready ?? {};
+    const run = this.run(roomId);
+    const running = run && ["heat_up", "settle", "measure"].includes(run.phase);
+    const body = [];
+    const check = (ok, text, warn = false) => h("div", { class: `ms-check ${ok ? "ok" : warn ? "warn" : "bad"}` },
+      icon(ok ? "check-circle-outline" : warn ? "alert-outline" : "close-circle-outline"), h("span", {}, text));
+    if (running) {
+      const pct = run.progress ?? 0;
+      body.push(h("div", { class: "ms-status" },
+        h("div", { class: "row" }, h("b", { class: "grow" }, t.ms_phase[run.phase]),
+          h("span", { class: "muted small" }, run.phase === "measure" ? `${this.fmt(run.hours, 1)} / ${this.fmt(run.measure_h, 0)} h` : "")),
+        h("span", { class: "ms-track" }, h("i", { style: { width: `${run.phase === "measure" ? pct : 0}%` } })),
+        h("div", { class: "muted small" }, [
+          `${t.ms_target} ${this.fmt(run.target, 1, " °C")}`,
+          `${t.ms_heater} ${run.heater_on ? t.ms_on : t.ms_off}`,
+          run.pause ? `${t.ms_paused}: ${t.ms_pause[run.pause] ?? run.pause}` : null,
+        ].filter(Boolean).join(" · ")),
+        h("div", { class: "hint" }, t.ms_running_hint)));
+      body.push(h("div", { class: "chips" }, s.deleteButton(t.ms_stop, () => this.measure("stop"), "stop")));
+    } else {
+      if (run && (run.phase === "done" || run.phase === "aborted")) body.push(this.measureResult(run, d), h("div", { class: "chips" },
+        h("button", { class: "chip", onclick: () => this.measure("dismiss") }, icon("eye-off-outline"), t.ms_dismiss)));
+      body.push(h("div", { class: "hint" }, t.ms_intro));
+      body.push(h("div", { class: "ms-checks" },
+        check(ready.heater, ready.heater ? t.ms_ready_heater : t.ms_need_heater),
+        check(ready.active, ready.active ? t.ms_ready_active : t.ms_need_active),
+        ready.heater ? check(ready.measured_power, ready.measured_power ? t.ms_ready_power : ready.power ? t.ms_rated_only : t.ms_need_power, ready.power) : null,
+        ready.manual_radiator ? check(false, t.ms_manual_radiator, true) : null,
+        ready.split ? check(true, t.ms_split_off) : null,
+        check(true, t.ms_doors)));
+      const f = (this._measureForm ??= { target: null, settle_h: 2, measure_h: 8, night_only: true });
+      const target = f.target ?? Math.round((ready.comfort ?? 21) * 2) / 2;
+      const can = ready.heater && ready.active && ready.power;
+      body.push(
+        s.row(t.ms_target, this.num(target, (v) => { f.target = v; }, { step: 0.5, min: 10, max: 26, unit: "°C", width: "short", k: "mt" }), t.ms_target_help),
+        s.row(t.ms_settle, this.num(f.settle_h, (v) => { f.settle_h = v ?? 2; }, { step: 0.5, min: 0, max: 12, unit: "h", width: "short", k: "ms" }), t.ms_settle_help),
+        s.row(t.ms_duration, this.num(f.measure_h, (v) => { f.measure_h = v ?? 8; }, { step: 1, min: 3, max: 36, unit: "h", width: "short", k: "md" }), t.ms_duration_help),
+        s.row(t.ms_night, h("div", { class: "segment small" },
+          [[true, t.ms_night_yes], [false, t.ms_night_no]].map(([v, l]) => h("button", { class: f.night_only === v ? "active" : "", onclick: () => { f.night_only = v; s.rerender(); } }, l))), t.ms_night_help),
+        h("div", { class: "chips" }, h("button", { class: "chip act primary", disabled: !can, onclick: () => this.measure("start", {
+          target, settle_h: f.settle_h, measure_h: f.measure_h, night_only: f.night_only }) }, icon("play"), t.ms_start)));
+    }
+    const history = (m.results ?? []).slice(run?.result ? 1 : 0);
+    if (history.length) {
+      body.push(h("h4", { class: "ms-h" }, t.ms_history), h("table", { class: "hl-table" },
+        h("thead", {}, h("tr", {}, [t.ms_when, t.ms_measured, t.ms_calc, t.ms_delta, t.ms_power].map((c, i) => h("th", { class: i ? "n" : "" }, c)))),
+        h("tbody", {}, history.map((r) => h("tr", {},
+          h("td", {}, new Date(r.ended * 1000).toLocaleDateString(s.hass.language)),
+          h("td", { class: "n" }, this.fmt(r.h_outside, 1, " W/K")),
+          h("td", { class: "n" }, r.h_calc ? this.fmt(r.h_calc, 1, " W/K") : "–"),
+          h("td", { class: "n" }, this.fmt(r.delta, 1, " K")),
+          h("td", { class: "n" }, this.W(r.power)))))));
+    }
+    return s.card("chart-bell-curve-cumulative", t.ms_title, body);
+  }
+
+  measureResult(run, d) {
+    const t = this.t;
+    const r = run.result;
+    if (run.phase === "aborted" || !r) {
+      return h("div", { class: "st-note bad" }, icon("alert-circle-outline"), h("span", {}, `${t.ms_aborted}: ${t.ms_reason[run.reason] ?? run.reason}`));
+    }
+    const ratio = r.ratio ? Math.round(r.ratio * 100) : null;
+    return h("div", { class: "ms-result" },
+      h("div", { class: "hl-big" },
+        h("div", {}, h("div", { class: "muted small" }, t.ms_measured), h("div", { class: "big" }, this.fmt(r.h_outside, 1, " W/K")),
+          h("div", { class: "muted small" }, `${this.W(r.power)} · ΔT ${this.fmt(r.delta, 1, " K")} · ${this.fmt(r.hours, 1, " h")}`)),
+        h("div", {}, h("div", { class: "muted small" }, t.ms_calc), h("div", { class: "big" }, r.h_calc ? this.fmt(r.h_calc, 1, " W/K") : "–"),
+          h("div", { class: "muted small" }, ratio !== null ? `${t.ms_ratio} ${ratio} %` : t.ms_no_calc))),
+      r.estimated ? h("div", { class: "hint" }, t.ms_estimated) : null,
+      r.air_change !== undefined ? h("div", { class: "st-note" }, icon("weather-windy"),
+        h("span", { class: "grow" }, `${t.ms_air_change} ${this.fmt(r.air_change, 2)} /h (${t.ms_now} ${this.fmt(d.air_change, 2)})`),
+        h("button", { class: "chip act", onclick: () => { d.air_change = r.air_change; this.change(); } }, t.ms_apply)) : null);
   }
 
   summary(d) {
@@ -437,8 +547,10 @@ export class HeatLoadView {
     const walls = d.elements.filter((e) => this.construction(e.construction)?.kind === "wall");
     const otherRooms = s.cfg.rooms.filter((r) => r.id !== roomId).sort((a, b) => a.name.localeCompare(b.name));
     const designOf = (rid) => this.data.rooms[rid]?.design_temp ?? this.data.design_inside[rid];
+    const byId = new Map(d.elements.map((e) => [e.id, e]));
     const rows = d.elements.map((e, i) => {
       const c = this.construction(e.construction);
+      const isWall = (c?.kind ?? "wall") === "wall";
       const kind = c?.kind ?? "wall";
       const r = results[e.id];
       const set = (key, redraw = true) => (v) => {
@@ -452,7 +564,8 @@ export class HeatLoadView {
           h("button", { class: "mini", title: t.hl_by_size, onclick: () => { delete e.area; delete e.useArea; this.change(); } }, icon("ruler")))
         : h("div", { class: "hl-dims" },
           this.num(e.width, set("width"), { step: 0.01, min: 0.05, width: "tiny", placeholder: t.hl_w, k: `ew${i}` }), "×",
-          this.num(e.height, set("height"), { step: 0.01, min: 0.05, width: "tiny", placeholder: t.hl_h, k: `eh${i}` }), "m ×",
+          // Walls default to the room's height (grey placeholder).
+          this.num(e.height, set("height"), { step: 0.01, min: 0.05, width: "tiny", placeholder: isWall && d.height ? String(d.height) : t.hl_h, k: `eh${i}` }), "m ×",
           this.num(e.count ?? 1, (v) => set("count")(v === 1 ? null : v), { step: 1, min: 1, max: 50, width: "tiny", k: `en${i}` }),
           h("button", { class: "mini", title: t.hl_by_area, onclick: () => { delete e.width; delete e.height; e.useArea = true; this.change(); } }, icon("texture-box")));
       const adjVal = e.adjacent === "room" ? `room:${e.room}` : e.adjacent ?? "outside";
@@ -471,7 +584,7 @@ export class HeatLoadView {
       const within = (kind === "window" || kind === "door") ? h("select", { class: "text", dataset: { k: `ei${i}` }, onchange: (ev) => set("within")(ev.target.value || null) },
         h("option", { value: "" }, t.hl_within_none),
         walls.map((w) => h("option", { value: w.id, selected: e.within === w.id }, w.name || this.construction(w.construction)?.name))) : h("span", {});
-      return h("div", { class: `hl-el ${e.within ? "inner" : ""}` },
+      return h("div", { class: `hl-el ${e.within && byId.has(e.within) ? "inner" : ""}` },
         h("select", { class: "text", dataset: { k: `ec${i}` }, onchange: (ev) => set("construction")(ev.target.value) },
           KINDS.filter((k) => cons.some((c2) => c2.kind === k)).map((k) => h("optgroup", { label: t.hl_kinds[k] },
             cons.filter((c2) => c2.kind === k).map((c2) => h("option", { value: c2.id, selected: c2.id === e.construction }, c2.name))))),
@@ -486,6 +599,24 @@ export class HeatLoadView {
           this.change();
         } }, icon("close")));
     });
+    // Walls first, each followed by its windows and doors and a row to add more.
+    const openings = cons.filter((c) => c.kind === "window" || c.kind === "door");
+    const addOpening = (wall, c) => {
+      const el = { id: newId("e"), construction: c.id, within: wall.id, adjacent: wall.adjacent ?? "outside" };
+      for (const k of ["room", "factor", "temperature"]) if (wall[k] !== undefined) el[k] = wall[k];
+      d.elements.splice(d.elements.indexOf(wall) + 1 + d.elements.filter((o) => o.within === wall.id).length, 0, el);
+      this.change();
+    };
+    const ordered = [];
+    d.elements.forEach((e, i) => {
+      if (e.within && byId.has(e.within)) return;
+      ordered.push(rows[i]);
+      d.elements.forEach((o, j) => { if (o.within === e.id) ordered.push(rows[j]); });
+      if (walls.includes(e) && openings.length && (e.adjacent ?? "outside") !== "room") {
+        ordered.push(h("div", { class: "hl-addopen" }, h("span", { class: "muted small" }, t.hl_in_wall_add),
+          openings.map((c) => h("button", { class: "chip small", onclick: () => addOpening(e, c) }, icon(KIND_ICON[c.kind]), c.name))));
+      }
+    });
     const add = (kind) => {
       const c = cons.find((x) => x.kind === kind);
       if (!c) return;
@@ -497,7 +628,7 @@ export class HeatLoadView {
       h("div", { class: "hint" }, t.hl_elements_hint),
       rows.length ? h("div", { class: "hl-els" },
         h("div", { class: "hl-el head" }, [t.hl_construction, t.hl_label, t.hl_size, t.hl_adjacent, t.hl_within, t.hl_loss_design, ""].map((c) => h("span", {}, c))),
-        rows) : null,
+        ordered) : null,
       h("div", { class: "chips" }, KINDS.map((k) => h("button", { class: "chip", disabled: !cons.some((c) => c.kind === k), onclick: () => add(k) }, icon("plus"), t.hl_kinds[k]))),
     ]);
   }

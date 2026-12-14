@@ -152,9 +152,20 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   bekannter U-Wert wie beim Fenster, auch mit Zusatzschichten wie Dämmung im
   Fensterladen; Vorlagen helfen), dann je Raum Fläche, Höhe, Luftwechsel und
   die Hüllflächen mit ihrem Nachbarn (Außenluft, Erdreich, unbeheizt, feste
-  Temperatur oder ein anderer Raum). Fenster und Türen werden von ihrer Wand
-  abgezogen. Das Ergebnis: Heizlast bei Norm-Außentemperatur, Verlust jetzt
-  und Verlust nach außen in W/K. Gespeichert ohne Neuladen.
+  Temperatur oder ein anderer Raum). Wände mit Bruttofläche (ohne Höhe gilt
+  die Raumhöhe); Fenster, Türen, Balkontüren und Glasbausteine direkt unter
+  ihrer Wand anlegen, ihre Fläche wird abgezogen. Das Ergebnis: Heizlast bei
+  Norm-Außentemperatur, Verlust jetzt und Verlust nach außen in W/K.
+  Gespeichert ohne Neuladen.
+* **Wärmeverlust messen** (im Heizlast-Editor je Raum): ein Heizlüfter hält
+  den Raum auf einer Zieltemperatur, alle anderen Wärmequellen des Raums sind
+  aus. Nach dem Aufheizen und Einschwingen der Wände wird gemittelt:
+  zugeführte Wärme ÷ (innen − außen) = Verlust in W/K, abzüglich des Anteils
+  an die Nachbarräume. Offene Fenster/Türen (mit Kontakt) pausieren, auf
+  Wunsch zählt nur die Nacht. Voraussetzung: Heizlüfter mit Leistung
+  (gemessen oder Nennleistung) und Raum auf *Aktiv*. Die Messung übersteht
+  einen Neustart; das Ergebnis steht neben der Rechnung, mit dem Luftwechsel,
+  der den Unterschied erklären würde.
 
 ## Entwicklung
 

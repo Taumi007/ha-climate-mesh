@@ -326,3 +326,19 @@ async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_w
     )
     msg = await client.receive_json()
     assert msg["error"]["code"] == "unknown_construction"
+
+
+async def test_measurement_needs_a_heater(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/measurement/start", "room_id": "gang", "target": 21}
+    )
+    msg = await client.receive_json()
+    assert msg["error"]["code"] == "needs_heater"
+    await client.send_json_auto_id({"type": "climate_mesh/heat_load/get"})
+    msg = await client.receive_json()
+    ready = msg["result"]["measurements"]["gang"]["ready"]
+    assert ready["heater"] is False
+    assert ready["active"] is False

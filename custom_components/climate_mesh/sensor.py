@@ -91,6 +91,9 @@ def _heat_loss(s: RoomSnapshot) -> dict[str, Any]:
             if s.heat_supply is not None and s.heat_loss and s.heat_loss > 0
             else None
         ),
+        # Heat-loss measurement: the running (or last) one and the latest result
+        "measurement": s.measurement,
+        "measured": s.measured,
     }
 
 

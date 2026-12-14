@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0-beta.9
+
+- **Wärmeverlust messen** (Heizlast-Editor → Raum): Co-Heating-Messung mit
+  dem Heizlüfter. Phasen Aufheizen → Einschwingen → Messen; der Heizlüfter
+  hält die Zieltemperatur (Hysterese), Split-Klima und Heizkörper-Thermostat
+  sind aus, Nachbarräume helfen nicht aus. Offene Fenster/Türen pausieren
+  (danach 1 h neu einschwingen), optional zählt nur die Nacht. Ergebnis:
+  Verlust nach außen in W/K (Anteil an Nachbarräume nach Rechnung abgezogen),
+  Vergleich mit der Rechnung und der Luftwechsel, der den Unterschied
+  erklären würde (übernehmbar). Verlauf der letzten Messungen.
+  - Läuft über einen Neustart weiter (gespeichert in `.storage`), die Zeit
+    ohne Home Assistant zählt nicht. Nur im Modus *Aktiv*; Wechsel auf
+    *Schatten* beendet sie.
+  - Websocket `climate_mesh/measurement/start|stop|dismiss`; Sensor
+    Wärmeverlust mit Attributen `measurement` und `measured`; im Raumblatt
+    Status mit Stopp.
+- Heizlast-Editor: unter einer Außenwand direkt Fenster, Türen, Balkontüren
+  oder Glasbausteine anlegen; die Wand wird mit Bruttofläche eingegeben, ohne
+  Höhe gilt die Raumhöhe.
+- Neue Vorlagen: **Holz-Balkontür 1960er** (U 2,9) und **Glasbausteine
+  unisoliert** (U 3,5, wie ein Fenster). Holzfenster-Vorlagen heißen jetzt
+  „Holz-Verbundfenster 1960er“.
+
 ## 0.6.0-beta.8
 
 - **Heizlast-Editor** (Einstellungen → Heizlast, nur am Desktop): Wärmeverlust

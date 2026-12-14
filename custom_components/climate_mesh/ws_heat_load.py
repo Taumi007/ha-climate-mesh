@@ -13,8 +13,10 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_HEATER_POWER, CONF_HEATER_RATED, CONF_RAD_CLIMATE, CONTROL_ACTIVE, DOMAIN
+from .coordinator import measurement_summary
 from .core.heat_load import (
     MATERIALS,
     TEMPLATES,
@@ -25,11 +27,20 @@ from .core.heat_load import (
     parse_room,
     u_value,
 )
+from .measurement import MeasurementError
 
 
 @callback
 def async_register_heat_load_commands(hass: HomeAssistant) -> None:
-    for command in (ws_get, ws_house, ws_room, ws_preview):
+    for command in (
+        ws_get,
+        ws_house,
+        ws_room,
+        ws_preview,
+        ws_measure_start,
+        ws_measure_stop,
+        ws_measure_dismiss,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -82,8 +93,38 @@ def payload(hub: Any) -> dict[str, Any]:
         "design_inside": hub.design_inside(),
         "temperatures": {rid: r.snapshot.temperature for rid, r in hub.rooms.items()},
         "outdoor": hub.snapshot.outdoor_temperature,
+        "measurements": _measurements(hub),
         "materials": MATERIALS,
         "templates": TEMPLATES,
+    }
+
+
+def _readiness(room: Any) -> dict[str, Any]:
+    """What a heat-loss measurement in this room needs, and what is missing."""
+    heater = room.heater_conf
+    return {
+        "heater": "heater" in room.controls,
+        "active": room.control_mode == CONTROL_ACTIVE,
+        "power": bool(heater.get(CONF_HEATER_POWER) or heater.get(CONF_HEATER_RATED)),
+        "measured_power": bool(heater.get(CONF_HEATER_POWER)),
+        # A radiator without a thermostat ClimateMesh switches: close it by hand.
+        "manual_radiator": room.radiator is not None
+        and not room.radiator_conf.get(CONF_RAD_CLIMATE),
+        "split": "split" in room.controls,
+        "temperature": room.snapshot.temperature,
+        "comfort": room.hub.presets.get(room.room_id, "comfort")[0],
+    }
+
+
+def _measurements(hub: Any) -> dict[str, Any]:
+    store = hub.measurement
+    return {
+        rid: {
+            "run": measurement_summary(run) if (run := store.runs.get(rid)) else None,
+            "results": store.results.get(rid, []),
+            "ready": _readiness(room),
+        }
+        for rid, room in hub.rooms.items()
     }
 
 
@@ -163,3 +204,90 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     rooms = {**store.rooms, msg["room_id"]: room}
     result = _results(hub, rooms, house, only=msg["room_id"])[msg["room_id"]]
     connection.send_result(msg["id"], {**result, "u": _u_values(house)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/measurement/start",
+        vol.Required("room_id"): str,
+        vol.Required("target"): vol.All(vol.Coerce(float), vol.Range(min=10, max=26)),
+        vol.Optional("settle_h", default=2.0): vol.All(vol.Coerce(float), vol.Range(min=0, max=12)),
+        vol.Optional("measure_h", default=8.0): vol.All(
+            vol.Coerce(float), vol.Range(min=3, max=36)
+        ),
+        vol.Optional("night_only", default=True): bool,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_measure_start(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    room = hub.rooms.get(msg["room_id"])
+    if room is None:
+        connection.send_error(msg["id"], "unknown_room", "unknown room")
+        return
+    ready = _readiness(room)
+    for need in ("heater", "active", "power"):
+        if not ready[need]:
+            connection.send_error(msg["id"], f"needs_{need}", need)
+            return
+    try:
+        hub.measurement.start(
+            msg["room_id"],
+            msg["target"],
+            dt_util.utcnow().timestamp(),
+            msg["settle_h"],
+            msg["measure_h"],
+            msg["night_only"],
+        )
+    except MeasurementError as err:
+        connection.send_error(msg["id"], err.code, err.code)
+        return
+    hub.async_evaluate()
+    connection.send_result(msg["id"], payload(hub))
+
+
+def _room_command(hass, connection, msg, action) -> None:
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    room = hub.rooms.get(msg["room_id"])
+    if room is None:
+        connection.send_error(msg["id"], "unknown_room", "unknown room")
+        return
+    try:
+        action(hub, room)
+    except MeasurementError as err:
+        connection.send_error(msg["id"], err.code, err.code)
+        return
+    hub.async_evaluate()
+    connection.send_result(msg["id"], payload(hub))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/measurement/stop", vol.Required("room_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_measure_stop(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    def stop(hub: Any, room: Any) -> None:
+        if hub.measurement.running(room.room_id) is None:
+            raise MeasurementError("not_running")
+        hub.stop_measurement(room, "stopped")
+
+    _room_command(hass, connection, msg, stop)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/measurement/dismiss", vol.Required("room_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_measure_dismiss(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    _room_command(hass, connection, msg, lambda hub, room: hub.measurement.dismiss(room.room_id))
