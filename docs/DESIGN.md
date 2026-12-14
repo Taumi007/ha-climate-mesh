@@ -92,8 +92,8 @@ arbeitet mit ±5 % Band.
 | 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | |
 | 7 | Lüftung & Luft: Einzellüfter (Zu-/Abluft, Paare), Radon im Keller (keine reine Abluft!), Luftreiniger bei Feinstaub außen, Differenzdruck | |
 | 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | |
-| 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | |
-| 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | |
+| 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | **Beta** Co-Heating-Messung (Heizlüfter mit Hysterese); PID/Autotune offen |
+| 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | **Beta** Heizlast-Editor; Grundriss-Karte offen |
 | UI | Panel in der Seitenleiste im Stil von ha-power-tree: Räume je Stockwerk, Raumblatt, Raumnetz; für die HA-App am iPhone | **Beta** (Grundriss-Karte folgt mit Phase 10) |
 
 ## Bekannte Konflikte im bestehenden Setup
