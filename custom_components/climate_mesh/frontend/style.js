@@ -235,6 +235,10 @@ button.pcell:hover, button.rname:hover, button.phead:hover { background: var(--c
 
 /* Header: gear at the far right; on phones a view menu replaces the tabs */
 .gear { margin-left: 4px; }
+.outdoor { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: transparent;
+  font-size: 16px; font-weight: 500; white-space: nowrap; }
+.outdoor:hover { background: var(--cm-hover); }
+.outdoor[hidden] { display: none; }
 .gear.active { color: var(--cm-accent); background: var(--cm-sel); }
 .viewbtn { display: none; align-items: center; gap: 2px; margin-left: auto; min-height: 44px; padding: 0 8px 0 12px; border: 0; border-radius: 22px; background: var(--cm-raised); font-weight: 500; }
 .vmenu { display: none; position: absolute; z-index: 30; top: calc(var(--header-height, 56px) - 4px); right: 52px; min-width: 180px; padding: 6px;
@@ -356,6 +360,13 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .stepper.hum .val { color: var(--cm-accent); }
 .st-live { display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 760px) { .tile .pw { font-size: 11px; letter-spacing: -.2px; } .tile .top { gap: 4px; } }
+.ra-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ra-type { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 10px; border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); }
+.ra-type.active { border-color: var(--cm-accent); background: var(--cm-sel); }
+.ra-type b { font-weight: 500; }
+.ra-type.active b { color: var(--cm-accent); }
+.ra-type > span:not(.ra-pic) { font-size: 11px; color: var(--cm-sub); text-align: center; line-height: 1.3; }
+.ra-pic svg { display: block; }
 .ra-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 40px; gap: 8px; align-items: center; }
 .ra-row input.text { width: 100%; }
 .ra-result { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: var(--cm-raised); }

@@ -13,6 +13,43 @@ const PANELS = {
   22: { w: [770, 1000, 1210, 1410, 1970], n: 1.33 },
   33: { w: [1100, 1420, 1730, 2010, 2780], n: 1.34 },
 };
+// Pictures of the types. Panel radiators from above (wall at the top, room
+// below): bars are panels, zigzags convector fins; the others from the front.
+const LAYERS = { 10: ["P"], 11: ["F", "P"], 20: ["P", "P"], 21: ["P", "F", "P"], 22: ["P", "F", "F", "P"], 33: ["F", "P", "F", "P", "F", "P"] };
+const INK = { panel: "var(--cm-heat)", fin: "var(--cm-sub)", wall: "var(--cm-sub)" };
+
+function picture(type, roomLabel) {
+  let out = "";
+  if (LAYERS[type]) {
+    const layers = LAYERS[type];
+    const y0 = (60 - layers.length * 7) / 2 + 6;
+    out += `<line x1="6" y1="8" x2="114" y2="8" stroke="${INK.wall}" stroke-width="2" opacity=".6"/>`;
+    for (let i = 0; i < 12; i++) out += `<line x1="${8 + i * 9}" y1="3" x2="${13 + i * 9}" y2="8" stroke="${INK.wall}" opacity=".6"/>`;
+    layers.forEach((l, i) => {
+      const y = y0 + i * 7;
+      if (l === "P") out += `<rect x="14" y="${y - 1.6}" width="92" height="3.2" rx="1.6" fill="${INK.panel}"/>`;
+      else {
+        let d = `M14 ${y}`;
+        for (let x = 14; x < 106; x += 6) d += ` L${x + 3} ${y - 2.6} L${x + 6} ${y}`;
+        out += `<path d="${d}" fill="none" stroke="${INK.fin}" stroke-width="1.2" stroke-linejoin="round"/>`;
+      }
+    });
+    out += `<text x="60" y="65" text-anchor="middle" font-size="8" fill="${INK.fin}">${roomLabel} ↓</text>`;
+  } else if (type === "sections") {
+    for (let i = 0; i < 8; i++) {
+      const x = 16 + i * 11;
+      out += `<rect x="${x}" y="8" width="8" height="44" rx="3" fill="none" stroke="${INK.panel}" stroke-width="1.6"/>`;
+    }
+    out += `<line x1="14" y1="13" x2="106" y2="13" stroke="${INK.panel}" stroke-width="2"/><line x1="14" y1="47" x2="106" y2="47" stroke="${INK.panel}" stroke-width="2"/>`;
+  } else {
+    out += `<rect x="38" y="4" width="4" height="52" rx="2" fill="${INK.panel}"/><rect x="78" y="4" width="4" height="52" rx="2" fill="${INK.panel}"/>`;
+    for (let y = 9; y < 54; y += 5.5) out += `<rect x="40" y="${y}" width="40" height="2.4" rx="1.2" fill="${INK.panel}"/>`;
+  }
+  const el = h("span", { class: "ra-pic" });
+  el.innerHTML = `<svg viewBox="0 0 120 68" width="120" height="68">${out}</svg>`;
+  return el;
+}
+
 const RATED_EXCESS = (75 - 65) / Math.log((75 - 20) / (65 - 20)); // 49.8 K
 
 function perMetre(table, height) {
@@ -84,9 +121,10 @@ export function openRadiatorAssistant(panel, current, apply) {
       h("div", { class: "segment" }, ["shape", "data"].map((m) => h("button", { class: v.mode === m ? "active" : "", onclick: () => { v.mode = m; draw(); } }, t[`ra_mode_${m}`]))),
     ];
     if (v.mode === "shape") {
-      rows.push(h("div", { class: "chips" }, Object.keys(t.ra_types).map((k) =>
-        h("button", { class: `chip ${v.type === k ? "active" : ""}`, onclick: () => { v.type = k; draw(); } }, t.ra_types[k]))));
       if (PANELS[v.type]) rows.push(h("div", { class: "hint" }, t.ra_types_hint));
+      rows.push(h("div", { class: "ra-types" }, Object.keys(t.ra_types).map((k) =>
+        h("button", { class: `ra-type ${v.type === k ? "active" : ""}`, onclick: () => { v.type = k; draw(); } },
+          picture(k, t.ra_room), h("b", {}, t.ra_types[k]), h("span", {}, t.ra_notes[k])))));
       rows.push(num("height", t.ra_height, "mm", 50));
       if (PANELS[v.type]) rows.push(num("length", t.ra_length, "mm", 100));
       if (v.type === "towel") rows.push(num("width", t.ra_width, "mm", 50));

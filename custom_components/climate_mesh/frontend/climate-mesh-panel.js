@@ -7,7 +7,14 @@ import { SchedulesView } from "./schedules.js";
 import { SettingsView } from "./settings.js";
 import { RoomSheet } from "./sheet.js";
 import { STYLE } from "./style.js";
-import { debounce, fireEvent, h, icon } from "./util.js";
+import { debounce, fireEvent, h, icon, moreInfo, num } from "./util.js";
+
+const WEATHER_ICONS = {
+  "clear-night": "weather-night", cloudy: "weather-cloudy", fog: "weather-fog", hail: "weather-hail",
+  lightning: "weather-lightning", "lightning-rainy": "weather-lightning-rainy", partlycloudy: "weather-partly-cloudy",
+  pouring: "weather-pouring", rainy: "weather-rainy", snowy: "weather-snowy", "snowy-rainy": "weather-snowy-rainy",
+  sunny: "weather-sunny", windy: "weather-windy", "windy-variant": "weather-windy-variant", exceptional: "alert-circle-outline",
+};
 
 class ClimateMeshPanel extends HTMLElement {
   constructor() {
@@ -65,6 +72,8 @@ class ClimateMeshPanel extends HTMLElement {
       ...this.desc.rooms.flatMap((r) => Object.values(r.entities || {})),
       ...(this.desc.connections || []).map((c) => c.contact).filter(Boolean),
       this.desc.hub?.room_network,
+      this.desc.outdoor?.temperature,
+      this.desc.outdoor?.weather,
     ].filter(Boolean);
     const now = ids.map((id) => this._hass.states[id]);
     const before = this._seen;
@@ -157,6 +166,7 @@ class ClimateMeshPanel extends HTMLElement {
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
       h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network)),
       h("span", { class: "grow" }),
+      (this.outdoorEl = h("button", { class: "outdoor", title: t.outdoor, onclick: () => moreInfo(this, this.desc?.outdoor?.temperature) })),
       this.gear);
     this.main = h("main", {}, h("p", { class: "empty" }, t.loading));
     this.scrim = h("div", { class: "scrim", onclick: () => this.select(null) });
@@ -206,8 +216,19 @@ class ClimateMeshPanel extends HTMLElement {
     this.update();
   }
 
+  // Outdoor temperature (and the weather's icon) at the top right.
+  renderOutdoor() {
+    const ids = this.desc?.outdoor || {};
+    const temp = num(this.hass.states[ids.temperature]?.state);
+    const weather = this.hass.states[ids.weather]?.state;
+    this.outdoorEl.hidden = temp === null;
+    if (temp === null) return;
+    this.outdoorEl.replaceChildren(icon(WEATHER_ICONS[weather] ?? "thermometer"), this.fmt(temp, 1, "°"));
+  }
+
   update() {
     if (!this.shell) return;
+    if (this.desc) this.renderOutdoor();
     if (this.view === "settings") {
       // The settings view redraws itself; state changes must not reset forms.
       if (!this.settings.root?.isConnected) this.main.replaceChildren(h("div", { class: "view st-view" }, this.settings.render()));

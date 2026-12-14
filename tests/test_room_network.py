@@ -254,3 +254,12 @@ async def test_heat_sources_and_neighbour_heat(
     assert bad["neighbour"] == {"Gang EG": round(split["power"] * 0.7)}
     # The estimate is not part of the room's own supply.
     assert "heat_pump" not in bad["sources"]
+
+
+async def test_websocket_names_the_outdoor_entities(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "climate_mesh/get"})
+    msg = await client.receive_json()
+    assert msg["result"]["outdoor"]["temperature"] == HUB_OPTIONS["outdoor"]["outdoor_temperature"]

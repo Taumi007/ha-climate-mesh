@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0-beta.7
+
+- **Außentemperatur in der Titelleiste**: rechts oben, mit Wettersymbol aus
+  der konfigurierten Wetter-Entität; Tippen öffnet den Verlauf. Der
+  Websocket-Befehl `climate_mesh/get` liefert dafür `outdoor`.
+- **Heizkörper-Assistent mit Bildern**: jeder Typ (10, 11, 20, 21, 22, 33,
+  Glieder-, Badheizkörper) als Kachel mit Skizze des Aufbaus (Platten und
+  Lamellen von oben gesehen) und kurzer Beschreibung.
+
 ## 0.6.0-beta.6
 
 - **Wärmezufuhr nach Quelle**: das Raumblatt zeigt die Wärme je Quelle

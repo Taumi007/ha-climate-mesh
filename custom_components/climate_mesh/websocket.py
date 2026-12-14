@@ -20,11 +20,14 @@ from .const import (
     CONF_AREA,
     CONF_CONTACT,
     CONF_KIND,
+    CONF_OUTDOOR_TEMPERATURE,
     CONF_ROOM_A,
     CONF_ROOM_B,
     CONF_TRANSFER,
+    CONF_WEATHER,
     DOMAIN,
     OUTSIDE,
+    SECTION_OUTDOOR,
 )
 from .presets import BUILTIN, PresetError
 from .schedules import ScheduleError
@@ -105,6 +108,11 @@ def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         ),
         "hub": hub_entities,
         "outside": OUTSIDE,
+        # For the header: outdoor temperature and weather as configured.
+        "outdoor": {
+            "temperature": entry.options.get(SECTION_OUTDOOR, {}).get(CONF_OUTDOOR_TEMPERATURE),
+            "weather": entry.options.get(SECTION_OUTDOOR, {}).get(CONF_WEATHER),
+        },
         "presets": {
             "names": hub.presets.names,
             "builtin": list(BUILTIN),
