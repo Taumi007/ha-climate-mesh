@@ -1,6 +1,6 @@
 // ClimateMesh panel: rooms by floor, the room network, and a sheet per room.
 import { texts } from "./i18n.js";
-import { formatter, roomInfo } from "./model.js";
+import { formatter, powerText, roomInfo } from "./model.js";
 import { renderNet } from "./net.js";
 import { PresetsView } from "./presets.js";
 import { SchedulesView } from "./schedules.js";
@@ -148,21 +148,16 @@ class ClimateMeshPanel extends HTMLElement {
     this.shadowRoot.replaceChildren();
     this.shadowRoot.append(h("style", {}, STYLE));
     this.tabs = {};
-    this.viewNames = { rooms: t.rooms, presets: t.presets_tab, schedules: t.schedules_tab, network: t.network, settings: t.settings };
     const tab = (key, label) =>
       (this.tabs[key] = h("button", { class: `tab ${this.view === key ? "active" : ""}`, onclick: () => this.setView(key) }, label));
-    // Phones: the tabs become a popup menu; the gear stays at the far right.
-    this.viewBtn = h("button", { class: "viewbtn", onclick: (e) => { e.stopPropagation(); this.vmenu.classList.toggle("open"); } },
-      h("span", {}, this.viewNames[this.view]), icon("menu-down"));
-    this.vmenu = h("div", { class: "vmenu" }, ["rooms", "presets", "schedules", "network"].map((k) =>
-      h("button", { class: "item", dataset: { view: k }, onclick: () => { this.vmenu.classList.remove("open"); this.setView(k); } }, this.viewNames[k])));
+    // Tabs on the left, the gear (settings with presets and schedules) on the right.
     this.gear = h("button", { class: `icon-btn gear ${this.view === "settings" ? "active" : ""}`, title: t.settings, onclick: () => this.setView("settings") }, icon("cog-outline"));
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
-      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("presets", t.presets_tab), tab("schedules", t.schedules_tab), tab("network", t.network)),
-      this.viewBtn, this.gear, this.vmenu);
-    this.shadowRoot.addEventListener("click", () => this.vmenu.classList.remove("open"));
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network)),
+      h("span", { class: "grow" }),
+      this.gear);
     this.main = h("main", {}, h("p", { class: "empty" }, t.loading));
     this.scrim = h("div", { class: "scrim", onclick: () => this.select(null) });
     this.sheetHead = h("div", { class: "shead" });
@@ -194,14 +189,19 @@ class ClimateMeshPanel extends HTMLElement {
     });
   }
 
+  // Settings opened at a category, e.g. from the room sheet's plan line.
+  openSettings(cat) {
+    if (this.view === "settings" && !this.settings.leave()) return;
+    this.select(null);
+    this.settings.go(cat);
+    this.setView("settings");
+  }
+
   setView(view) {
     if (this.view === "settings" && view !== "settings" && !this.settings.leave()) return;
     this.view = view;
     for (const [k, el] of Object.entries(this.tabs)) el.classList.toggle("active", k === view);
     this.gear.classList.toggle("active", view === "settings");
-    this.viewBtn.firstChild.textContent = this.viewNames[view === "settings" ? this._lastView ?? "rooms" : view];
-    if (view !== "settings") this._lastView = view;
-    for (const b of this.vmenu.children) b.classList.toggle("selected", b.dataset.view === view);
     this._scroll = 0;
     this.update();
   }
@@ -211,16 +211,20 @@ class ClimateMeshPanel extends HTMLElement {
     if (this.view === "settings") {
       // The settings view redraws itself; state changes must not reset forms.
       if (!this.settings.root?.isConnected) this.main.replaceChildren(h("div", { class: "view st-view" }, this.settings.render()));
+      else if (this.settings.live) this.settings.rerender(); // presets and schedules follow the states
       if (!this.overlay?.static) this.renderSheet();
       return;
     }
     if (!this.desc) return;
     const scroller = this.main.firstElementChild;
     const scroll = scroller?.classList.contains("view") ? scroller.scrollTop : 0;
-    const view = h("div", { class: "view" });
+    // A tap on empty space closes the room sheet.
+    const view = h("div", { class: "view", onclick: (e) => {
+      if (!this.selected && !this.overlay) return;
+      if (e.composedPath().some((el) => el.classList?.contains("tile") || el.classList?.contains("node") || el.tagName === "BUTTON")) return;
+      this.select(null);
+    } });
     if (!this.desc.rooms.length) view.append(h("p", { class: "empty" }, this.t.no_rooms));
-    else if (this.view === "presets") view.append(...this.presets.render());
-    else if (this.view === "schedules") view.append(...this.schedules.render());
     else if (this.view === "network") {
       const width = Math.max(280, (this.main.clientWidth || 360) - 32);
       view.append(this.legend(), renderNet(this, width));
@@ -299,6 +303,7 @@ class ClimateMeshPanel extends HTMLElement {
     return h("button", { class: `tile ${act} ${this.selected === room.id ? "selected" : ""}`, onclick: () => this.select(room.id) },
       h("div", { class: "top" },
         h("span", { class: "name" }, room.name),
+        Math.abs(info.supply ?? 0) >= 10 ? h("span", { class: "pw" }, powerText(fmt, info.supply)) : null,
         h("span", { class: "act" }, act ? icon(act === "heating" ? "fire" : "snowflake") : info.mode === "off" ? icon("power") : null)),
       h("div", { class: "temps" },
         h("span", { class: `big ${info.feel}` }, fmt(info.temp, 1, "°")),

@@ -36,7 +36,7 @@ header { flex: none; display: flex; align-items: center; gap: 8px; height: var(-
 .menu-btn { display: none; }
 :host([narrow]) .menu-btn, :host([sidebar-hidden]) .menu-btn { display: inline-flex; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 20px; padding-left: 8px; white-space: nowrap; }
-.tabs { display: flex; align-self: stretch; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; align-self: stretch; margin-left: 8px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; min-width: 56px; color: inherit; opacity: .7; font-weight: 500; }
 .tab.active { opacity: 1; border-bottom-color: currentColor; }
@@ -243,10 +243,7 @@ button.pcell:hover, button.rname:hover, button.phead:hover { background: var(--c
 .vmenu .item { border-radius: 8px; font-weight: 500; }
 .vmenu .item.selected { color: var(--cm-accent); background: var(--cm-sel); }
 header { position: relative; }
-@media (max-width: 760px) {
-  header .tabs { display: none; }
-  .viewbtn { display: inline-flex; }
-}
+
 
 /* Settings: categories | room tree | detail; phones drill down */
 .view.st-view { padding: 0; overflow: hidden; }
@@ -336,4 +333,31 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
   .picker .eid { display: none; }
   .st-note.save { top: -8px; }
 }
+
+/* Heat supply, utilisation, target humidity */
+.tile .pw { flex: none; font-size: 12px; font-weight: 600; color: var(--cm-sub); font-variant-numeric: tabular-nums; }
+.tile.heating .pw { color: var(--cm-heat); }
+.tile.cooling .pw { color: var(--cm-cool); }
+.node .nval .npw { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--cm-heat); }
+.node.cooling .nval .npw { color: var(--cm-cool); }
+.load { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--cm-sub); font-variant-numeric: tabular-nums; }
+.lbar { flex: 0 0 64px; height: 4px; border-radius: 2px; background: var(--cm-raised); overflow: hidden; }
+.lbar i { display: block; height: 100%; background: var(--cm-accent); }
+.sbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--cm-raised); }
+.sbar i { display: block; height: 100%; }
+.src-heat_pump { background: var(--cm-accent); }
+.src-radiator { background: var(--cm-heat); }
+.src-heater { background: var(--cm-bad); }
+.swatch { flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--cm-div); }
+.item .val .share { display: block; font-size: 11px; color: var(--cm-sub); font-weight: 400; }
+.section .row h3 { margin: 0; }
+.section .row b.cool { color: var(--cm-cool); }
+.hint.warnline { color: var(--cm-warn); }
+.stepper.hum .val { color: var(--cm-accent); }
+.st-live { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 760px) { .tile .pw { font-size: 11px; letter-spacing: -.2px; } .tile .top { gap: 4px; } }
+.ra-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 40px; gap: 8px; align-items: center; }
+.ra-row input.text { width: 100%; }
+.ra-result { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: var(--cm-raised); }
+.ra-result b { font-size: 22px; margin-left: 8px; }
 `;

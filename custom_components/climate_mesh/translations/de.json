@@ -199,10 +199,12 @@
               "data": {
                 "climate": "Split-Klima",
                 "power": "Elektrische Leistung",
-                "min_outdoor_temperature": "Umschalttemperatur außen"
+                "min_outdoor_temperature": "Umschalttemperatur außen",
+                "capacity": "Max. Heizleistung"
               },
               "data_description": {
-                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt."
+                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
+                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel."
               }
             },
             "radiator": {
@@ -228,13 +230,15 @@
                 "heater": "Heizgerät",
                 "plug": "Steckdose",
                 "power": "Elektrische Leistung",
-                "start_below": "Start unter Sollwert"
+                "start_below": "Start unter Sollwert",
+                "rated_power": "Nennleistung"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
                 "plug": "Wird vor dem Heizgerät eingeschaltet, aber nie ausgeschaltet (ein Heizlüfter braucht seinen Nachlauf).",
                 "power": "Zählt zur Wärmezufuhr des Raums (1 W Strom = 1 W Wärme).",
-                "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort."
+                "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort.",
+                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
               }
             },
             "air": {
@@ -301,10 +305,12 @@
               "data": {
                 "climate": "Split-Klima",
                 "power": "Elektrische Leistung",
-                "min_outdoor_temperature": "Umschalttemperatur außen"
+                "min_outdoor_temperature": "Umschalttemperatur außen",
+                "capacity": "Max. Heizleistung"
               },
               "data_description": {
-                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt."
+                "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
+                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel."
               }
             },
             "radiator": {
@@ -330,13 +336,15 @@
                 "heater": "Heizgerät",
                 "plug": "Steckdose",
                 "power": "Elektrische Leistung",
-                "start_below": "Start unter Sollwert"
+                "start_below": "Start unter Sollwert",
+                "rated_power": "Nennleistung"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
                 "plug": "Wird vor dem Heizgerät eingeschaltet, aber nie ausgeschaltet (ein Heizlüfter braucht seinen Nachlauf).",
                 "power": "Zählt zur Wärmezufuhr des Raums (1 W Strom = 1 W Wärme).",
-                "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort."
+                "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort.",
+                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
               }
             },
             "air": {

@@ -2,7 +2,7 @@
 // with most connections on that floor) on top and the other rooms below it.
 // Stairs run down a lane on the left. The columns per row adapt to the width,
 // so the same view works on a phone and on a desktop.
-import { edgeOpen, roomInfo } from "./model.js";
+import { edgeOpen, powerText, roomInfo } from "./model.js";
 import { h, icon, svg } from "./util.js";
 
 const LANE = 28;
@@ -158,7 +158,8 @@ export function renderNet(panel, width) {
           h("span", { class: info.feel }, fmt(info.temp, 1, "°")),
           act ? icon(act === "heating" ? "fire" : "snowflake") : null,
           info.window ? icon("window-open-variant") : null,
-          info.served ? icon("transit-connection-variant") : null));
+          info.served ? icon("transit-connection-variant") : null,
+          Math.abs(info.supply ?? 0) >= 10 ? h("span", { class: "npw" }, powerText(fmt, info.supply)) : null));
     });
   const labels = lay.labels.map((l) => h("div", { class: "flabel", style: { top: `${l.y + 4}px`, left: `${LANE}px` } }, l.name ?? t.no_floor));
   const flows = panel.flowOn ? hass.states[desc.hub?.room_network]?.attributes?.flows ?? [] : [];

@@ -52,6 +52,7 @@ export function roomInfo(hass, room) {
     aq: aq && !["unknown", "unavailable"].includes(aq.state) ? aq.state : null,
     aqWorst: aq?.attributes?.worst || [],
     control: state(hass, e.control_mode),
+    supply: num(state(hass, e.heat_supply)?.state),
   };
 }
 
@@ -69,4 +70,10 @@ export function formatter(hass) {
 export function edgeOpen(hass, conn) {
   if (conn.contact) return isOn(hass, conn.contact);
   return conn.kind !== "door";
+}
+
+// "780 W" or "1,2 kW": short enough for a tile on a phone.
+export function powerText(fmt, w) {
+  if (w === null || w === undefined) return "–";
+  return Math.abs(w) < 1000 ? fmt(Math.round(w), 0, " W") : fmt(w / 1000, 1, " kW");
 }

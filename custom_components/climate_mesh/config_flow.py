@@ -39,7 +39,9 @@ from .const import (
     CONF_HEATER,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
+    CONF_HEATER_RATED,
     CONF_HEATER_START,
+    CONF_HP_CAPACITY,
     CONF_HP_CLIMATE,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
@@ -387,6 +389,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
             {
                 _opt(CONF_HP_CLIMATE, hp): _entity("climate"),
                 _opt(CONF_HP_POWER, hp): _sensor("power"),
+                _opt(CONF_HP_CAPACITY, hp): _number(500, 20000, 50, "W"),
                 _opt(CONF_HP_MIN_OUTDOOR, hp): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=-30,
@@ -436,6 +439,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_HEATER, heater): _entity(["climate", "switch", "input_boolean"]),
                 _opt(CONF_HEATER_PLUG, heater): _entity("switch"),
                 _opt(CONF_HEATER_POWER, heater): _sensor("power"),
+                _opt(CONF_HEATER_RATED, heater): _number(100, 10000, 50, "W"),
                 vol.Optional(
                     CONF_HEATER_START,
                     default=heater.get(CONF_HEATER_START, DEFAULT_HEATER_START),

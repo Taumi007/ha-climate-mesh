@@ -199,10 +199,12 @@
               "data": {
                 "climate": "Split unit",
                 "power": "Electrical power",
-                "min_outdoor_temperature": "Changeover outdoor temperature"
+                "min_outdoor_temperature": "Changeover outdoor temperature",
+                "capacity": "Maximum heating output"
               },
               "data_description": {
-                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over."
+                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over.",
+                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel."
               }
             },
             "radiator": {
@@ -228,13 +230,15 @@
                 "heater": "Heater",
                 "plug": "Smart plug",
                 "power": "Electrical power",
-                "start_below": "Start below setpoint"
+                "start_below": "Start below setpoint",
+                "rated_power": "Rated power"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
                 "plug": "Switched on before the heater, never off (a fan heater needs its after-run).",
                 "power": "Counts as heat supply of the room (1 W of electricity = 1 W of heat).",
-                "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once."
+                "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once.",
+                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
               }
             },
             "air": {
@@ -301,10 +305,12 @@
               "data": {
                 "climate": "Split unit",
                 "power": "Electrical power",
-                "min_outdoor_temperature": "Changeover outdoor temperature"
+                "min_outdoor_temperature": "Changeover outdoor temperature",
+                "capacity": "Maximum heating output"
               },
               "data_description": {
-                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over."
+                "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over.",
+                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel."
               }
             },
             "radiator": {
@@ -330,13 +336,15 @@
                 "heater": "Heater",
                 "plug": "Smart plug",
                 "power": "Electrical power",
-                "start_below": "Start below setpoint"
+                "start_below": "Start below setpoint",
+                "rated_power": "Rated power"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
                 "plug": "Switched on before the heater, never off (a fan heater needs its after-run).",
                 "power": "Counts as heat supply of the room (1 W of electricity = 1 W of heat).",
-                "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once."
+                "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once.",
+                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
               }
             },
             "air": {

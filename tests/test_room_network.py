@@ -233,3 +233,24 @@ async def test_idle_split_reports_no_flow(
     _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "20"})
     await _setup(hass)
     assert hass.states.get("sensor.climatemesh_room_network").attributes["flows"] == []
+
+
+async def test_heat_sources_and_neighbour_heat(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    GANG["heat_pump"]["capacity"] = 5000
+    try:
+        _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "800"})
+        await _setup(hass)
+    finally:
+        del GANG["heat_pump"]["capacity"]
+    gang = hass.states.get("sensor.gang_eg_heat_supply")
+    split = gang.attributes["sources"]["heat_pump"]
+    assert split["power"] > 800  # thermal = electric x COP
+    assert split["share"] == 100
+    assert split["load"] == round(split["power"] / 50)
+    bad = hass.states.get("sensor.bad_eg_heat_supply").attributes
+    assert bad["neighbour"] == {"Gang EG": round(split["power"] * 0.7)}
+    # The estimate is not part of the room's own supply.
+    assert "heat_pump" not in bad["sources"]

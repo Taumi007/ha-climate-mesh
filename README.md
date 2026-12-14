@@ -40,7 +40,7 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
 
 | Entität | Bedeutung |
 |---|---|
-| Thermostat (`climate`) | Master-Thermostat: Aus / Heizen / Kühlen / Auto, Presets Komfort, Eco, Schlafen, Abwesend, Boost, eigene Presets und Manuell; Sollwerte je Raum und Preset im Panel-Reiter **Presets**, Wochenzeitpläne je Raumgruppe im Reiter **Zeitpläne**. `hvac_action` zeigt die Entscheidung. |
+| Thermostat (`climate`) | Master-Thermostat: Aus / Heizen / Kühlen / Auto, Presets Komfort, Eco, Schlafen, Abwesend, Boost, eigene Presets und Manuell; Sollwerte je Raum und Preset im Panel unter *Einstellungen → Presets*, Wochenzeitpläne je Raumgruppe unter *Einstellungen → Zeitpläne*. `hvac_action` zeigt die Entscheidung. |
 | Hygrostat (`humidifier`) | Ziel-Luftfeuchte; Aktion befeuchten / entfeuchten |
 | Temperatur, Luftfeuchtigkeit | Fusionierter Messwert (Attribut `source`) |
 | Taupunkt, Absolute Luftfeuchtigkeit | Psychrometrie |
@@ -136,13 +136,16 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   von einer laufenden Klima die Linien entlang in die Räume, die sie erreicht
   (orange heizen, blau kühlen; je blasser, desto weniger kommt an).
 * **Einstellungen** (Zahnrad ganz rechts) – links die Kategorien Allgemein,
-  Energie & Preise, Fernwärme, Benachrichtigungen und Räume. Unter *Räume*
+  Energie & Preise, Fernwärme, Benachrichtigungen, Räume, Presets und
+  Zeitpläne. Für Heizkörper gibt es einen Assistenten, der die Normleistung
+  aus Bauform und Maßen oder aus einem Datenblattwert berechnet. Unter *Räume*
   die Etagen mit ihren Räumen und darunter die angrenzenden Räume mit
   Durchlass. Geräte eines Raums (Heizkörper, Split-Klima, Elektroheizung,
   Befeuchter, …) erscheinen erst, wenn sie hinzugefügt sind. Entitäten wählst
   du aus einer gefilterten Liste, die des Raum-Bereichs zuerst. Speichern lädt
   ClimateMesh neu (einige Sekunden); das Panel weist vorher darauf hin.
-  Am Handy werden die Reiter zu einem Menü.
+  Das Raumblatt zeigt die Wärmezufuhr je Quelle (Anteil) und bei den Geräten
+  ihre Auslastung; Kacheln und Netz-Knoten die gesamte Wärmezufuhr.
 
 ## Entwicklung
 

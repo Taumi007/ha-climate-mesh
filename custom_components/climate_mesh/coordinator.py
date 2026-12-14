@@ -60,7 +60,9 @@ from .const import (
     CONF_HEATER,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
+    CONF_HEATER_RATED,
     CONF_HEATER_START,
+    CONF_HP_CAPACITY,
     CONF_HP_CLIMATE,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
@@ -248,6 +250,15 @@ class RoomSnapshot:
 
     heat_supply: float | None = None
     heater_power: float | None = None  # W, electric = heat
+    # Utilisation 0..1 of each source: split output / its capacity, radiator
+    # valve (share of what it gives at the current flow temperature), heater
+    # power / its rating.
+    heat_pump_load: float | None = None
+    radiator_load: float | None = None
+    heater_load: float | None = None
+    # Estimated heat (W, negative when cooling) a neighbour's split brings in,
+    # by room name. Not part of heat_supply.
+    neighbour_heat: dict[str, float] = field(default_factory=dict)
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -590,6 +601,12 @@ class ClimateMeshHub:
 
         owners = [r for r in self.rooms.values() if "split" in r.controls]
         self.flows = self._flows(graph, owners)
+        for flow in self.flows:
+            source = self.rooms.get(flow["source"])
+            target = self.rooms.get(flow["to"])
+            thermal = source.snapshot.heat_pump_thermal_power if source else None
+            if target is not None and thermal:
+                target.snapshot.neighbour_heat[source.name] = round(thermal * flow["share"])
         reach = {
             o.subentry.subentry_id: (
                 graph.reach(o.subentry.subentry_id, heating=True),
@@ -1025,6 +1042,9 @@ class RoomController:
                 elif snap.heat_pump_state not in ("heat", "heat_cool", "auto"):
                     thermal = 0.0  # fan, dry or off: no useful heat
                 snap.heat_pump_thermal_power = thermal
+                capacity = self.heat_pump.get(CONF_HP_CAPACITY)
+                if capacity:
+                    snap.heat_pump_load = min(abs(thermal) / float(capacity), 1.0)
 
             tariffs = hub.tariffs
             if tariffs is not None:
@@ -1073,8 +1093,14 @@ class RoomController:
             else:
                 snap.radiator_weight = self.radiator.weight(snap.radiator_valve)
 
+        if self.radiator is not None and snap.radiator_valve is not None:
+            snap.radiator_load = snap.radiator_valve
+
         # --- Electric heater ----------------------------------------------------
         snap.heater_power = _power_w(hass, self.heater_conf.get(CONF_HEATER_POWER), now)
+        rated = self.heater_conf.get(CONF_HEATER_RATED)
+        if rated and snap.heater_power is not None:
+            snap.heater_load = min(max(snap.heater_power / float(rated), 0.0), 1.0)
 
         # --- Air quality ------------------------------------------------------
         pm25 = _float(hass, self.sensors.get(CONF_PM25), now)

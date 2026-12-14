@@ -83,6 +83,7 @@ SECTION_HEAT_PUMP: Final = "heat_pump"
 CONF_HP_CLIMATE: Final = "climate"
 CONF_HP_POWER: Final = "power"
 CONF_HP_MIN_OUTDOOR: Final = "min_outdoor_temperature"
+CONF_HP_CAPACITY: Final = "capacity"  # W, maximum heating output
 
 SECTION_RADIATOR: Final = "radiator"
 CONF_RAD_CLIMATE: Final = "climate"
@@ -99,6 +100,7 @@ CONF_HEATER: Final = "heater"
 CONF_HEATER_PLUG: Final = "plug"
 CONF_HEATER_POWER: Final = "power"
 CONF_HEATER_START: Final = "start_below"
+CONF_HEATER_RATED: Final = "rated_power"  # W, nameplate
 DEFAULT_HEATER_START: Final = 2.0
 CONF_HUMIDIFIER: Final = "humidifier"
 CONF_PURIFIER: Final = "purifier"

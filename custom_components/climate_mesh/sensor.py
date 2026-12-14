@@ -43,6 +43,33 @@ def _round(value: float | None, digits: int = 1) -> float | None:
     return None if value is None else round(value, digits)
 
 
+def _load(value: float | None) -> int | None:
+    return None if value is None else round(value * 100)
+
+
+def _heat_sources(s: RoomSnapshot) -> dict[str, Any]:
+    """Heat per source (W), its share of the total and its utilisation (%)."""
+    parts = {
+        "heat_pump": (s.heat_pump_thermal_power, s.heat_pump_load),
+        "radiator": (s.radiator_power, s.radiator_load),
+        "heater": (s.heater_power, s.heater_load),
+    }
+    total = sum(abs(w) for w, _ in parts.values() if w)
+    return {
+        "sources": {
+            key: {
+                "power": _round(w, 0),
+                "share": round(abs(w) / total * 100) if total and w else 0,
+                "load": _load(load),
+            }
+            for key, (w, load) in parts.items()
+            if w is not None
+        },
+        "radiator_method": s.radiator_method,
+        "neighbour": s.neighbour_heat,
+    }
+
+
 ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
     RoomSensorDescription(
         key="served_by",
@@ -161,7 +188,8 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfPower.WATT,
         suggested_display_precision=0,
         value_fn=lambda s: _round(s.heat_supply, 0),
-        exists_fn=lambda r: r.has_heat_pump or r.radiator is not None,
+        attrs_fn=_heat_sources,
+        # Every room: one without own heating still gets heat from a neighbour.
     ),
     RoomSensorDescription(
         key="demand",

@@ -4,6 +4,7 @@
 // same voluptuous schemas as the config flow) and labels from the
 // integration's translations, so the two never drift apart. Saving writes the
 // config entry; ClimateMesh then reloads, which the view waits for.
+import { openRadiatorAssistant } from "./radiator-assistant.js";
 import { h, icon } from "./util.js";
 
 const CATS = [
@@ -12,6 +13,8 @@ const CATS = [
   { key: "district", icon: "heating-coil", section: "district_heating" },
   { key: "notify", icon: "bell-outline", section: "notifications" },
   { key: "rooms", icon: "floor-plan" },
+  { key: "presets", icon: "tune-vertical", live: true },
+  { key: "schedules", icon: "calendar-clock", live: true },
 ];
 
 // Devices of a room: which fields of which section belong to them.
@@ -22,9 +25,9 @@ const PARTS = [
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
   { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "nominal_power", "exponent", "manual_valve"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
-  { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "power", "min_outdoor_temperature"],
+  { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "power", "capacity", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
-  { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "start_below"],
+  { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below"],
     present: (d) => !!d.heater },
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },
@@ -65,6 +68,11 @@ export class SettingsView {
     this.shown = new Set(); // optional fields opened with "+"
     this.added = new Set(); // device parts added but not yet filled
     this.root = null;
+  }
+
+  // Presets and schedules apply at once and follow the live states.
+  get live() {
+    return !!CATS.find((c) => c.key === this.cat)?.live && !this.root?.contains(this.root.getRootNode().activeElement);
   }
 
   get t() {
@@ -276,6 +284,7 @@ export class SettingsView {
     if (this.cat === "rooms" && this.sel?.kind === "room") page = this.roomPage();
     else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
+    else if (this.cat === "presets" || this.cat === "schedules") page = this.livePage();
     else page = this.hubPage();
     body.append(...page.filter(Boolean));
     return h("div", { class: "st-col st-detail" }, body);
@@ -294,6 +303,17 @@ export class SettingsView {
         h("button", { class: "chip act", onclick: () => { this.startDraft(); this.rerender(); } }, t.st_discard),
         h("button", { class: "chip act primary", disabled: !!this.busy, onclick: () => this.save() }, icon("content-save-outline"), t.st_save)) : null,
     ];
+  }
+
+  // Presets and schedules: their own views, saved immediately (no reload).
+  livePage() {
+    const t = this.t;
+    const view = this.cat === "presets" ? this.panel.presets : this.panel.schedules;
+    const head = h("div", { class: "st-head" }, h("div", { class: "grow" },
+      h("h2", {}, t[`st_cat_${this.cat}`]), h("div", { class: "muted small" }, t.st_live_hint)));
+    if (!this.panel.desc) return [head, h("p", { class: "empty" }, t.loading)];
+    if (!this.panel.desc.rooms.length) return [head, h("p", { class: "empty" }, t.no_rooms)];
+    return [head, h("div", { class: "st-live" }, view.render())];
   }
 
   // ── House-wide pages ───────────────────────────────────────────────────
@@ -460,6 +480,11 @@ export class SettingsView {
         h("button", { class: shownKind === k ? "active" : "", onclick: () => set(k) }, l))))];
     const names = shownKind === "smart" ? ["climate", "valve", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
     rows.push(...names.map((n) => this.field("room", "radiator", by[n], sec)));
+    rows.push(h("button", { class: "st-addent", onclick: () => openRadiatorAssistant(this.panel, sec, (r) => {
+      sec.nominal_power = r.power;
+      sec.exponent = r.exponent;
+      this.touch();
+    }) }, icon("calculator-variant-outline"), t.ra_title));
     if (shownKind !== "smart") rows.push(h("div", { class: "hint" }, t.st_rad_manual_hint));
     return rows;
   }

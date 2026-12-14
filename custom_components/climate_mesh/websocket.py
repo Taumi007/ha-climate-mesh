@@ -22,6 +22,7 @@ from .const import (
     CONF_KIND,
     CONF_ROOM_A,
     CONF_ROOM_B,
+    CONF_TRANSFER,
     DOMAIN,
     OUTSIDE,
 )
@@ -90,6 +91,7 @@ def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             "b": sub.data.get(CONF_ROOM_B),
             "kind": sub.data.get(CONF_KIND, "door"),
             "contact": sub.data.get(CONF_CONTACT),
+            "transfer": sub.data.get(CONF_TRANSFER),
         }
         for sub in hub.connections
     ]

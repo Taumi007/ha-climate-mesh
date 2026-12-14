@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0-beta.6
+
+- **Wärmezufuhr nach Quelle**: das Raumblatt zeigt die Wärme je Quelle
+  (Split-Klima, Heizkörper, Elektroheizung) in W und als Anteil an der Summe,
+  mit Balken und wie sie ermittelt wurde (COP und Strom, EN 442 oder Anteil
+  am Wärmezähler, gemessen). Wärme, die eine Nachbar-Klima über eine
+  Verbindung bringt, steht als Schätzung „≈“ dabei (nicht in der Summe).
+  Der Sensor *Wärmezufuhr* hat dafür die Attribute `sources` und
+  `neighbour` und gibt es jetzt in jedem Raum.
+- **Auslastung** je Gerät bei *Geräte*: Split-Klima (Wärme / max.
+  Heizleistung), Heizkörper (Ventilöffnung), Elektroheizung (Leistung /
+  Nennleistung). Neue Felder **Max. Heizleistung** (Split-Klima) und
+  **Nennleistung** (Elektroheizung).
+- **Heizkörper-Assistent** in den Einstellungen: Normleistung aus Bauform
+  (Flachheizkörper Typ 10–33, Glieder-, Badheizkörper) und Maßen, oder aus
+  einem Datenblattwert bei anderen Temperaturen umgerechnet; setzt auch den
+  Exponenten.
+- **Gesamtwärme** auf jeder Raum-Kachel (links vom Symbol) und rechts im
+  Netz-Knoten.
+- **Luftfeuchte-Ziel** (Hygrostat) im Raumblatt: ein/aus und Ziel-Feuchte,
+  mit Warnung über der Grenze für die Wände.
+- Messwerte gegliedert nach Temperatur, Feuchte, Luftqualität (mit CO₂,
+  PM2.5, VOC, Radon) und Energie; Fenster offen und Durchzug stehen bei den
+  Verbindungen, dort auch der Durchlass je Verbindung.
+- Presets und Zeitpläne sind jetzt Kategorien der Einstellungen; oben bleiben
+  die Reiter Räume und Netz (linksbündig), das Zahnrad rechts.
+- Tippen auf eine leere Stelle in Räume oder Netz schließt das Raumblatt.
+
 ## 0.6.0-beta.5
 
 - **Einstellungen im Panel** (Zahnrad ganz rechts): alles aus dem

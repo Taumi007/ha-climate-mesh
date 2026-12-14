@@ -11,20 +11,29 @@ const DEVICES = [
   ["purifier", "air-purifier"],
 ];
 
-const READINGS = [
+// Readings grouped for the sheet: [entity key, icon, digits, unit].
+const TEMPERATURE = [
   ["temperature", "thermometer", 1, " °C"],
-  ["humidity", "water-percent", 0, " %"],
   ["dew_point", "thermometer-water", 1, " °C"],
+];
+const HUMIDITY = [
+  ["humidity", "water-percent", 0, " %"],
+  ["absolute_humidity", "water", 1, " g/m³"],
   ["wall_surface_humidity", "wall", 0, " %"],
   ["max_humidity", "water-alert-outline", 0, " %"],
-  ["heat_supply", "fire", 0, " W"],
 ];
-
-const FLAGS = [
-  ["opening", "window-open-variant"],
-  ["draught", "weather-windy"],
-  ["ventilation_recommended", "window-open"],
-  ["mould_risk", "mushroom-outline"],
+// Raw pollutant sensors from the room's configuration
+const POLLUTANTS = [
+  ["co2", "molecule-co2", 0],
+  ["pm25", "blur", 0],
+  ["voc", "chemical-weapon", 1],
+  ["radon", "radioactive", 0],
+];
+// Heat sources: key in the heat supply sensor, device key, icon
+const SOURCES = [
+  ["heat_pump", "split", "air-conditioner"],
+  ["radiator", "radiator", "radiator"],
+  ["heater", "heater", "heat-wave"],
 ];
 
 // Same scale as core/radiator.py: * (0) = 7 °C, 1 = 12, 2 = 16, 3 = 20, 4 = 24, 5 = 28.
@@ -54,6 +63,14 @@ function planText(t, fmt, key, plan) {
   if (plan.mode) parts.push(plan.mode);
   if (!parts.length && plan.state === "on") parts.push("on");
   return parts.join(" · ");
+}
+
+const DEFAULT_TRANSFER = { door: 50, passage: 70, stairs: 60 };
+
+// Utilisation of a heat source: a thin bar and the percentage.
+function loadBar(t, load) {
+  return h("span", { class: "load" }, h("span", { class: "lbar" }, h("i", { style: { width: `${Math.min(100, load)}%` } })),
+    `${t.load} ${load} %`);
 }
 
 export class RoomSheet {
@@ -96,6 +113,8 @@ export class RoomSheet {
 
     // Targets
     if (info.thermo) out.push(this.targets(room, info));
+    const hygro = this.hygrostat(room);
+    if (hygro) out.push(hygro);
 
     // Control mode
     if (info.control) {
@@ -134,7 +153,13 @@ export class RoomSheet {
       );
     }
 
-    // Devices, with the plan from the control select
+    // Heat supply by source
+    const supply = this.heatSupply(room);
+    if (supply) out.push(supply);
+
+    // Devices, with the plan from the control select and their utilisation
+    const sources = state(this.hass, room.entities.heat_supply)?.attributes?.sources || {};
+    const loads = Object.fromEntries(SOURCES.map(([src, dev]) => [dev, sources[src]?.load]));
     const attrs = info.control?.attributes || {};
     const devices = DEVICES.filter(([key]) => attrs[key]);
     if (devices.length) {
@@ -149,7 +174,8 @@ export class RoomSheet {
                 icon(ico),
                 h("div", { class: "txt" },
                   h("span", {}, `${t[key]}: ${planText(t, fmt, key, d.plan)}`),
-                  h("span", { class: "sub" }, d.reason || "")),
+                  h("span", { class: "sub" }, d.reason || ""),
+                  loads[key] !== undefined && loads[key] !== null ? loadBar(t, loads[key]) : null),
                 h("span", { class: `pill ${st.cls}`, title: st.detail }, st.label));
             }))),
       );
@@ -158,50 +184,88 @@ export class RoomSheet {
     // Hand-operated radiator valve
     if (room.entities.radiator_valve || room.entities.thermostat_head) out.push(this.manual(room, info));
 
-    // Readings and flags
+    // Readings by topic
     const e = room.entities;
-    const rows = [];
-    for (const [key, ico, digits, unit] of READINGS) {
-      const s = state(this.hass, e[key]);
-      if (!s) continue;
-      rows.push(this.row(ico, t[key], fmt(num(s.state), digits, unit), e[key]));
-    }
+    const cfg = room.config || {};
+    const reading = ([key, ico, digits, unit]) => {
+      const st = state(this.hass, e[key]);
+      return st ? this.row(ico, t[key], fmt(num(st.state), digits, unit), e[key]) : null;
+    };
+    const flag = (key, ico, warnCls = "warn") => {
+      const st = state(this.hass, e[key]);
+      if (!st) return null;
+      const on = st.state === "on";
+      return this.row(ico, t[key], h("span", { class: `pill ${on ? warnCls : "ok"}` }, on ? t.yes : t.no), e[key]);
+    };
+    const group = (title, rows) => {
+      rows = rows.filter(Boolean);
+      return rows.length ? h("div", { class: "section" }, h("h3", {}, title), h("div", { class: "list" }, rows)) : null;
+    };
+    out.push(group(t.g_temperature, TEMPERATURE.map(reading)));
+    out.push(group(t.g_humidity, [...HUMIDITY.map(reading), flag("mould_risk", "mushroom-outline", "bad")]));
+
     const aq = state(this.hass, e.air_quality);
+    const pollutants = aq?.attributes?.pollutants || {};
+    const aqRows = [];
     if (aq) {
-      const worst = (aq.attributes.worst || []).join(", ");
-      rows.push(this.row("air-filter", t.air_quality,
+      const worst = (aq.attributes.worst || []).map((p) => t.pollutants[p] ?? p).join(", ");
+      aqRows.push(this.row("air-filter", t.air_quality,
         h("span", { class: "row" }, h("span", { class: `dot lvl-${aq.state}` }), t.levels[aq.state] ?? aq.state),
         e.air_quality, worst));
     }
-    for (const [key, ico] of FLAGS) {
-      const s = state(this.hass, e[key]);
-      if (!s) continue;
-      rows.push(this.row(ico, t[key], s.state === "on" ? t.yes : t.no, e[key]));
+    for (const [key, ico, digits] of POLLUTANTS) {
+      const id = cfg.sensors?.[key];
+      const st = state(this.hass, id);
+      if (!st) continue;
+      const unit = st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : "";
+      const lvl = pollutants[key];
+      aqRows.push(this.row(ico, t.pollutants[key] ?? key,
+        h("span", { class: "row" }, lvl ? h("span", { class: `dot lvl-${lvl}` }) : null, fmt(num(st.state), digits, unit)), id));
     }
-    if (rows.length) out.push(h("div", { class: "section" }, h("h3", {}, t.values), h("div", { class: "list" }, rows)));
+    aqRows.push(flag("ventilation_recommended", "window-open"));
+    out.push(group(t.g_air, aqRows));
 
-    // Connections
+    const energy = [];
+    const hp = state(this.hass, e.heat_pump_thermal_power);
+    if (hp) {
+      const el = num(hp.attributes.electric_power);
+      energy.push(this.row("air-conditioner", t.split_output, fmt(num(hp.state), 0, " W"), e.heat_pump_thermal_power,
+        el !== null ? `${t.electric} ${fmt(el, 0, " W")}` : null));
+    }
+    energy.push(reading(["heat_pump_cop", "gauge", 2, ""]));
+    energy.push(reading(["heat_pump_heat_cost", "currency-eur", 3, ` €${t.per_kwh}`]));
+    energy.push(reading(["radiator_power", "radiator", 0, " W"]));
+    const heaterId = cfg.electric_heater?.power;
+    const heater = state(this.hass, heaterId);
+    if (heater) energy.push(this.row("heat-wave", t.heater, fmt(num(heater.state), 0, " W"), heaterId));
+    out.push(group(t.g_energy, energy));
+
+    // Connections: open windows and draught first, then the neighbours
     const conns = (this.p.desc.connections || []).filter((c) => c.a === room.id || c.b === room.id);
-    if (conns.length) {
+    const openings = [flag("opening", "window-open-variant"), flag("draught", "weather-windy")].filter(Boolean);
+    if (conns.length || openings.length) {
       out.push(
         h("div", { class: "section" },
           h("h3", {}, t.connections),
           h("div", { class: "list" },
+            openings,
             conns.map((c) => {
               const other = c.a === room.id ? c.b : c.a;
               const otherRoom = this.p.room(other);
               const open = edgeOpen(this.hass, c);
+              const pct = c.transfer ?? DEFAULT_TRANSFER[c.kind];
               return h("button", {
                 class: "item",
                 onclick: () => (otherRoom ? this.p.select(other) : moreInfo(this.p, c.contact)),
               },
                 icon(c.kind === "stairs" ? "stairs" : c.kind === "passage" ? "door-sliding-open" : open ? "door-open" : "door-closed"),
-                h("div", { class: "txt" }, h("span", {}, otherRoom?.name ?? t.outside), h("span", { class: "sub" }, t.kinds[c.kind] ?? c.kind)),
+                h("div", { class: "txt" }, h("span", {}, otherRoom?.name ?? t.outside),
+                  h("span", { class: "sub" }, `${t.kinds[c.kind] ?? c.kind} · ${t.st_transfer} ${pct} %`)),
                 h("span", { class: `pill ${open ? "busy" : ""}` }, open ? t.open : t.closed));
             }))),
       );
     }
-    return out;
+    return out.filter(Boolean);
   }
 
   row(ico, label, value, entityId, sub) {
@@ -248,7 +312,7 @@ export class RoomSheet {
     const when = next
       ? `${t.days[(next.getDay() + 6) % 7]} ${next.toLocaleTimeString(this.p.hass.locale?.language, { hour: "2-digit", minute: "2-digit" })}`
       : null;
-    return h("button", { class: "hint linkish", onclick: () => this.p.setView("schedules") },
+    return h("button", { class: "hint linkish", onclick: () => this.p.openSettings("schedules") },
       icon("calendar-clock"), ` ${t.schedule_one}: ${a.plan}`,
       when ? ` · ${when} → ${t.presets[a.next_preset] ?? a.next_preset}` : "");
   }
@@ -271,6 +335,95 @@ export class RoomSheet {
       h("button", { class: "icon-btn", onclick: () => change(-step) }, icon("minus")),
       h("span", { class: `val ${pending ? "pending" : ""}` }, this.p.fmt(value, 1, "°")),
       h("button", { class: "icon-btn", onclick: () => change(step) }, icon("plus")));
+  }
+
+  // Target humidity: the room's hygrostat (a set point, also in shadow mode).
+  hygrostat(room) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const s = state(this.hass, room.entities.hygrostat);
+    if (!s) return null;
+    const a = s.attributes;
+    const on = s.state === "on";
+    const key = `${room.id}:hygro`;
+    const target = this.pending[key] ?? num(a.humidity);
+    const min = num(a.min_humidity) ?? 30;
+    const max = num(a.max_humidity) ?? 70;
+    const walls = num(a.max_humidity_for_walls);
+    const change = (delta) => {
+      const base = this.pending[key] ?? num(a.humidity) ?? 45;
+      this.pending[key] = Math.min(max, Math.max(min, base + delta));
+      this.p.renderSheet();
+      clearTimeout(this.hygroTimer);
+      this.hygroTimer = setTimeout(async () => {
+        await this.call("humidifier", "set_humidity", { entity_id: s.entity_id, humidity: this.pending[key] });
+        delete this.pending[key];
+        this.p.renderSheet();
+      }, 700);
+    };
+    const tooHigh = on && walls !== null && target !== null && target > walls;
+    const action = a.action && a.action !== "off" ? t.hygro_actions[a.action] ?? a.action : null;
+    return h("div", { class: "section" },
+      h("h3", {}, t.hygro),
+      h("div", { class: "segment" },
+        [["off", false], ["on", true]].map(([k, v]) => h("button", {
+          class: on === v ? "active" : "",
+          onclick: () => this.call("humidifier", v ? "turn_on" : "turn_off", { entity_id: s.entity_id }),
+        }, t[`hygro_${k}`]))),
+      on ? h("div", { class: "stepper hum" },
+        h("span", { class: "lbl" }, t.hygro_target),
+        h("button", { class: "icon-btn", onclick: () => change(-1) }, icon("minus")),
+        h("span", { class: `val ${this.pending[key] !== undefined ? "pending" : ""}` }, fmt(target, 0, " %")),
+        h("button", { class: "icon-btn", onclick: () => change(1) }, icon("plus"))) : null,
+      h("div", { class: `hint ${tooHigh ? "warnline" : ""}` },
+        `${t.hygro_now} ${fmt(num(a.current_humidity), 0, " %")}`,
+        walls !== null ? ` · ${t.hygro_walls} ${fmt(walls, 0, " %")}` : "",
+        action ? ` · ${action}` : "",
+        tooHigh ? ` – ${t.hygro_too_high}` : ""));
+  }
+
+  // Heat arriving in the room, by source: share of the total and how it is known.
+  heatSupply(room) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const s = state(this.hass, room.entities.heat_supply);
+    if (!s) return null;
+    const a = s.attributes;
+    const sources = a.sources || {};
+    const neighbour = Object.entries(a.neighbour || {});
+    const total = num(s.state);
+    const present = SOURCES.filter(([key]) => sources[key]);
+    if (!present.length && !neighbour.length) return null;
+    const hp = state(this.hass, room.entities.heat_pump_thermal_power);
+    const cop = num(state(this.hass, room.entities.heat_pump_cop)?.state);
+    const how = {
+      heat_pump: [cop !== null ? `COP ${fmt(cop, 1)}` : null,
+        num(hp?.attributes?.electric_power) !== null ? `${fmt(num(hp.attributes.electric_power), 0, " W")} ${t.electric}` : null].filter(Boolean).join(" · "),
+      radiator: t.rad_methods[a.radiator_method] ?? "",
+      heater: t.measured,
+    };
+    const active = present.filter(([key]) => sources[key].power);
+    const cooling = total !== null && total < 0;
+    const bar = active.length ? h("div", { class: "sbar" }, active.map(([key]) =>
+      h("i", { class: `src-${key}`, style: { width: `${sources[key].share}%` }, title: t[SOURCES.find((x) => x[0] === key)[1]] }))) : null;
+    return h("div", { class: "section" },
+      h("div", { class: "row" }, h("h3", { class: "grow" }, t.heat_supply_title),
+        h("b", { class: cooling ? "cool" : "" }, total ? fmt(total, 0, " W") : t.no_supply)),
+      bar,
+      h("div", { class: "list" },
+        present.map(([key, dev, ico]) => {
+          const src = sources[key];
+          return h("div", { class: "item" },
+            h("span", { class: `swatch src-${key}` }),
+            icon(ico),
+            h("div", { class: "txt" }, h("span", {}, t[dev]), how[key] ? h("span", { class: "sub" }, how[key]) : null),
+            h("span", { class: "val" }, fmt(src.power, 0, " W"), h("span", { class: "share" }, src.power ? `${src.share} %` : "")));
+        }),
+        neighbour.map(([name, w]) => h("div", { class: "item" },
+          h("span", { class: "swatch" }),
+          icon("transit-connection-variant"),
+          h("div", { class: "txt" }, h("span", {}, `${t.from_neighbour} ${name}`), h("span", { class: "sub" }, t.neighbour_estimate)),
+          h("span", { class: "val muted" }, `≈ ${fmt(w, 0, " W")}`)))));
   }
 
   // A radiator set by hand: a plain valve (%) or a thermostatic head (level).
