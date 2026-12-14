@@ -92,7 +92,7 @@ const DE = {
   },
   hl_tpl: {
     ext_wall_brick_wwb: "Außenwand Ziegel + Heraklith", int_wall_hollow_brick: "Innenwand Hohlziegel", timber_joist_ceiling: "Holzbalkendecke",
-    window_wood_1960: "Holzfenster 1960er", window_wood_1960_wool: "Holzfenster 1960er + Mineralwolle im Laden",
+    window_wood_1960: "Holz-Verbundfenster 1960er", window_wood_1960_wool: "Holz-Verbundfenster 1960er + Mineralwolle im Laden",
     window_double_glazing: "Fenster 2-fach-Isolierglas", door_wood_old: "Holztür alt", slab_concrete: "Betondecke ungedämmt",
   },
   hl_err: {
@@ -458,7 +458,7 @@ const EN = {
   },
   hl_tpl: {
     ext_wall_brick_wwb: "Exterior wall brick + wood-wool", int_wall_hollow_brick: "Inside wall hollow brick", timber_joist_ceiling: "Timber joist ceiling",
-    window_wood_1960: "Wooden window 1960s", window_wood_1960_wool: "Wooden window 1960s + wool behind shutter",
+    window_wood_1960: "Wooden coupled window 1960s", window_wood_1960_wool: "Wooden coupled window 1960s + wool behind shutter",
     window_double_glazing: "Window double glazing", door_wood_old: "Old wooden door", slab_concrete: "Concrete slab, uninsulated",
   },
   hl_err: {
