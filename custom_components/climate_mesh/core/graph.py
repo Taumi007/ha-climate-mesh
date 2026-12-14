@@ -52,6 +52,8 @@ class Edge:
     kind: EdgeKind
     open: bool
     name: str = ""
+    # Share passing this edge (0-1) set by the user; None: the default of its kind.
+    transfer: float | None = None
 
     def other(self, node: str) -> str:
         return self.b if node == self.a else self.a
@@ -70,16 +72,27 @@ class RoomGraph:
 
     def _transfer(self, edge: Edge, src: str, dst: str, heating: bool) -> float:
         if edge.kind is not EdgeKind.STAIRS:
-            return TRANSFER[edge.kind]
+            return TRANSFER[edge.kind] if edge.transfer is None else edge.transfer
+        # A user value on stairs is the share with the flow; against the flow
+        # keeps the default ratio.
+        with_flow = STAIRS_WITH_FLOW if edge.transfer is None else edge.transfer
+        against = with_flow * STAIRS_AGAINST_FLOW / STAIRS_WITH_FLOW
         low, high = self.levels.get(src), self.levels.get(dst)
         if low is None or high is None or low == high:
-            return (STAIRS_WITH_FLOW + STAIRS_AGAINST_FLOW) / 2
+            return (with_flow + against) / 2
         upwards = high > low
-        return STAIRS_WITH_FLOW if upwards == heating else STAIRS_AGAINST_FLOW
+        return with_flow if upwards == heating else against
 
     def reach(self, source: str, *, heating: bool) -> dict[str, float]:
         """Share of the source's output reaching every other room (best path)."""
+        return {
+            node: share for node, (share, _) in self.reach_paths(source, heating=heating).items()
+        }
+
+    def reach_paths(self, source: str, *, heating: bool) -> dict[str, tuple[float, str]]:
+        """Like ``reach``, with the room each share arrives from (best path)."""
         best: dict[str, float] = {source: 1.0}
+        parent: dict[str, str] = {}
         queue: list[tuple[float, int, str]] = [(-1.0, 0, source)]
         while queue:
             neg, hops, node = heapq.heappop(queue)
@@ -93,9 +106,10 @@ class RoomGraph:
                 value = share * self._transfer(edge, node, nxt, heating)
                 if value >= MIN_COVERAGE and value > best.get(nxt, 0.0):
                     best[nxt] = value
+                    parent[nxt] = node
                     heapq.heappush(queue, (-value, hops + 1, nxt))
         best.pop(source, None)
-        return best
+        return {node: (share, parent[node]) for node, share in best.items()}
 
     def components(self) -> list[set[str]]:
         """Rooms joined through open edges (the outside does not join rooms)."""

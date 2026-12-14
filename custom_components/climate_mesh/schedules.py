@@ -137,6 +137,15 @@ class ScheduleStore:
         self._save()
         return plan
 
+    def forget_room(self, room_id: str) -> None:
+        changed = False
+        for plan in self.plans:
+            if room_id in plan.get("rooms", []):
+                plan["rooms"] = [r for r in plan["rooms"] if r != room_id]
+                changed = True
+        if changed:
+            self._save(notify=False)
+
     def remove(self, plan_id: str) -> None:
         before = len(self.plans)
         self.plans = [p for p in self.plans if p["id"] != plan_id]

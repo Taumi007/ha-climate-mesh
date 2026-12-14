@@ -14,6 +14,7 @@ from .coordinator import ClimateMeshHub
 from .entity import hub_device_fields
 from .panel import async_register_panel, async_remove_panel
 from .websocket import async_register_commands
+from .ws_config import async_register_config_commands
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -31,6 +32,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_commands(hass)
+    async_register_config_commands(hass)
     return True
 
 

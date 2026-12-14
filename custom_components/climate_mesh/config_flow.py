@@ -79,6 +79,7 @@ from .const import (
     CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
+    CONF_TRANSFER,
     CONF_VENTILATION,
     CONF_VOC,
     CONF_WEATHER,
@@ -487,21 +488,13 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
     return vol.Schema(fields)
 
 
-def _validate_room(data: Mapping[str, Any]) -> dict[str, str]:
-    errors: dict[str, str] = {}
-    rad = data.get(SECTION_RADIATOR, {})
-    if rad.get(CONF_RAD_VALVE) and not rad.get(CONF_RAD_NOMINAL_POWER):
-        errors[SECTION_RADIATOR] = "nominal_power_required"
-    return errors
-
-
 class RoomSubentryFlow(ConfigSubentryFlow):
     """Add or reconfigure a room."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = _validate_room(user_input)
+            errors = validate_room(user_input)
             if not errors:
                 name = user_input.pop(CONF_NAME).strip()
                 return self.async_create_entry(title=name, data=user_input)
@@ -519,7 +512,7 @@ class RoomSubentryFlow(ConfigSubentryFlow):
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = _validate_room(user_input)
+            errors = validate_room(user_input)
             if not errors:
                 return self.async_update_and_abort(self._get_entry(), subentry, data=user_input)
         return self.async_show_form(
@@ -557,8 +550,32 @@ def connection_schema(
                 list(CONNECTION_KINDS), "connection_kind"
             ),
             _opt(CONF_CONTACT, current): _entity("binary_sensor"),
+            _opt(CONF_TRANSFER, current): _number(5, 100, 5, "%"),
         }
     )
+
+
+def connection_title(rooms: Mapping[str, str], data: Mapping[str, Any], outside_label: str) -> str:
+    b = data[CONF_ROOM_B]
+    return f"{rooms.get(data[CONF_ROOM_A], '?')} ↔ " + (
+        outside_label if b == OUTSIDE else rooms.get(b, "?")
+    )
+
+
+def validate_connection(data: Mapping[str, Any]) -> dict[str, str]:
+    if data[CONF_ROOM_A] == data[CONF_ROOM_B]:
+        return {"base": "same_room"}
+    if data[CONF_KIND] == "stairs" and data[CONF_ROOM_B] == OUTSIDE:
+        return {"base": "stairs_outside"}
+    return {}
+
+
+def validate_room(data: Mapping[str, Any]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    rad = data.get(SECTION_RADIATOR, {})
+    if rad.get(CONF_RAD_VALVE) and not rad.get(CONF_RAD_NOMINAL_POWER):
+        errors[SECTION_RADIATOR] = "nominal_power_required"
+    return errors
 
 
 class ConnectionSubentryFlow(ConfigSubentryFlow):
@@ -575,19 +592,9 @@ class ConnectionSubentryFlow(ConfigSubentryFlow):
         return "Draußen" if self.hass.config.language.startswith("de") else "Outside"
 
     def _title(self, data: Mapping[str, Any]) -> str:
-        rooms = self._rooms()
-        b = data[CONF_ROOM_B]
-        return f"{rooms.get(data[CONF_ROOM_A], '?')} ↔ " + (
-            self._outside_label() if b == OUTSIDE else rooms.get(b, "?")
-        )
+        return connection_title(self._rooms(), data, self._outside_label())
 
-    @staticmethod
-    def _validate(data: Mapping[str, Any]) -> dict[str, str]:
-        if data[CONF_ROOM_A] == data[CONF_ROOM_B]:
-            return {"base": "same_room"}
-        if data[CONF_KIND] == "stairs" and data[CONF_ROOM_B] == OUTSIDE:
-            return {"base": "stairs_outside"}
-        return {}
+    _validate = staticmethod(validate_connection)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         rooms = self._rooms()

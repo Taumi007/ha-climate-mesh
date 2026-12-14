@@ -82,12 +82,55 @@ function linkPath(a, b, centre, laneX, sameFloor) {
   return `M${tx},${top.y + NODE_H} V${by} H${bx} V${bottom.y}`;
 }
 
+// Length of a path made of M/H/V commands (all that linkPath draws).
+function pathLength(d) {
+  let x = 0, y = 0, len = 0;
+  for (const [, cmd, rest] of d.matchAll(/([MHV])([^MHV]+)/g)) {
+    const v = rest.split(",").map(Number);
+    if (cmd === "M") [x, y] = v;
+    else if (cmd === "H") { len += Math.abs(v[0] - x); x = v[0]; }
+    else { len += Math.abs(v[0] - y); y = v[0]; }
+  }
+  return len;
+}
+
+// Warm or cold air on its way: dots following the connection lines, from the
+// running split into the rooms it reaches. Timed from the clock, so a redraw
+// does not restart them.
+function flowDots(flows, links) {
+  const out = [];
+  const now = performance.now();
+  for (const f of flows) {
+    const link = links.get(`${f.from}|${f.to}`) ?? links.get(`${f.to}|${f.from}`);
+    if (!link) continue;
+    const len = pathLength(link.d);
+    const dur = Math.max(1.2, len / 55);
+    const count = Math.max(2, Math.round(len / 45));
+    const reverse = link.start !== f.from;
+    for (let i = 0; i < count; i++) {
+      const delay = -((now / 1000 + (i * dur) / count) % dur);
+      out.push(h("span", {
+        class: `fdot ${f.mode}`,
+        style: {
+          offsetPath: `path("${link.d}")`,
+          animationDuration: `${dur}s`,
+          animationDelay: `${delay}s`,
+          animationDirection: reverse ? "reverse" : "normal",
+          opacity: String(Math.max(0.35, Math.min(1, f.share + 0.2))),
+        },
+      }));
+    }
+  }
+  return out.length ? h("div", { class: "flows" }, out) : null;
+}
+
 export function renderNet(panel, width) {
   const { desc, hass, t, fmt } = panel;
   const lay = layout(desc, width);
   const paths = { open: [], closed: [] };
   const floorOf = Object.fromEntries(desc.rooms.map((r) => [r.id, r.floor ?? "_none"]));
   let lane = 0;
+  const links = new Map();
   for (const c of desc.connections || []) {
     const a = lay.pos[c.a];
     const b = lay.pos[c.b];
@@ -95,7 +138,9 @@ export function renderNet(panel, width) {
     const sameFloor = floorOf[c.a] === floorOf[c.b];
     const laneX = sameFloor ? 0 : 8 + (lane++ % 3) * 6;
     const open = edgeOpen(hass, c);
-    paths[open ? "open" : "closed"].push(svg("path", { d: linkPath(a, b, lay.centre, laneX, sameFloor), class: open ? "open" : "closed" }));
+    const d = linkPath(a, b, lay.centre, laneX, sameFloor);
+    links.set(`${c.a}|${c.b}`, { d, start: a.y <= b.y ? c.a : c.b });
+    paths[open ? "open" : "closed"].push(svg("path", { d, class: open ? "open" : "closed" }));
   }
   const nodes = desc.rooms
     .filter((r) => lay.pos[r.id])
@@ -116,8 +161,10 @@ export function renderNet(panel, width) {
           info.served ? icon("transit-connection-variant") : null));
     });
   const labels = lay.labels.map((l) => h("div", { class: "flabel", style: { top: `${l.y + 4}px`, left: `${LANE}px` } }, l.name ?? t.no_floor));
+  const flows = panel.flowOn ? hass.states[desc.hub?.room_network]?.attributes?.flows ?? [] : [];
   return h("div", { class: "net", style: { width: `${lay.width}px`, height: `${lay.height}px` } },
     svg("svg", { width: lay.width, height: lay.height }, ...paths.closed, ...paths.open),
+    flows.length ? flowDots(flows, links) : null,
     labels,
     nodes);
 }

@@ -57,3 +57,24 @@ def test_exterior_door_counts_as_opening() -> None:
     graph = _graph()
     graph.edges[-1] = Edge("wohnen", OUTSIDE, EdgeKind.DOOR, True)
     assert "bad_eg" in graph.draught({"bad_eg"})
+
+
+def test_transfer_override_on_a_door() -> None:
+    graph = _graph()
+    graph.edges[0] = Edge("gang_eg", "bad_eg", EdgeKind.DOOR, True, transfer=0.2)
+    assert graph.reach("gang_eg", heating=True)["bad_eg"] == 0.2
+
+
+def test_transfer_override_on_stairs_keeps_the_ratio() -> None:
+    graph = _graph()
+    graph.edges[2] = Edge("gang_eg", "gang_og", EdgeKind.STAIRS, True, transfer=0.8)
+    assert abs(graph.reach("gang_eg", heating=True)["gang_og"] - 0.8) < 1e-9
+    against = graph.reach("gang_eg", heating=False)["gang_og"]
+    assert abs(against - 0.8 * 0.25 / 0.6) < 1e-9
+
+
+def test_reach_paths_name_the_previous_room() -> None:
+    paths = _graph().reach_paths("gang_eg", heating=True)
+    assert paths["bad_eg"] == (0.5, "gang_eg")
+    assert paths["schlaf_og"][1] == "gang_og"
+    assert "gang_eg" not in paths

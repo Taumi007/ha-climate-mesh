@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0-beta.5
+
+- **Einstellungen im Panel** (Zahnrad ganz rechts): alles aus dem
+  Konfigurationsdialog, übersichtlich nach Kategorien – Allgemein, Energie &
+  Preise, Fernwärme, Benachrichtigungen, Räume.
+  - Räume: Baum nach Etagen, angrenzende Räume eingerückt mit Durchlass.
+    Etagen, Räume (mit neuem HA-Bereich) und Verbindungen anlegen, ändern und
+    löschen. Beim Löschen eines Raums gehen seine Verbindungen, Presets und
+    Zeitplan-Einträge mit.
+  - Geräte eines Raums erscheinen erst, wenn sie hinzugefügt sind; seltene
+    Sensoren (CO₂, PM2.5, VOC, Radon, Ersatzsensoren) über „+“.
+  - Entitätsauswahl gefiltert nach Domäne und Geräteklasse, Entitäten des
+    Raum-Bereichs zuerst, mit aktuellem Wert.
+  - Preise: Quelle je Preis wählbar (Entität, fest, fest + Niedertarif) mit
+    dem gerade verwendeten Preis.
+  - Speichern warnt vor dem Neuladen und wartet, bis ClimateMesh wieder läuft.
+  - Felder und Texte kommen aus dem Konfigurationsdialog, beide bleiben gleich.
+- **Durchlass je Verbindung** (5–100 %): überschreibt Tür 50 %, Durchgang
+  70 %, Treppe 60 % (gegen den Luftstrom im selben Verhältnis weniger).
+- **Wärmefluss** im Netz (optional): Punkte wandern von laufenden Klimas die
+  Verbindungen entlang. Das Raumnetz-Attribut `flows` liefert die Daten.
+- Am Handy werden die Reiter zu einem Menü.
+
 ## 0.6.0-beta.4
 
 - **Zeitpläne**: neuer Reiter im Panel. Ein Zeitplan hat einen Namen, eine

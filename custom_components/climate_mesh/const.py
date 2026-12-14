@@ -16,6 +16,7 @@ CONF_ROOM_B: Final = "room_b"
 CONF_KIND: Final = "kind"
 CONF_CONTACT: Final = "contact"
 CONNECTION_KINDS: Final = ("door", "passage", "stairs")
+CONF_TRANSFER: Final = "transfer"  # % of warm/cold air passing a connection
 OUTSIDE: Final = "outside"
 
 # --- Hub options (house-wide) -------------------------------------------------

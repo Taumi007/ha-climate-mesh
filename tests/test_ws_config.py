@@ -1,0 +1,109 @@
+"""Settings tab websocket API: read and change the configuration."""
+
+from __future__ import annotations
+
+from homeassistant.core import HomeAssistant
+
+from .test_room_network import BAD, _setup, _states
+
+
+async def _call(client, **msg) -> dict:
+    await client.send_json_auto_id(msg)
+    return await client.receive_json()
+
+
+async def test_get_lists_rooms_and_connections(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass, kind="door")
+    client = await hass_ws_client(hass)
+    msg = await _call(client, type="climate_mesh/config/get")
+    assert msg["success"], msg
+    result = msg["result"]
+    assert result["entry_id"] == entry.entry_id
+    assert result["loaded"] is True
+    assert {r["name"] for r in result["rooms"]} == {"Gang EG", "Bad EG"}
+    (conn,) = result["connections"]
+    assert conn["data"]["kind"] == "door"
+
+
+async def test_room_add_rename_and_remove(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass, kind="door")
+    client = await hass_ws_client(hass)
+
+    msg = await _call(client, type="climate_mesh/config/room", name="Büro", data=BAD)
+    assert msg["success"], msg
+    new_id = msg["result"]["subentry_id"]
+    await hass.async_block_till_done()
+    assert entry.subentries[new_id].title == "Büro"
+    assert entry.subentries[new_id].data["radiator"]["climate"] == "climate.bad_radiator"
+
+    msg = await _call(
+        client, type="climate_mesh/config/room", subentry_id="bad", name="Bad", data=BAD
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    titles = {sub.title for sub in entry.subentries.values()}
+    assert "Gang EG ↔ Bad" in titles
+
+    msg = await _call(client, type="climate_mesh/config/room/remove", subentry_id="bad")
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    kinds = [sub.subentry_type for sub in entry.subentries.values()]
+    assert kinds.count("connection") == 0
+    assert "bad" not in entry.subentries
+
+
+async def test_room_validation_errors(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    msg = await _call(
+        client, type="climate_mesh/config/room", name="X", data={**BAD, "sensors": {}}
+    )
+    assert not msg["success"]
+    assert msg["error"]["code"] == "invalid"
+    msg = await _call(client, type="climate_mesh/config/room/remove", subentry_id="nope")
+    assert msg["error"]["code"] == "unknown_room"
+
+
+async def test_connection_add_update_remove(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass, kind="door")
+    client = await hass_ws_client(hass)
+    (conn_id,) = [s for s, sub in entry.subentries.items() if sub.subentry_type == "connection"]
+
+    msg = await _call(
+        client,
+        type="climate_mesh/config/connection",
+        subentry_id=conn_id,
+        data={"room_a": "gang", "room_b": "bad", "kind": "door", "transfer": 20},
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.subentries[conn_id].data["transfer"] == 20
+
+    msg = await _call(
+        client,
+        type="climate_mesh/config/connection",
+        data={"room_a": "gang", "room_b": "gang", "kind": "door"},
+    )
+    assert msg["error"]["code"] == "same_room"
+
+    msg = await _call(client, type="climate_mesh/config/connection/remove", subentry_id=conn_id)
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert conn_id not in entry.subentries
+
+
+async def test_get_describes_the_forms(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    msg = await _call(client, type="climate_mesh/config/get")
+    schema = msg["result"]["schema"]
+    sections = {f["name"]: f for f in schema["room"] if f.get("type") == "expandable"}
+    assert "heat_pump" in sections and "electric_heater" in sections
+    (kind,) = [f for f in schema["connection"] if f["name"] == "kind"]
+    assert kind["selector"]["select"]["options"] == ["door", "passage", "stairs"]
+    assert {f["name"] for f in schema["hub"]} >= {"outdoor", "energy", "notifications"}

@@ -384,11 +384,13 @@
             "room_a": "Room",
             "room_b": "Connected to",
             "kind": "Kind",
-            "contact": "Door contact"
+            "contact": "Door contact",
+            "transfer": "Air transfer"
           },
           "data_description": {
             "contact": "For doors: on means open. Without a contact the door counts as closed.",
-            "room_b": "Another room or the outside."
+            "room_b": "Another room or the outside.",
+            "transfer": "Share of warm or cold air passing this connection when open. Empty: door 50 %, passage 70 %, stairs 60 % with the flow."
           }
         },
         "reconfigure": {
@@ -398,11 +400,13 @@
             "room_a": "Room",
             "room_b": "Connected to",
             "kind": "Kind",
-            "contact": "Door contact"
+            "contact": "Door contact",
+            "transfer": "Air transfer"
           },
           "data_description": {
             "contact": "For doors: on means open. Without a contact the door counts as closed.",
-            "room_b": "Another room or the outside."
+            "room_b": "Another room or the outside.",
+            "transfer": "Share of warm or cold air passing this connection when open. Empty: door 50 %, passage 70 %, stairs 60 % with the flow."
           }
         }
       },

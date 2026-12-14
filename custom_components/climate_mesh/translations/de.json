@@ -384,11 +384,13 @@
             "room_a": "Raum",
             "room_b": "Verbunden mit",
             "kind": "Art",
-            "contact": "Türkontakt"
+            "contact": "Türkontakt",
+            "transfer": "Durchlass"
           },
           "data_description": {
             "contact": "Für Türen: an heißt offen. Ohne Kontakt gilt die Tür als geschlossen.",
-            "room_b": "Ein anderer Raum oder draußen."
+            "room_b": "Ein anderer Raum oder draußen.",
+            "transfer": "Anteil der Warm- oder Kaltluft, der durch die offene Verbindung kommt. Leer: Tür 50 %, Durchgang 70 %, Treppe 60 % mit dem Luftstrom."
           }
         },
         "reconfigure": {
@@ -398,11 +400,13 @@
             "room_a": "Raum",
             "room_b": "Verbunden mit",
             "kind": "Art",
-            "contact": "Türkontakt"
+            "contact": "Türkontakt",
+            "transfer": "Durchlass"
           },
           "data_description": {
             "contact": "Für Türen: an heißt offen. Ohne Kontakt gilt die Tür als geschlossen.",
-            "room_b": "Ein anderer Raum oder draußen."
+            "room_b": "Ein anderer Raum oder draußen.",
+            "transfer": "Anteil der Warm- oder Kaltluft, der durch die offene Verbindung kommt. Leer: Tür 50 %, Durchgang 70 %, Treppe 60 % mit dem Luftstrom."
           }
         }
       },

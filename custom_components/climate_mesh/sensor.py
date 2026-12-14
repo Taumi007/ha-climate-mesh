@@ -346,10 +346,17 @@ class RoomNetworkSensor(HubEntity, SensorEntity):
         ]
         edges = (
             [
-                {"a": e.a, "b": e.b, "kind": e.kind.value, "open": e.open, "name": e.name}
+                {
+                    "a": e.a,
+                    "b": e.b,
+                    "kind": e.kind.value,
+                    "open": e.open,
+                    "name": e.name,
+                    "transfer": e.transfer,
+                }
                 for e in graph.edges
             ]
             if graph is not None
             else []
         )
-        return {"nodes": nodes, "edges": edges}
+        return {"nodes": nodes, "edges": edges, "flows": hub.flows}

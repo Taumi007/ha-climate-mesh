@@ -19,6 +19,10 @@ eines einzigen **Master-Thermostats** und **Master-Hygrostats** erreicht.
 
 ## Konfiguration
 
+Alles lässt sich wahlweise unter *Einstellungen → Geräte & Dienste* oder im
+Panel unter dem **Zahnrad** (Reiter *Einstellungen*) einrichten – dort auch
+Etagen, Bereiche, Räume und Verbindungen anlegen und löschen.
+
 **Haus** (einmal): Außentemperatur, optional Außenfeuchte, Feinstaub außen,
 Wettervorhersage; Fernwärme (Leistung des Wärmezählers, Heizkreispumpe, Vor-
 und Rücklauftemperatur); Netz- und PV-Leistung; Strompreis, Einspeisevergütung,
@@ -108,7 +112,8 @@ liegt. Daraus folgt:
 
 * **Reichweite**: wie viel einer Klima in welchem Raum ankommt (Tür 50 %,
   Durchgang 70 %, Treppe heizend aufwärts 60 %, abwärts 25 %; kühlend
-  umgekehrt – Kälte sinkt). Ein Raum ohne eigene Klima kann über *Klima im
+  umgekehrt – Kälte sinkt). Je Verbindung lässt sich der **Durchlass** in %
+  selbst setzen, z. B. 20 % für eine Tür, durch die kaum Luft kommt. Ein Raum ohne eigene Klima kann über *Klima im
   Nachbarraum* mitversorgt werden; ist die Tür zu, heizt die Fernwärme.
 * **Durchzug**: hängen über offene Verbindungen zwei Räume mit offenem
   Fenster zusammen. Eine Klima heizt nicht durch ein offenes Fenster in einem
@@ -127,7 +132,17 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   Raumblatt: Betrieb, Solltemperaturen, Profil, Schatten/Aktiv, warum
   ClimateMesh was tut, Geräte, Messwerte und Verbindungen.
 * **Netz** – die Räume mit ihren Verbindungen; offene Türen durchgezogen,
-  geschlossene gestrichelt.
+  geschlossene gestrichelt. Optional **Wärmefluss zeigen**: Punkte wandern
+  von einer laufenden Klima die Linien entlang in die Räume, die sie erreicht
+  (orange heizen, blau kühlen; je blasser, desto weniger kommt an).
+* **Einstellungen** (Zahnrad ganz rechts) – links die Kategorien Allgemein,
+  Energie & Preise, Fernwärme, Benachrichtigungen und Räume. Unter *Räume*
+  die Etagen mit ihren Räumen und darunter die angrenzenden Räume mit
+  Durchlass. Geräte eines Raums (Heizkörper, Split-Klima, Elektroheizung,
+  Befeuchter, …) erscheinen erst, wenn sie hinzugefügt sind. Entitäten wählst
+  du aus einer gefilterten Liste, die des Raum-Bereichs zuerst. Speichern lädt
+  ClimateMesh neu (einige Sekunden); das Panel weist vorher darauf hin.
+  Am Handy werden die Reiter zu einem Menü.
 
 ## Entwicklung
 

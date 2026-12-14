@@ -99,6 +99,7 @@ from .const import (
     CONF_SETBACK_PRESET,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
+    CONF_TRANSFER,
     CONF_VOC,
     CONF_WINDOWS,
     CONTROL_ACTIVE,
@@ -168,6 +169,8 @@ from .schedules import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
 
+# A running split below this electrical power is idle: no air flow drawn.
+FLOW_MIN_POWER = 60.0
 # A split stops when a room it reaches this well has an open window.
 BLOCK_SHARE = 0.4
 
@@ -411,6 +414,7 @@ class ClimateMeshHub:
         self.connections: list[ConfigSubentry] = []
         self.levels: dict[str, int | None] = {}
         self.graph: RoomGraph | None = None
+        self.flows: list[dict[str, Any]] = []
         self.snapshot = HubSnapshot()
         self.heat_pump_model = HeatPumpModel()
         self.configuration: tuple = ()
@@ -521,6 +525,32 @@ class ClimateMeshHub:
                     control.observe(event.data["old_state"], event.data["new_state"], now)
         self.async_evaluate()
 
+    @staticmethod
+    def _flows(graph: RoomGraph, owners: list[RoomController]) -> list[dict[str, Any]]:
+        """Warm or cold air of running splits: one entry per hop of its best paths."""
+        flows = []
+        for owner in owners:
+            snap = owner.snapshot
+            state = snap.heat_pump_state
+            if state not in ("heat", "cool", "heat_cool", "auto"):
+                continue
+            power = snap.heat_pump_electric_power
+            if power is not None and power < FLOW_MIN_POWER:
+                continue  # on but idle
+            heating = state != "cool" and (snap.heat_pump_thermal_power or 0) >= 0
+            source = owner.subentry.subentry_id
+            for node, (share, parent) in graph.reach_paths(source, heating=heating).items():
+                flows.append(
+                    {
+                        "source": source,
+                        "from": parent,
+                        "to": node,
+                        "share": round(share, 2),
+                        "mode": "heat" if heating else "cool",
+                    }
+                )
+        return flows
+
     def _network_pass(self) -> None:
         """Draught, split reach into neighbouring rooms, and assisting splits."""
         if not self.connections:
@@ -535,7 +565,17 @@ class ClimateMeshHub:
             # A contact decides, also on stairs and passages with a door;
             # without one a door counts as closed, an opening as open.
             is_open = _is_on(self.hass, contact) if contact else kind is not EdgeKind.DOOR
-            edges.append(Edge(a, b, kind, is_open, sub.title))
+            transfer = sub.data.get(CONF_TRANSFER)
+            edges.append(
+                Edge(
+                    a,
+                    b,
+                    kind,
+                    is_open,
+                    sub.title,
+                    None if transfer is None else float(transfer) / 100,
+                )
+            )
         graph = RoomGraph(set(self.rooms), edges, self.levels)
         self.graph = graph
 
@@ -549,6 +589,7 @@ class ClimateMeshHub:
             room.snapshot.draught = rid in draught
 
         owners = [r for r in self.rooms.values() if "split" in r.controls]
+        self.flows = self._flows(graph, owners)
         reach = {
             o.subentry.subentry_id: (
                 graph.reach(o.subentry.subentry_id, heating=True),

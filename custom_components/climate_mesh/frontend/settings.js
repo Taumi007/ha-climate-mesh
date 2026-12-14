@@ -1,0 +1,775 @@
+// Settings view: everything the config flow offers, in the panel.
+//
+// Field lists come from the backend (`climate_mesh/config/get` → schema, the
+// same voluptuous schemas as the config flow) and labels from the
+// integration's translations, so the two never drift apart. Saving writes the
+// config entry; ClimateMesh then reloads, which the view waits for.
+import { h, icon } from "./util.js";
+
+const CATS = [
+  { key: "general", icon: "tune-variant", section: "outdoor" },
+  { key: "energy", icon: "cash-multiple", section: "energy" },
+  { key: "district", icon: "heating-coil", section: "district_heating" },
+  { key: "notify", icon: "bell-outline", section: "notifications" },
+  { key: "rooms", icon: "floor-plan" },
+];
+
+// Devices of a room: which fields of which section belong to them.
+const PARTS = [
+  { key: "sensors", icon: "thermometer", sec: "sensors", fixed: true,
+    fields: ["temperature", "humidity"],
+    extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon"] },
+  { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
+  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "nominal_power", "exponent", "manual_valve"],
+    present: (d) => !!(d.climate || d.valve || d.nominal_power) },
+  { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "power", "min_outdoor_temperature"],
+    present: (d) => !!d.climate },
+  { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "start_below"],
+    present: (d) => !!d.heater },
+  { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
+    present: (d) => !!d.humidifier },
+  { key: "purifier", icon: "air-purifier", sec: "air", fields: ["purifier"], present: (d) => !!d.purifier },
+  { key: "ventilation", icon: "fan", sec: "air", fields: ["ventilation"], present: (d) => !!d.ventilation?.length },
+];
+const KIND_ICON = { door: "door", passage: "door-open", stairs: "stairs" };
+const KIND_DEFAULT = { door: 50, passage: 70, stairs: 60 };
+const PRICES = [
+  { key: "electricity_price", entity: "electricity_price_entity", tou: true },
+  { key: "feed_in_tariff", entity: "feed_in_tariff_entity" },
+  { key: "district_heat_price", entity: "district_heat_price_entity" },
+];
+const TOU = ["low_tariff_price", "low_tariff_start", "low_tariff_end", "low_tariff_months"];
+const DOMAIN_ICON = {
+  sensor: "eye-outline", binary_sensor: "checkbox-blank-circle-outline", climate: "thermostat", switch: "toggle-switch-outline",
+  fan: "fan", humidifier: "air-humidifier", weather: "weather-partly-cloudy", schedule: "calendar-clock",
+  input_boolean: "toggle-switch-outline", input_number: "ray-vertex", number: "ray-vertex",
+};
+
+const clone = (v) => JSON.parse(JSON.stringify(v ?? {}));
+const empty = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const fields = (schema, name) => schema.find((f) => f.name === name)?.schema ?? [];
+
+export class SettingsView {
+  constructor(panel) {
+    this.panel = panel;
+    this.cfg = null;
+    this.res = {};
+    this.cat = "general";
+    this.sel = null; // {kind: "room"|"conn", id?: string, preset?: {...}}
+    this.level = 1; // phones: 1 categories, 2 room tree, 3 detail
+    this.draft = null;
+    this.dirty = false;
+    this.busy = null;
+    this.error = null;
+    this.armed = null; // delete button waiting for the second tap
+    this.shown = new Set(); // optional fields opened with "+"
+    this.added = new Set(); // device parts added but not yet filled
+    this.root = null;
+  }
+
+  get t() {
+    return this.panel.t;
+  }
+
+  get hass() {
+    return this.panel.hass;
+  }
+
+  // ── Data ────────────────────────────────────────────────────────────────
+  async load() {
+    const hass = this.hass;
+    const lang = hass.language || "en";
+    const tr = (category) =>
+      hass.callWS({ type: "frontend/get_translations", language: lang, category, integration: ["climate_mesh"] })
+        .then((r) => r.resources).catch(() => ({}));
+    const [cfg, areas, floors, ...res] = await Promise.all([
+      hass.callWS({ type: "climate_mesh/config/get" }),
+      hass.callWS({ type: "config/area_registry/list" }).catch(() => Object.values(hass.areas || {})),
+      hass.callWS({ type: "config/floor_registry/list" }).catch(() => Object.values(hass.floors || {})),
+      tr("options"), tr("config_subentries"), tr("selector"),
+    ]);
+    this.cfg = cfg;
+    this.areas = areas;
+    this.floors = [...floors].sort((a, b) => (b.level ?? -99) - (a.level ?? -99));
+    this.res = Object.assign({}, ...res);
+    if (!this.draft) this.startDraft();
+  }
+
+  async refresh() {
+    try {
+      await this.load();
+    } catch (err) {
+      this.error = String(err?.message ?? err);
+    }
+    this.rerender();
+  }
+
+  // Translation lookup with a readable fallback.
+  L(key, fallback) {
+    return this.res[`component.climate_mesh.${key}`] ?? fallback ?? key.split(".").pop().replace(/_/g, " ");
+  }
+
+  label(scope, sec, name) {
+    if (scope === "hub") return this.L(`options.step.init.sections.${sec}.data.${name}`, name);
+    if (scope === "conn") return this.L(`config_subentries.connection.step.user.data.${name}`, name);
+    return this.L(`config_subentries.room.step.user.sections.${sec}.data.${name}`, name);
+  }
+
+  help(scope, sec, name) {
+    const key = scope === "hub" ? `options.step.init.sections.${sec}.data_description.${name}`
+      : scope === "conn" ? `config_subentries.connection.step.user.data_description.${name}`
+        : `config_subentries.room.step.user.sections.${sec}.data_description.${name}`;
+    return this.res[`component.climate_mesh.${key}`] ?? "";
+  }
+
+  option(tk, value) {
+    return tk ? this.L(`selector.${tk}.options.${value}`, value) : value;
+  }
+
+  room(id) {
+    return this.cfg?.rooms.find((r) => r.id === id);
+  }
+
+  conn(id) {
+    return this.cfg?.connections.find((c) => c.id === id);
+  }
+
+  roomName(id) {
+    if (id === "outside") return this.t.outside;
+    return this.room(id)?.name ?? "?";
+  }
+
+  // ── Draft (what the open page edits) ───────────────────────────────────
+  startDraft() {
+    this.dirty = false;
+    this.error = null;
+    this.armed = null;
+    this.shown = new Set();
+    this.added = new Set();
+    this._mode = null;
+    if (this.cat !== "rooms") {
+      this.draft = clone(this.cfg?.options);
+      return;
+    }
+    if (this.sel?.kind === "room") {
+      const room = this.sel.id ? this.room(this.sel.id) : null;
+      const data = clone(room?.data);
+      for (const f of this.cfg.schema.room) if (f.type === "expandable") data[f.name] ??= {};
+      // A new room gets its own area (on the floor it was added to) by default.
+      this.draft = { name: room?.name ?? "", data, newArea: room ? null : { floor: this.sel.floor ?? null }, floorChange: null };
+    } else if (this.sel?.kind === "conn") {
+      const conn = this.sel.id ? this.conn(this.sel.id) : null;
+      this.draft = { data: clone(conn?.data ?? { kind: "door", ...this.sel.preset }) };
+    } else this.draft = null;
+  }
+
+  touch() {
+    this.dirty = true;
+    this.error = null;
+    this.rerender();
+  }
+
+  // Leaving a page with unsaved changes needs a decision first.
+  leave() {
+    if (!this.dirty) return true;
+    this.panel.toast(this.t.st_unsaved_first);
+    return false;
+  }
+
+  go(cat, sel = null, level = null) {
+    if (!this.leave()) return;
+    this.cat = cat;
+    this.sel = sel;
+    this.level = level ?? (cat === "rooms" ? (sel ? 3 : 2) : 3);
+    this.startDraft();
+    this.rerender();
+  }
+
+  // ── Rendering ───────────────────────────────────────────────────────────
+  // Rebuilt only by its own actions, not on every state change, so typing
+  // and open pickers are never interrupted.
+  render() {
+    this.root = h("div", { class: "st", dataset: { level: String(this.level) } });
+    if (!this.cfg) {
+      this.root.append(h("p", { class: "empty" }, this.error ?? this.t.loading));
+      this.refresh();
+      return this.root;
+    }
+    this.fill();
+    return this.root;
+  }
+
+  rerender() {
+    if (!this.root?.isConnected) return;
+    const scrolls = [...this.root.querySelectorAll(".st-col")].map((el) => el.scrollTop);
+    this.root.dataset.level = String(this.level);
+    this.root.replaceChildren();
+    this.fill();
+    [...this.root.querySelectorAll(".st-col")].forEach((el, i) => (el.scrollTop = scrolls[i] ?? 0));
+  }
+
+  fill() {
+    const flat = this.cat !== "rooms";
+    this.root.classList.toggle("flat", flat);
+    this.root.append(this.categories());
+    if (!flat) this.root.append(this.tree());
+    this.root.append(this.detail());
+  }
+
+  categories() {
+    const t = this.t;
+    return h("nav", { class: "st-col st-cats" },
+      h("div", { class: "st-title" }, t.settings),
+      CATS.map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
+        icon(c.icon),
+        h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
+        icon("chevron-right", "ico chev"))));
+  }
+
+  back(level) {
+    return h("button", { class: "st-back", onclick: () => { if (this.leave()) { this.level = level; this.rerender(); } } },
+      icon("chevron-left"), level === 1 ? this.t.settings : this.t.st_cat_rooms);
+  }
+
+  // Rooms grouped by floor, each with the connections it starts.
+  tree() {
+    const t = this.t;
+    const areaFloor = new Map(this.areas.map((a) => [a.area_id, a.floor_id]));
+    const groups = [...this.floors.map((f) => ({ id: f.floor_id, name: f.name })), { id: null, name: t.no_floor }];
+    const out = [this.back(1)];
+    const active = (kind, id) => this.sel?.kind === kind && this.sel.id === id;
+    for (const g of groups) {
+      const rooms = this.cfg.rooms.filter((r) => (areaFloor.get(r.data.area) ?? null) === g.id)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (!rooms.length && g.id === null) continue;
+      out.push(h("h4", {}, g.name, h("span", { class: "grow" }),
+        h("button", { class: "mini", title: t.st_add_room, onclick: () => this.go("rooms", { kind: "room", floor: g.id }) }, icon("plus"))));
+      if (!rooms.length) out.push(h("div", { class: "st-none" }, t.st_floor_empty));
+      for (const r of rooms) {
+        out.push(h("button", { class: `st-node ${active("room", r.id) ? "active" : ""}`, onclick: () => this.go("rooms", { kind: "room", id: r.id }) },
+          h("span", { class: "grow name" }, r.name),
+          h("span", { class: "devs" }, PARTS.filter((p) => !p.fixed && p.present?.(r.data[p.sec] ?? {})).map((p) => icon(p.icon)))));
+        for (const c of this.cfg.connections.filter((c) => c.data.room_a === r.id || (c.data.room_b === r.id && !this.room(c.data.room_a)))) {
+          const other = c.data.room_a === r.id ? c.data.room_b : c.data.room_a;
+          const pct = c.data.transfer ?? KIND_DEFAULT[c.data.kind];
+          out.push(h("button", { class: `st-node child ${active("conn", c.id) ? "active" : ""}`, onclick: () => this.go("rooms", { kind: "conn", id: c.id }) },
+            icon(KIND_ICON[c.data.kind] ?? "door"), h("span", { class: "grow name" }, this.roomName(other)),
+            h("span", { class: `pct ${c.data.transfer ? "own" : ""}` }, `${pct} %`)));
+        }
+      }
+    }
+    out.push(h("div", { class: "st-addrow" },
+      h("button", { class: "chip act", onclick: () => this.addFloor() }, icon("plus"), t.st_add_floor),
+      h("button", { class: "chip act", onclick: () => this.go("rooms", { kind: "room" }) }, icon("plus"), t.st_add_room),
+      h("button", { class: "chip act", disabled: !this.cfg.rooms.length,
+        onclick: () => this.go("rooms", { kind: "conn", preset: this.sel?.kind === "room" && this.sel.id ? { room_a: this.sel.id } : {} }) },
+      icon("plus"), t.st_add_conn)));
+    return h("div", { class: "st-col st-tree" }, out);
+  }
+
+  detail() {
+    const body = h("div", { class: "st-inner" });
+    if (this.cat === "rooms") body.append(this.back(2));
+    else body.append(this.back(1));
+    if (this.busy) body.append(h("div", { class: "st-note busy" }, h("ha-circular-progress", { indeterminate: true, size: "small" }), this.busy));
+    let page;
+    if (this.cat === "rooms" && this.sel?.kind === "room") page = this.roomPage();
+    else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
+    else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
+    else page = this.hubPage();
+    body.append(...page.filter(Boolean));
+    return h("div", { class: "st-col st-detail" }, body);
+  }
+
+  // Header with name and the save bar (the reload warning lives here).
+  head(title, sub, extra = []) {
+    const t = this.t;
+    return [
+      h("div", { class: "st-head" },
+        h("div", { class: "grow" }, h("h2", {}, title), sub ? h("div", { class: "muted small" }, sub) : null),
+        ...extra),
+      this.error ? h("div", { class: "st-note bad" }, icon("alert-circle-outline"), this.error) : null,
+      this.dirty ? h("div", { class: "st-note save" },
+        icon("information-outline"), h("span", { class: "grow" }, t.st_reload_warning),
+        h("button", { class: "chip act", onclick: () => { this.startDraft(); this.rerender(); } }, t.st_discard),
+        h("button", { class: "chip act primary", disabled: !!this.busy, onclick: () => this.save() }, icon("content-save-outline"), t.st_save)) : null,
+    ];
+  }
+
+  // ── House-wide pages ───────────────────────────────────────────────────
+  hubPage() {
+    const t = this.t;
+    const cat = CATS.find((c) => c.key === this.cat);
+    const sec = cat.section;
+    const schema = fields(this.cfg.schema.hub, sec);
+    const data = (this.draft[sec] ??= {});
+    const out = this.head(t[`st_cat_${cat.key}`], t[`st_cat_${cat.key}_sub`]);
+    if (sec === "energy") return [...out, ...this.energyPage(schema, data)];
+    out.push(this.card(cat.icon, this.L(`options.step.init.sections.${sec}.name`, t[`st_cat_${cat.key}`]),
+      schema.map((f) => this.field("hub", sec, f, data))));
+    return out;
+  }
+
+  energyPage(schema, data) {
+    const t = this.t;
+    const by = Object.fromEntries(schema.map((f) => [f.name, f]));
+    const f = (name) => this.field("hub", "energy", by[name], data);
+    const out = [this.card("flash", t.st_power, [f("grid_power"), f("pv_power")])];
+    for (const p of PRICES) {
+      const mode = data[p.entity] ? "entity" : p.tou && !empty(data.low_tariff_price) ? "tou" : (this._mode?.[p.key] ?? "fixed");
+      const modes = ["entity", "fixed", ...(p.tou ? ["tou"] : [])];
+      const set = (m) => {
+        (this._mode ??= {})[p.key] = m;
+        if (m !== "entity") delete data[p.entity];
+        if (m !== "tou" && p.tou) for (const k of TOU) delete data[k];
+        if (m === "entity") this.shown.add(`energy.${p.entity}`);
+        this.touch();
+      };
+      const live = this.panel.desc?.hub?.[p.key];
+      const st = live && this.hass.states[live];
+      const now = st && !["unknown", "unavailable"].includes(st.state)
+        ? h("span", { class: "pill ok" }, `${t.st_now} ${Number(st.state).toLocaleString(this.hass.language, { maximumFractionDigits: 4 })} €/kWh`) : null;
+      const body = [
+        h("div", { class: "st-field" }, h("label", {}, t.st_source),
+          h("div", { class: "segment small" }, modes.map((m) => h("button", { class: mode === m ? "active" : "", onclick: () => set(m) }, t[`st_src_${m}`])))),
+      ];
+      if (mode === "entity") body.push(f(p.entity), this.field("hub", "energy", by[p.key], data, t.st_fallback));
+      else body.push(f(p.key));
+      if (mode === "tou") body.push(...TOU.map(f));
+      out.push(this.card(p.key === "district_heat_price" ? "radiator" : p.key === "feed_in_tariff" ? "transmission-tower-export" : "transmission-tower-import",
+        this.label("hub", "energy", p.key), body, null, now));
+    }
+    out.push(this.card("solar-power", t.st_pv, [f("pv_bonus"), f("pv_export_threshold")]));
+    return out;
+  }
+
+  // ── Room page ───────────────────────────────────────────────────────────
+  roomPage() {
+    const t = this.t;
+    const d = this.draft;
+    const isNew = !this.sel.id;
+    const schema = this.cfg.schema.room;
+    const area = this.areas.find((a) => a.area_id === d.data.area);
+    const floorId = d.newArea ? d.newArea.floor : d.floorChange ? d.floorChange.floor : area?.floor_id;
+    const floor = this.floors.find((f) => f.floor_id === floorId);
+    const out = this.head(d.name || t.st_new_room, floor ? floor.name : t.no_floor, isNew ? [] : [this.deleteButton(t.st_delete_room, () => this.removeRoom())]);
+
+    // Name, area and floor
+    const nameInput = h("input", { class: "text grow", value: d.name, placeholder: t.st_room_name,
+      oninput: (e) => { d.name = e.target.value; this.dirty = true; }, onchange: () => this.touch() });
+    const areaSel = h("select", { class: "text grow", onchange: (e) => {
+      const v = e.target.value;
+      d.floorChange = null;
+      if (v === "__new") {
+        d.newArea = { floor: this.sel.floor ?? this.floors[0]?.floor_id ?? null };
+        delete d.data.area;
+      } else {
+        d.newArea = null;
+        if (v) d.data.area = v;
+        else delete d.data.area;
+      }
+      this.touch();
+    } },
+    h("option", { value: "" }, t.st_no_area),
+    h("option", { value: "__new", selected: !!d.newArea }, t.st_new_area),
+    this.areas.slice().sort((a, b) => a.name.localeCompare(b.name)).map((a) =>
+      h("option", { value: a.area_id, selected: a.area_id === d.data.area }, a.name)));
+    const floorSel = (area || d.newArea) ? h("select", { class: "text grow", onchange: (e) => {
+      const v = e.target.value || null;
+      if (d.newArea) d.newArea.floor = v;
+      else d.floorChange = v === (area.floor_id ?? null) ? null : { area: area.area_id, floor: v };
+      this.touch();
+    } },
+    h("option", { value: "" }, t.no_floor),
+    this.floors.map((f) => h("option", { value: f.floor_id, selected: f.floor_id === floorId }, f.name))) : null;
+    out.push(this.card("home-outline", t.room, [
+      this.row(t.st_room_name, nameInput),
+      this.row(this.L("config_subentries.room.step.user.data.area", "Area"), areaSel, d.newArea ? t.st_new_area_hint : t.st_area_hint),
+      floorSel ? this.row(t.st_floor, floorSel) : null,
+    ]));
+
+    // Device strip: present parts highlighted, others to add
+    const present = (p) => p.fixed || this.added.has(p.key) || (p.present ? p.present(d.data[p.sec] ?? {}) : p.fields.some((n) => !empty(d.data[p.sec]?.[n])));
+    out.push(h("div", { class: "st-strip" }, PARTS.map((p) => h("button", {
+      class: `st-comp ${present(p) ? "on" : "off"}`,
+      onclick: () => {
+        if (present(p)) this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        else { this.added.add(p.key); this.rerender(); this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      },
+    }, icon(present(p) ? p.icon : "plus"), t[`st_part_${p.key}`]))));
+
+    for (const p of PARTS) {
+      if (!present(p)) continue;
+      const sec = d.data[p.sec];
+      const secSchema = fields(schema, p.sec);
+      const by = Object.fromEntries(secSchema.map((f) => [f.name, f]));
+      let body;
+      if (p.key === "radiator") body = this.radiatorBody(sec, by);
+      else {
+        body = p.fields.map((n) => by[n] && this.field("room", p.sec, by[n], sec));
+        if (p.extras) {
+          const extra = p.extras.filter((n) => !empty(sec[n]) || this.shown.has(`${p.sec}.${n}`));
+          body.push(...extra.map((n) => this.field("room", p.sec, by[n], sec)));
+          const more = p.extras.filter((n) => !extra.includes(n));
+          if (more.length) body.push(h("div", { class: "chips st-more" }, more.map((n) =>
+            h("button", { class: "chip", onclick: () => { this.shown.add(`${p.sec}.${n}`); this.rerender(); } }, icon("plus"), this.label("room", p.sec, n)))));
+        }
+      }
+      const hint = p.key === "electric_heater" ? this.L("config_subentries.room.step.user.sections.electric_heater.description", "") : "";
+      out.push(this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, ...body],
+        p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, null, p.key));
+    }
+
+    // Connections of this room
+    if (!isNew) {
+      const conns = this.cfg.connections.filter((c) => c.data.room_a === this.sel.id || c.data.room_b === this.sel.id);
+      out.push(this.card("transit-connection-variant", t.st_connections, [
+        conns.length ? null : h("div", { class: "hint" }, t.st_no_connections),
+        ...conns.map((c) => {
+          const other = c.data.room_a === this.sel.id ? c.data.room_b : c.data.room_a;
+          return h("button", { class: "item", onclick: () => this.go("rooms", { kind: "conn", id: c.id }) },
+            icon(KIND_ICON[c.data.kind]), h("span", { class: "txt" }, this.roomName(other),
+              h("span", { class: "sub" }, `${this.option("connection_kind", c.data.kind)} · ${t.st_transfer} ${c.data.transfer ?? KIND_DEFAULT[c.data.kind]} %${c.data.transfer ? "" : ` (${t.st_default})`}`)),
+            icon("chevron-right"));
+        }),
+        h("button", { class: "chip act", onclick: () => this.go("rooms", { kind: "conn", preset: { room_a: this.sel.id } }) }, icon("plus"), t.st_add_conn),
+      ]));
+    }
+
+    // Advanced: quiet hours, schedule entity
+    const sched = d.data.schedule;
+    const open = this.shown.has("advanced");
+    out.push(h("button", { class: "st-advanced", onclick: () => { open ? this.shown.delete("advanced") : this.shown.add("advanced"); this.rerender(); } },
+      icon(open ? "chevron-down" : "chevron-right"), t.st_advanced));
+    if (open) out.push(this.card("clock-outline", this.L("config_subentries.room.step.user.sections.schedule.name", t.st_advanced),
+      fields(schema, "schedule").map((f) => this.field("room", "schedule", f, sched))));
+    return out;
+  }
+
+  radiatorBody(sec, by) {
+    const t = this.t;
+    const kind = sec.climate ? "smart" : (sec.manual_valve ?? "valve");
+    const set = (k) => {
+      if (k === "smart") { this.shown.add("radiator.smart"); sec.manual_valve = "valve"; }
+      else { this.shown.delete("radiator.smart"); delete sec.climate; delete sec.valve; sec.manual_valve = k; }
+      this.touch();
+    };
+    const shownKind = this.shown.has("radiator.smart") ? "smart" : kind;
+    const rows = [h("div", { class: "st-field" }, h("label", {}, t.st_rad_kind),
+      h("div", { class: "segment small" }, [["smart", t.st_rad_smart], ["valve", t.st_rad_valve], ["thermostat_head", t.st_rad_head]].map(([k, l]) =>
+        h("button", { class: shownKind === k ? "active" : "", onclick: () => set(k) }, l))))];
+    const names = shownKind === "smart" ? ["climate", "valve", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
+    rows.push(...names.map((n) => this.field("room", "radiator", by[n], sec)));
+    if (shownKind !== "smart") rows.push(h("div", { class: "hint" }, t.st_rad_manual_hint));
+    return rows;
+  }
+
+  // ── Connection page ─────────────────────────────────────────────────────
+  connPage() {
+    const t = this.t;
+    const d = this.draft.data;
+    const isNew = !this.sel.id;
+    const rooms = this.cfg.rooms.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const pick = (key, withOutside) => h("select", { class: "text grow", onchange: (e) => { d[key] = e.target.value; this.touch(); } },
+      h("option", { value: "", disabled: true, selected: !d[key] }, t.st_choose),
+      rooms.map((r) => h("option", { value: r.id, selected: d[key] === r.id }, r.name)),
+      withOutside ? h("option", { value: "outside", selected: d[key] === "outside" }, t.outside) : null);
+    const title = d.room_a && d.room_b ? `${this.roomName(d.room_a)} ↔ ${this.roomName(d.room_b)}` : t.st_new_conn;
+    const out = this.head(title, this.option("connection_kind", d.kind), isNew ? [] : [this.deleteButton(t.st_delete_conn, () => this.removeConn())]);
+    const schema = this.cfg.schema.connection;
+    const by = Object.fromEntries(schema.map((f) => [f.name, f]));
+    const pct = d.transfer ?? KIND_DEFAULT[d.kind];
+    out.push(this.card(KIND_ICON[d.kind] ?? "door", t.st_connection, [
+      this.row(this.label("conn", "", "room_a"), pick("room_a", false)),
+      this.row(this.label("conn", "", "room_b"), pick("room_b", true), this.help("conn", "", "room_b")),
+      h("div", { class: "st-field" }, h("label", {}, this.label("conn", "", "kind")),
+        h("div", { class: "segment small" }, ["door", "passage", "stairs"].map((k) =>
+          h("button", { class: d.kind === k ? "active" : "", onclick: () => { d.kind = k; this.touch(); } }, icon(KIND_ICON[k]), this.option("connection_kind", k))))),
+      this.field("conn", "", by.contact, d),
+      this.field("conn", "", by.transfer, d, null, h("div", { class: "st-bar" }, h("span", { style: { width: `${pct}%` } }), h("b", {}, `${pct} %${d.transfer ? "" : ` · ${t.st_default}`}`))),
+    ]));
+    return out;
+  }
+
+  deleteButton(label, action) {
+    const t = this.t;
+    const armed = this.armed === label;
+    return h("button", { class: `chip act danger`, disabled: !!this.busy, onclick: () => {
+      if (!armed) { this.armed = label; this.rerender(); return; }
+      this.armed = null;
+      action();
+    } }, icon("delete-outline"), armed ? t.st_confirm_delete : label);
+  }
+
+  // ── Generic pieces ──────────────────────────────────────────────────────
+  card(ic, title, body, onRemove = null, extra = null, part = null) {
+    return h("section", { class: "st-card", dataset: part ? { part } : {} },
+      h("div", { class: "st-ch" }, icon(ic), h("b", { class: "grow" }, title), extra,
+        onRemove ? h("button", { class: "icon-btn", title: this.t.st_remove, onclick: onRemove }, icon("close")) : null),
+      h("div", { class: "st-cb" }, body));
+  }
+
+  row(label, control, help = "") {
+    return h("div", { class: "st-field" }, h("label", {}, label), h("div", { class: "ctl" }, control), help ? h("div", { class: "help" }, help) : null);
+  }
+
+  // One schema field: entity picker, number, time, choice, text or object.
+  field(scope, sec, f, data, labelOverride = null, below = null) {
+    if (!f) return null;
+    const sel = f.selector ?? {};
+    const name = f.name;
+    const label = (labelOverride ?? this.label(scope, sec, name)) + (f.required ? " *" : "");
+    const help = this.help(scope, sec, name);
+    const set = (v, redraw = true) => {
+      if (empty(v)) delete data[name];
+      else data[name] = v;
+      if (redraw) this.touch();
+      else this.dirty = true;
+    };
+    let ctl;
+    if (sel.entity) ctl = this.entityControl(sel.entity, data[name], set);
+    else if (sel.number) {
+      const n = sel.number;
+      ctl = h("div", { class: "num" },
+        h("input", { class: "text", type: "number", inputmode: "decimal", step: n.step === "any" ? "any" : n.step, min: n.min, max: n.max,
+          value: data[name] ?? "", placeholder: f.default ?? "",
+          onchange: (e) => set(e.target.value === "" ? null : Number(e.target.value)) }),
+        n.unit_of_measurement ? h("span", { class: "muted" }, n.unit_of_measurement) : null);
+    } else if (sel.time !== undefined) {
+      ctl = h("input", { class: "text time", type: "time", value: String(data[name] ?? f.default ?? "").slice(0, 5),
+        onchange: (e) => set(e.target.value ? `${e.target.value}:00` : null) });
+    } else if (sel.select) {
+      const s = sel.select;
+      const opts = s.options.map((o) => (typeof o === "string" ? { value: o, label: this.option(s.translation_key, o) } : o));
+      const cur = data[name] ?? f.default;
+      if (s.multiple) {
+        const list = Array.isArray(cur) ? cur : [];
+        ctl = h("div", { class: "chips" }, opts.map((o) => h("button", { class: `chip ${list.includes(o.value) ? "active" : ""}`,
+          onclick: () => set(list.includes(o.value) ? list.filter((v) => v !== o.value) : [...list, o.value]) }, o.label)));
+      } else if (opts.length <= 3) {
+        ctl = h("div", { class: "segment small" }, opts.map((o) => h("button", { class: cur === o.value ? "active" : "", onclick: () => set(o.value) }, o.label)));
+      } else {
+        ctl = h("select", { class: "text grow", onchange: (e) => set(e.target.value) }, opts.map((o) => h("option", { value: o.value, selected: o.value === cur }, o.label)));
+      }
+    } else if (sel.object !== undefined) {
+      const text = empty(data[name]) ? "" : JSON.stringify(data[name], null, 2);
+      ctl = h("textarea", { class: "text", rows: 3, placeholder: '{"priority": "high"}', value: text,
+        onchange: (e) => {
+          const v = e.target.value.trim();
+          if (!v) return set(null);
+          try { set(JSON.parse(v)); } catch { this.error = this.t.st_bad_json; this.rerender(); }
+        } });
+    } else {
+      ctl = h("input", { class: "text grow", value: data[name] ?? "", placeholder: f.default ?? "",
+        onchange: (e) => set(e.target.value.trim() || null) });
+    }
+    return h("div", { class: "st-field" }, h("label", {}, label), h("div", { class: "ctl" }, ctl, below), help ? h("div", { class: "help" }, help) : null);
+  }
+
+  entityControl(conf, value, set) {
+    const t = this.t;
+    if (conf.multiple) {
+      const list = Array.isArray(value) ? value : [];
+      return h("div", { class: "multi" },
+        list.map((id, i) => this.pickerButton(id, conf, (v) => set(v ? list.map((x, j) => (j === i ? v : x)) : list.filter((_, j) => j !== i)), true)),
+        h("button", { class: "st-addent", onclick: () => this.openPicker(conf, null, (v) => v && set([...list, v])) }, icon("plus"), t.st_add_entity));
+    }
+    return this.pickerButton(value, conf, set, true);
+  }
+
+  pickerButton(id, conf, set, removable) {
+    const t = this.t;
+    const st = id && this.hass.states[id];
+    if (!id) return h("button", { class: "picker empty", onclick: () => this.openPicker(conf, null, set) }, icon("magnify"), h("span", { class: "grow" }, t.st_pick_entity));
+    return h("div", { class: "picker" },
+      h("button", { class: "pmain", onclick: () => this.openPicker(conf, id, set) },
+        icon(DOMAIN_ICON[id.split(".")[0]] ?? "shape-outline"),
+        h("span", { class: "pname" }, st?.attributes.friendly_name ?? id),
+        h("span", { class: "pval" }, this.value(st)),
+        h("span", { class: "eid" }, id)),
+      removable ? h("button", { class: "rm", title: t.st_remove, onclick: () => set(null) }, icon("close")) : null);
+  }
+
+  value(st) {
+    if (!st) return this.t.st_missing;
+    const unit = st.attributes.unit_of_measurement;
+    const v = st.state;
+    if (["unavailable", "unknown"].includes(v)) return v;
+    if (unit) return `${v} ${unit}`;
+    return this.hass.formatEntityState?.(st) ?? v;
+  }
+
+  // Entities that fit the selector; the room's own area first.
+  candidates(conf, query) {
+    const hass = this.hass;
+    const domains = conf.domain ?? null;
+    const classes = conf.device_class ?? null;
+    const areaId = this.cat === "rooms" && this.sel?.kind === "room" ? this.draft?.data?.area : null;
+    const q = (query || "").toLowerCase().trim();
+    const reg = hass.entities || {};
+    const devs = hass.devices || {};
+    const list = [];
+    for (const [id, st] of Object.entries(hass.states)) {
+      const domain = id.split(".")[0];
+      if (domains && !domains.includes(domain)) continue;
+      if (classes && !classes.includes(st.attributes.device_class)) continue;
+      const entry = reg[id];
+      if (entry?.platform === "climate_mesh") continue;
+      const name = st.attributes.friendly_name ?? id;
+      if (q && !`${name} ${id}`.toLowerCase().includes(q)) continue;
+      const area = entry?.area_id ?? devs[entry?.device_id]?.area_id ?? null;
+      list.push({ id, name, st, here: !!areaId && area === areaId });
+    }
+    list.sort((a, b) => (b.here - a.here) || a.name.localeCompare(b.name));
+    return list.slice(0, 200);
+  }
+
+  openPicker(conf, current, set) {
+    const t = this.t;
+    let query = "";
+    const listEl = h("div", { class: "list" });
+    const fillList = () => {
+      const items = this.candidates(conf, query);
+      const out = [];
+      let lastHere = null;
+      for (const c of items) {
+        if (c.here !== lastHere && items.some((i) => i.here)) {
+          out.push(h("div", { class: "st-group" }, c.here ? t.st_in_room : t.st_other));
+          lastHere = c.here;
+        }
+        out.push(h("button", { class: `item ${c.id === current ? "selected" : ""}`, onclick: () => { this.panel.select(null); set(c.id); } },
+          icon(DOMAIN_ICON[c.id.split(".")[0]] ?? "shape-outline"),
+          h("span", { class: "txt" }, c.name, h("span", { class: "sub" }, c.id)),
+          h("span", { class: "val" }, this.value(c.st))));
+      }
+      listEl.replaceChildren(...(out.length ? out : [h("div", { class: "hint", style: { padding: "12px" } }, t.st_no_match)]));
+    };
+    const input = h("input", { class: "text grow", type: "search", placeholder: t.st_search, oninput: (e) => { query = e.target.value; fillList(); } });
+    fillList();
+    const filter = [...(conf.domain ?? []), ...(conf.device_class ?? [])].join(" · ");
+    this.panel.openOverlay({
+      static: true,
+      header: () => [h("div", { class: "stitle" }, h("b", {}, t.st_pick_entity), filter ? h("span", { class: "muted small" }, filter) : null),
+        h("button", { class: "icon-btn", title: t.close, onclick: () => this.panel.select(null) }, icon("close"))],
+      body: () => [input, listEl],
+      focus: () => { if (!this.panel.hasAttribute("narrow")) setTimeout(() => input.focus(), 50); },
+    });
+  }
+
+  // ── Saving ──────────────────────────────────────────────────────────────
+  async save() {
+    const t = this.t;
+    const hass = this.hass;
+    this.error = null;
+    try {
+      if (this.cat !== "rooms") {
+        this.busy = t.st_saving;
+        this.rerender();
+        await hass.callWS({ type: "climate_mesh/config/hub", options: this.draft });
+      } else if (this.sel.kind === "room") {
+        const d = this.draft;
+        if (!d.name.trim()) throw { code: "name_required" };
+        if (!d.data.sensors?.temperature) throw { code: "temperature_required" };
+        this.busy = t.st_saving;
+        this.rerender();
+        if (d.newArea) {
+          const area = await hass.callWS({ type: "config/area_registry/create", name: d.name.trim(), ...(d.newArea.floor ? { floor_id: d.newArea.floor } : {}) });
+          d.data.area = area.area_id;
+          d.newArea = null;
+        } else if (d.floorChange) {
+          await hass.callWS({ type: "config/area_registry/update", area_id: d.floorChange.area, floor_id: d.floorChange.floor });
+        }
+        const res = await hass.callWS({ type: "climate_mesh/config/room", name: d.name.trim(), data: d.data, ...(this.sel.id ? { subentry_id: this.sel.id } : {}) });
+        this.sel = { kind: "room", id: res.subentry_id };
+      } else {
+        const d = this.draft.data;
+        if (!d.room_a || !d.room_b) throw { code: "rooms_required" };
+        this.busy = t.st_saving;
+        this.rerender();
+        const res = await hass.callWS({ type: "climate_mesh/config/connection", data: d, ...(this.sel.id ? { subentry_id: this.sel.id } : {}) });
+        this.sel = { kind: "conn", id: res.subentry_id };
+      }
+    } catch (err) {
+      this.busy = null;
+      this.error = this.errorText(err);
+      this.rerender();
+      return;
+    }
+    await this.afterChange();
+  }
+
+  async removeRoom() {
+    await this.change({ type: "climate_mesh/config/room/remove", subentry_id: this.sel.id }, null);
+  }
+
+  async removeConn() {
+    const room = this.conn(this.sel.id)?.data.room_a;
+    await this.change({ type: "climate_mesh/config/connection/remove", subentry_id: this.sel.id }, room ? { kind: "room", id: room } : null);
+  }
+
+  async change(msg, next) {
+    this.busy = this.t.st_saving;
+    this.rerender();
+    try {
+      await this.hass.callWS(msg);
+    } catch (err) {
+      this.busy = null;
+      this.error = this.errorText(err);
+      this.rerender();
+      return;
+    }
+    this.sel = next;
+    if (!next) this.level = 2;
+    await this.afterChange();
+  }
+
+  // ClimateMesh reloads after every change; wait until it answers again.
+  async afterChange() {
+    this.busy = this.t.st_reloading;
+    this.dirty = false;
+    this.rerender();
+    const until = Date.now() + 45000;
+    await new Promise((r) => setTimeout(r, 1500));
+    while (Date.now() < until) {
+      try {
+        const cfg = await this.hass.callWS({ type: "climate_mesh/config/get" });
+        if (cfg.loaded) break;
+      } catch {
+        // still reloading
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    this.busy = null;
+    this.draft = null;
+    await this.load().catch(() => {});
+    this.startDraft();
+    this.panel.toast(this.t.st_saved);
+    this.panel.load();
+    this.rerender();
+  }
+
+  errorText(err) {
+    const t = this.t;
+    const code = err?.code;
+    if (code === "invalid") return `${t.st_err_invalid}: ${err.message}`;
+    if (t[`st_err_${code}`]) return t[`st_err_${code}`];
+    const scope = this.cat !== "rooms" ? "options" : this.sel?.kind === "conn" ? "config_subentries.connection" : "config_subentries.room";
+    const known = this.res[`component.climate_mesh.${scope}.error.${code}`];
+    if (known) return known;
+    return `${t.st_err_generic}: ${err?.message ?? code ?? err}`;
+  }
+
+  async addFloor() {
+    const t = this.t;
+    const name = window.prompt(t.st_floor_name);
+    if (!name?.trim()) return;
+    const level = this.floors.length ? Math.max(...this.floors.map((f) => f.level ?? 0)) + 1 : 0;
+    try {
+      await this.hass.callWS({ type: "config/floor_registry/create", name: name.trim(), level });
+      await this.load();
+    } catch (err) {
+      this.error = this.errorText(err);
+    }
+    this.rerender();
+  }
+}

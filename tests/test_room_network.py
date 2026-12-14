@@ -214,3 +214,22 @@ async def test_websocket_describes_the_house(hass: HomeAssistant, hass_ws_client
     (conn,) = result["connections"]
     assert conn["a"] == "gang" and conn["b"] == "bad"
     assert conn["kind"] == "door" and conn["contact"] == "binary_sensor.bad_door"
+
+
+async def test_running_split_reports_heat_flow(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "800"})
+    await _setup(hass)
+    flows = hass.states.get("sensor.climatemesh_room_network").attributes["flows"]
+    assert flows == [{"source": "gang", "from": "gang", "to": "bad", "share": 0.7, "mode": "heat"}]
+
+
+async def test_idle_split_reports_no_flow(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "20"})
+    await _setup(hass)
+    assert hass.states.get("sensor.climatemesh_room_network").attributes["flows"] == []
