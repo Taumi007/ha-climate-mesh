@@ -153,6 +153,7 @@ from .core import actuation, air_quality, psychro
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
+from .core.heat_load import calculate, design_load
 from .core.heat_pump import HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
 from .core.radiator import (
@@ -166,6 +167,7 @@ from .core.radiator import (
 )
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
+from .heat_load import HeatLoadStore
 from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
@@ -259,6 +261,10 @@ class RoomSnapshot:
     # Estimated heat (W, negative when cooling) a neighbour's split brings in,
     # by room name. Not part of heat_supply.
     neighbour_heat: dict[str, float] = field(default_factory=dict)
+    # Calculated heat loss (core/heat_load.py): now and at design conditions.
+    heat_loss: float | None = None
+    heat_loss_design: dict[str, Any] | None = None
+    heat_loss_now: dict[str, Any] | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -436,6 +442,8 @@ class ClimateMeshHub:
         self._unsubs.append(self.presets.add_listener(self._presets_changed))
         self.schedules = ScheduleStore(hass, entry.entry_id)
         self._unsubs.append(self.schedules.add_listener(self.async_evaluate))
+        self.heat_load = HeatLoadStore(hass, entry.entry_id)
+        self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
 
     @callback
     def _presets_changed(self) -> None:
@@ -561,6 +569,30 @@ class ClimateMeshHub:
                     }
                 )
         return flows
+
+    def design_inside(self) -> dict[str, float]:
+        """Design inside temperature of every room: its comfort setpoint."""
+        return {rid: self.presets.get(rid, COMFORT)[0] for rid in self.rooms}
+
+    def _heat_load_pass(self) -> None:
+        """Calculated heat loss of every room with an envelope, now and at design."""
+        store = self.heat_load
+        if not store.rooms:
+            return
+        outdoor = self.snapshot.outdoor_temperature
+        temps = {rid: r.snapshot.temperature for rid, r in self.rooms.items()}
+        defaults = self.design_inside()
+        for rid, room in self.rooms.items():
+            data = store.rooms.get(rid)
+            if data is None:
+                continue
+            snap = room.snapshot
+            snap.heat_loss_design = design_load(rid, store.rooms, store.house, defaults).as_dict()
+            if snap.temperature is None or outdoor is None:
+                continue
+            now = calculate(data, store.house, snap.temperature, outdoor, temps)
+            snap.heat_loss = round(now.total)
+            snap.heat_loss_now = now.as_dict()
 
     def _network_pass(self) -> None:
         """Draught, split reach into neighbouring rooms, and assisting splits."""
@@ -811,6 +843,7 @@ class ClimateMeshHub:
                 )
 
         self._network_pass()
+        self._heat_load_pass()
 
         for room in self.rooms.values():
             room.advise_radiator()

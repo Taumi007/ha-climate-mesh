@@ -508,6 +508,9 @@
       "heat_supply": {
         "name": "Heat supply"
       },
+      "heat_loss": {
+        "name": "Heat loss"
+      },
       "demand": {
         "name": "Demand",
         "state": {

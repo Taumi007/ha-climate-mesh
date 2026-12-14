@@ -1,0 +1,468 @@
+"""Room heat load, simplified after EN 12831-1.
+
+Transmission: every element of the room's envelope loses U × A × (θi − θj)
+to what lies behind it (outdoors, the ground, an unheated space, a fixed
+temperature or another room). Exterior elements get a thermal-bridge
+surcharge ΔU. Ventilation: 0.34 Wh/(m³·K) × air changes per hour × volume ×
+(θi − θe).
+
+U values come from the house's constructions: either a value the user knows
+(a window's Uw) or layers (thickness / λ) plus the surface resistances of
+EN ISO 6946. Extra layers on a known value (insulation laid behind a window
+shutter) add their resistance to 1/U.
+
+Pure Python: the coordinator feeds it live temperatures, the panel's editor
+asks it for previews.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+AIR_HEAT = 0.34  # Wh/(m³·K): heat capacity of air per hour
+
+KINDS = ("wall", "window", "door", "ceiling", "floor", "roof")
+ADJACENT = ("outside", "ground", "unheated", "fixed", "room")
+# Inner surface resistance by direction of heat flow (EN ISO 6946), m²K/W.
+RSI = {"wall": 0.13, "window": 0.13, "door": 0.13, "ceiling": 0.10, "roof": 0.10, "floor": 0.17}
+RSE_OUTSIDE = 0.04
+
+DEFAULT_HOUSE: dict[str, Any] = {
+    "design_outdoor": -12.0,  # Norm-Außentemperatur
+    "ground": 10.0,  # soil under the house, all year
+    "bridge": 0.10,  # thermal-bridge surcharge on exterior elements, W/(m²K)
+    "unheated": 0.5,  # temperature factor b of unheated spaces
+    "constructions": [],
+}
+DEFAULT_DESIGN_INSIDE = 20.0
+DEFAULT_AIR_CHANGE = 0.5
+
+# Materials: thermal conductivity λ in W/(m·K), or a fixed resistance R
+# (air layers). The panel names them; ``custom`` takes the user's λ.
+MATERIALS: dict[str, dict[str, float]] = {
+    "plaster_inside": {"lambda": 0.70},
+    "plaster_outside": {"lambda": 0.87},
+    "brick_solid": {"lambda": 0.80},
+    "brick_hollow_old": {"lambda": 0.50},
+    "brick_insulating": {"lambda": 0.15},
+    "wood_wool_board": {"lambda": 0.09},
+    "concrete": {"lambda": 2.30},
+    "screed": {"lambda": 1.40},
+    "fill": {"lambda": 0.25},
+    "wood": {"lambda": 0.13},
+    "gypsum_board": {"lambda": 0.25},
+    "mineral_wool": {"lambda": 0.040},
+    "eps": {"lambda": 0.035},
+    "xps": {"lambda": 0.035},
+    "wood_fibre": {"lambda": 0.045},
+    "air_layer": {"r": 0.17},
+    "custom": {},
+}
+
+# Starting points for the editor; the user adapts thicknesses.
+TEMPLATES: dict[str, dict[str, Any]] = {
+    "ext_wall_brick_wwb": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 300},
+            {"material": "wood_wool_board", "d": 50},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "int_wall_hollow_brick": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 120},
+            {"material": "plaster_inside", "d": 15},
+        ],
+    },
+    "timber_joist_ceiling": {
+        "kind": "ceiling",
+        "layers": [
+            {"material": "wood", "d": 24},
+            {"material": "fill", "d": 80},
+            {"material": "wood", "d": 24},
+            {"material": "plaster_inside", "d": 20},
+        ],
+    },
+    "window_wood_1960": {"kind": "window", "u": 2.8, "layers": []},
+    "window_wood_1960_wool": {
+        "kind": "window",
+        "u": 2.8,
+        "layers": [
+            {"material": "air_layer", "d": 30},
+            {"material": "mineral_wool", "d": 30},
+        ],
+    },
+    "window_double_glazing": {"kind": "window", "u": 1.3, "layers": []},
+    "door_wood_old": {"kind": "door", "u": 3.0, "layers": []},
+    "slab_concrete": {
+        "kind": "floor",
+        "layers": [
+            {"material": "screed", "d": 50},
+            {"material": "concrete", "d": 160},
+        ],
+    },
+}
+
+MAX_CONSTRUCTIONS = 64
+MAX_ELEMENTS = 80
+MAX_LAYERS = 12
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+class HeatLoadError(ValueError):
+    """Data the calculation refuses; ``code`` names the problem for the panel."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+
+
+# --- Parsing ------------------------------------------------------------------
+
+
+def _num(value: Any, lo: float, hi: float, what: str, default: float | None = None) -> float:
+    if value is None or value == "":
+        if default is None:
+            raise HeatLoadError("missing", what)
+        return default
+    try:
+        v = float(value)
+    except (TypeError, ValueError) as err:
+        raise HeatLoadError("not_a_number", what) from err
+    if not math.isfinite(v) or not lo <= v <= hi:
+        raise HeatLoadError("out_of_range", f"{what} {lo}…{hi}")
+    return v
+
+
+def _opt(value: Any, lo: float, hi: float, what: str) -> float | None:
+    if value is None or value == "":
+        return None
+    return _num(value, lo, hi, what)
+
+
+def _id(value: Any, what: str) -> str:
+    if not isinstance(value, str) or not _ID.match(value):
+        raise HeatLoadError("bad_id", what)
+    return value
+
+
+def _name(value: Any) -> str:
+    return str(value or "").strip()[:60]
+
+
+def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Validated house-wide data; missing values get the defaults."""
+    data = data or {}
+    out = {
+        "design_outdoor": _num(
+            data.get("design_outdoor"), -40, 10, "design_outdoor", DEFAULT_HOUSE["design_outdoor"]
+        ),
+        "ground": _num(data.get("ground"), -5, 20, "ground", DEFAULT_HOUSE["ground"]),
+        "bridge": _num(data.get("bridge"), 0, 0.5, "bridge", DEFAULT_HOUSE["bridge"]),
+        "unheated": _num(data.get("unheated"), 0, 1, "unheated", DEFAULT_HOUSE["unheated"]),
+        "constructions": [],
+    }
+    constructions = data.get("constructions") or []
+    if not isinstance(constructions, list) or len(constructions) > MAX_CONSTRUCTIONS:
+        raise HeatLoadError("too_many", "constructions")
+    seen: set[str] = set()
+    for i, c in enumerate(constructions):
+        if not isinstance(c, Mapping):
+            raise HeatLoadError("invalid", f"construction {i}")
+        cid = _id(c.get("id"), f"construction {i}")
+        if cid in seen:
+            raise HeatLoadError("duplicate_id", cid)
+        seen.add(cid)
+        kind = c.get("kind")
+        if kind not in KINDS:
+            raise HeatLoadError("bad_kind", cid)
+        layers = c.get("layers") or []
+        if not isinstance(layers, list) or len(layers) > MAX_LAYERS:
+            raise HeatLoadError("too_many", f"layers of {cid}")
+        parsed_layers = [_parse_layer(layer, cid) for layer in layers]
+        u = _opt(c.get("u"), 0.05, 10, f"U of {cid}")
+        if u is None and not parsed_layers:
+            raise HeatLoadError("no_u", cid)
+        out["constructions"].append(
+            {
+                "id": cid,
+                "name": _name(c.get("name")) or cid,
+                "kind": kind,
+                "u": u,
+                "layers": parsed_layers,
+            }
+        )
+    return out
+
+
+def _parse_layer(layer: Any, cid: str) -> dict[str, Any]:
+    if not isinstance(layer, Mapping):
+        raise HeatLoadError("invalid", f"layer of {cid}")
+    material = layer.get("material")
+    if material not in MATERIALS:
+        raise HeatLoadError("bad_material", f"{cid}: {material}")
+    d = _num(layer.get("d"), 1, 2000, f"thickness in {cid}")
+    out: dict[str, Any] = {"material": material, "d": d}
+    lam = _opt(layer.get("lambda"), 0.01, 5, f"λ in {cid}")
+    if material == "custom" and lam is None:
+        raise HeatLoadError("missing", f"λ in {cid}")
+    if lam is not None and lam != MATERIALS[material].get("lambda"):
+        out["lambda"] = lam
+    return out
+
+
+def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict[str, Any]:
+    """Validated heat-load data of one room."""
+    data = data or {}
+    constructions = {c["id"] for c in house["constructions"]}
+    out: dict[str, Any] = {
+        "design_temp": _opt(data.get("design_temp"), 5, 30, "design_temp"),
+        "area": _num(data.get("area"), 0.5, 500, "area"),
+        "height": _num(data.get("height"), 1.5, 10, "height"),
+        "air_change": _num(data.get("air_change"), 0, 5, "air_change", DEFAULT_AIR_CHANGE),
+        "elements": [],
+    }
+    elements = data.get("elements") or []
+    if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
+        raise HeatLoadError("too_many", "elements")
+    ids: set[str] = set()
+    for i, e in enumerate(elements):
+        if not isinstance(e, Mapping):
+            raise HeatLoadError("invalid", f"element {i}")
+        eid = _id(e.get("id"), f"element {i}")
+        if eid in ids:
+            raise HeatLoadError("duplicate_id", eid)
+        ids.add(eid)
+        construction = e.get("construction")
+        if construction not in constructions:
+            raise HeatLoadError("unknown_construction", eid)
+        adjacent = e.get("adjacent", "outside")
+        if adjacent not in ADJACENT:
+            raise HeatLoadError("bad_adjacent", eid)
+        el: dict[str, Any] = {
+            "id": eid,
+            "name": _name(e.get("name")),
+            "construction": construction,
+            "adjacent": adjacent,
+            "count": int(_num(e.get("count"), 1, 50, f"count of {eid}", 1)),
+        }
+        area = _opt(e.get("area"), 0.01, 500, f"area of {eid}")
+        width = _opt(e.get("width"), 0.05, 50, f"width of {eid}")
+        height = _opt(e.get("height"), 0.05, 20, f"height of {eid}")
+        if area is None and (width is None or height is None):
+            raise HeatLoadError("no_area", eid)
+        if area is None:
+            el["width"], el["height"] = width, height
+        else:
+            el["area"] = area
+        if adjacent == "room":
+            el["room"] = str(e.get("room") or "")
+            if not el["room"]:
+                raise HeatLoadError("no_room", eid)
+            # Design temperature of that side, e.g. a cold attic room.
+            if e.get("temperature") not in (None, ""):
+                el["temperature"] = _num(e.get("temperature"), -30, 40, f"temperature of {eid}")
+        if adjacent == "fixed":
+            el["temperature"] = _num(e.get("temperature"), -30, 40, f"temperature of {eid}")
+        if adjacent == "unheated" and e.get("factor") not in (None, ""):
+            el["factor"] = _num(e.get("factor"), 0, 1, f"factor of {eid}")
+        if e.get("within"):
+            el["within"] = str(e["within"])
+        out["elements"].append(el)
+    for el in out["elements"]:
+        if "within" in el and (el["within"] not in ids or el["within"] == el["id"]):
+            raise HeatLoadError("bad_within", el["id"])
+    return out
+
+
+# --- U values -----------------------------------------------------------------
+
+
+def layer_resistance(layer: Mapping[str, Any]) -> float:
+    material = MATERIALS.get(layer["material"], {})
+    if "r" in material and "lambda" not in layer:
+        return material["r"]
+    lam = layer.get("lambda", material.get("lambda"))
+    return (layer["d"] / 1000.0) / lam if lam else 0.0
+
+
+def u_value(construction: Mapping[str, Any], exterior: bool = True) -> float:
+    """U in W/(m²K). ``exterior``: the far side is outdoors (or the ground)."""
+    layers = sum(layer_resistance(layer) for layer in construction.get("layers", []))
+    if construction.get("u"):
+        return 1.0 / (1.0 / construction["u"] + layers)
+    rsi = RSI.get(construction.get("kind", "wall"), 0.13)
+    rse = RSE_OUTSIDE if exterior else rsi
+    return 1.0 / (rsi + layers + rse)
+
+
+# --- Calculation --------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class ElementResult:
+    id: str
+    name: str
+    construction: str
+    kind: str
+    adjacent: str
+    area: float  # net, after the openings inside it
+    u: float  # incl. thermal-bridge surcharge
+    temperature: float  # behind the element
+    loss: float  # W
+
+
+@dataclass(slots=True)
+class HeatLoadResult:
+    inside: float
+    outdoor: float
+    volume: float
+    transmission: float  # W
+    ventilation: float  # W
+    elements: list[ElementResult] = field(default_factory=list)
+    # Coefficients for comparing with a measurement, W/K:
+    h_outside: float = 0.0  # to the outdoor temperature: outside, b × unheated
+    h_ventilation: float = 0.0
+    h_rooms: dict[str, float] = field(default_factory=dict)  # per neighbour room
+    h_other: float = 0.0  # ground and fixed temperatures
+
+    @property
+    def total(self) -> float:
+        return self.transmission + self.ventilation
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "inside": round(self.inside, 1),
+            "outdoor": round(self.outdoor, 1),
+            "volume": round(self.volume, 1),
+            "total": round(self.total),
+            "transmission": round(self.transmission),
+            "ventilation": round(self.ventilation),
+            "h_outside": round(self.h_outside, 2),
+            "h_ventilation": round(self.h_ventilation, 2),
+            "h_rooms": {k: round(v, 2) for k, v in self.h_rooms.items()},
+            "h_other": round(self.h_other, 2),
+            "elements": [
+                {
+                    "id": e.id,
+                    "name": e.name,
+                    "construction": e.construction,
+                    "kind": e.kind,
+                    "adjacent": e.adjacent,
+                    "area": round(e.area, 2),
+                    "u": round(e.u, 3),
+                    "temperature": round(e.temperature, 1),
+                    "loss": round(e.loss),
+                }
+                for e in self.elements
+            ],
+        }
+
+
+def gross_area(el: Mapping[str, Any]) -> float:
+    one = el["area"] if "area" in el else el["width"] * el["height"]
+    return one * el.get("count", 1)
+
+
+def calculate(
+    room: Mapping[str, Any],
+    house: Mapping[str, Any],
+    inside: float,
+    outdoor: float,
+    room_temps: Mapping[str, float | None],
+    design: bool = False,
+) -> HeatLoadResult:
+    """Heat loss of ``room`` at ``inside`` / ``outdoor`` (°C).
+
+    ``room_temps``: temperatures of the neighbour rooms the elements name;
+    a neighbour without one counts as being at ``inside`` (no flow). With
+    ``design`` an element's own design temperature of its neighbour wins.
+    """
+    constructions = {c["id"]: c for c in house["constructions"]}
+    openings: dict[str, float] = {}
+    for el in room["elements"]:
+        if "within" in el:
+            openings[el["within"]] = openings.get(el["within"], 0.0) + gross_area(el)
+    volume = room["area"] * room["height"]
+    h_vent = AIR_HEAT * room["air_change"] * volume
+    result = HeatLoadResult(
+        inside=inside,
+        outdoor=outdoor,
+        volume=volume,
+        transmission=0.0,
+        ventilation=h_vent * (inside - outdoor),
+        h_ventilation=h_vent,
+    )
+    for el in room["elements"]:
+        c = constructions[el["construction"]]
+        adjacent = el["adjacent"]
+        exterior = adjacent in ("outside", "ground")
+        u = u_value(c, exterior=exterior)
+        if adjacent in ("outside", "ground", "unheated"):
+            u += house["bridge"]
+        area = max(0.0, gross_area(el) - openings.get(el["id"], 0.0))
+        if adjacent == "outside":
+            temp = outdoor
+            result.h_outside += u * area
+        elif adjacent == "unheated":
+            b = el.get("factor", house["unheated"])
+            temp = inside - b * (inside - outdoor)
+            result.h_outside += u * area * b
+        elif adjacent == "ground":
+            temp = house["ground"]
+            result.h_other += u * area
+        elif adjacent == "fixed":
+            temp = el["temperature"]
+            result.h_other += u * area
+        else:
+            other = room_temps.get(el["room"])
+            if design and "temperature" in el:
+                other = el["temperature"]
+            temp = inside if other is None else other
+            result.h_rooms[el["room"]] = result.h_rooms.get(el["room"], 0.0) + u * area
+        loss = u * area * (inside - temp)
+        result.transmission += loss
+        result.elements.append(
+            ElementResult(
+                id=el["id"],
+                name=el["name"],
+                construction=c["id"],
+                kind=c["kind"],
+                adjacent=adjacent,
+                area=area,
+                u=u,
+                temperature=temp,
+                loss=loss,
+            )
+        )
+    return result
+
+
+def design_temps(rooms: Mapping[str, Mapping[str, Any]], default: Mapping[str, float]) -> dict:
+    """Design inside temperature of every room: its own or ``default[room]``."""
+    temps = dict(default)
+    for room_id, data in rooms.items():
+        if data.get("design_temp") is not None:
+            temps[room_id] = data["design_temp"]
+    return temps
+
+
+def design_load(
+    room_id: str,
+    rooms: Mapping[str, Mapping[str, Any]],
+    house: Mapping[str, Any],
+    default_inside: Mapping[str, float],
+) -> HeatLoadResult:
+    """Heat load at the design outdoor temperature, neighbours at theirs."""
+    temps = design_temps(rooms, default_inside)
+    inside = temps.get(room_id, DEFAULT_DESIGN_INSIDE)
+    return calculate(rooms[room_id], house, inside, house["design_outdoor"], temps, design=True)

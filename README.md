@@ -49,6 +49,7 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
 | Wärmeleistung Split-Klima, COP, Wärmekosten | Elektrische Leistung × geschätzter COP; Grenzkosten inkl. PV-Überschuss |
 | Wärmeleistung Heizkörper | EN 442 aus Vor-/Rücklauf, sonst Anteil am Wärmezähler |
 | Wärmezufuhr | Summe aller Quellen |
+| Wärmeverlust | Berechneter Verlust jetzt (Heizlast-Editor), Attribute: Heizlast bei Norm-Außentemperatur, Verlust nach außen in W/K, Deckung durch die Wärmezufuhr |
 | Bedarf | Heizen / Kühlen / Keiner, mit Begründung |
 | Empfohlene Quelle | Günstigste verfügbare Quelle, mit Begründung und allen Optionen |
 | Luftqualität, Lüften empfohlen | CO₂, PM2.5, VOC, Radon |
@@ -146,6 +147,14 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   ClimateMesh neu (einige Sekunden); das Panel weist vorher darauf hin.
   Das Raumblatt zeigt die Wärmezufuhr je Quelle (Anteil) und bei den Geräten
   ihre Auslastung; Kacheln und Netz-Knoten die gesamte Wärmezufuhr.
+* **Heizlast** (Einstellungen, nur am Desktop) – vereinfacht nach EN 12831.
+  Einmal die Bauteile des Hauses anlegen (Schichten mit Dicke und λ, oder ein
+  bekannter U-Wert wie beim Fenster, auch mit Zusatzschichten wie Dämmung im
+  Fensterladen; Vorlagen helfen), dann je Raum Fläche, Höhe, Luftwechsel und
+  die Hüllflächen mit ihrem Nachbarn (Außenluft, Erdreich, unbeheizt, feste
+  Temperatur oder ein anderer Raum). Fenster und Türen werden von ihrer Wand
+  abgezogen. Das Ergebnis: Heizlast bei Norm-Außentemperatur, Verlust jetzt
+  und Verlust nach außen in W/K. Gespeichert ohne Neuladen.
 
 ## Entwicklung
 

@@ -393,7 +393,8 @@ export class RoomSheet {
     const neighbour = Object.entries(a.neighbour || {});
     const total = num(s.state);
     const present = SOURCES.filter(([key]) => sources[key]);
-    if (!present.length && !neighbour.length) return null;
+    const loss = this.heatLoss(room, total);
+    if (!present.length && !neighbour.length && !loss) return null;
     const hp = state(this.hass, room.entities.heat_pump_thermal_power);
     const cop = num(state(this.hass, room.entities.heat_pump_cop)?.state);
     const how = {
@@ -423,7 +424,26 @@ export class RoomSheet {
           h("span", { class: "swatch" }),
           icon("transit-connection-variant"),
           h("div", { class: "txt" }, h("span", {}, `${t.from_neighbour} ${name}`), h("span", { class: "sub" }, t.neighbour_estimate)),
-          h("span", { class: "val muted" }, `≈ ${fmt(w, 0, " W")}`)))));
+          h("span", { class: "val muted" }, `≈ ${fmt(w, 0, " W")}`))),
+        loss));
+  }
+
+  // Calculated heat loss (heat-load editor) next to the supply.
+  heatLoss(room, supply) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const s = state(this.hass, room.entities.heat_loss);
+    const now = num(s?.state);
+    const design = s?.attributes?.design;
+    if (now === null && !design) return null;
+    const cov = s.attributes.coverage;
+    const sub = [design ? `${t.hl_at} ${fmt(design.outdoor, 0, " °C")}: ${fmt(design.total, 0, " W")}` : null,
+      cov !== null && cov !== undefined && supply ? `${t.hl_coverage} ${cov} %` : null].filter(Boolean).join(" · ");
+    return h("button", { class: "item", onclick: () => moreInfo(this.p, room.entities.heat_loss) },
+      h("span", { class: "swatch" }),
+      icon("home-export-outline"),
+      h("div", { class: "txt" }, h("span", {}, t.hl_loss_calc), sub ? h("span", { class: "sub" }, sub) : null),
+      h("span", { class: "val muted" }, now === null ? "–" : `≈ ${fmt(now, 0, " W")}`));
   }
 
   // A radiator set by hand: a plain valve (%) or a thermostatic head (level).

@@ -263,3 +263,66 @@ async def test_websocket_names_the_outdoor_entities(hass: HomeAssistant, hass_ws
     await client.send_json_auto_id({"type": "climate_mesh/get"})
     msg = await client.receive_json()
     assert msg["result"]["outdoor"]["temperature"] == HUB_OPTIONS["outdoor"]["outdoor_temperature"]
+
+
+async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    house = {
+        "design_outdoor": -12,
+        "constructions": [
+            {
+                "id": "wall",
+                "name": "Außenwand",
+                "kind": "wall",
+                "layers": [
+                    {"material": "brick_hollow_old", "d": 300},
+                    {"material": "wood_wool_board", "d": 50},
+                ],
+            },
+            {"id": "win", "name": "Holzfenster", "kind": "window", "u": 2.8},
+        ],
+    }
+    await client.send_json_auto_id({"type": "climate_mesh/heat_load/house", "house": house})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["u"]["win"]["exterior"] == 2.8
+
+    room = {
+        "area": 12,
+        "height": 2.6,
+        "elements": [
+            {"id": "e1", "construction": "wall", "area": 10},
+            {"id": "e2", "construction": "win", "width": 1.2, "height": 1.4, "within": "e1"},
+        ],
+    }
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heat_load/preview", "room_id": "gang", "data": room}
+    )
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["design"]["outdoor"] == -12
+    assert msg["result"]["now"]["outdoor"] == -4.7
+
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heat_load/room", "room_id": "gang", "data": room}
+    )
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.state.name == "LOADED"
+    state = hass.states.get("sensor.gang_eg_heat_loss")
+    assert state is not None
+    assert float(state.state) > 0
+    assert state.attributes["design"]["total"] > float(state.state)  # colder at design
+
+    # A construction still in use cannot go.
+    await client.send_json_auto_id(
+        {
+            "type": "climate_mesh/heat_load/house",
+            "house": {**house, "constructions": house["constructions"][:1]},
+        }
+    )
+    msg = await client.receive_json()
+    assert msg["error"]["code"] == "unknown_construction"

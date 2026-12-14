@@ -1,0 +1,70 @@
+"""Heat-load data: the house's constructions and every room's envelope.
+
+Stored in ``.storage`` like presets and schedules, so the panel's editor
+saves without reloading ClimateMesh. The calculation itself lives in
+``core/heat_load.py``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN
+from .core.heat_load import HeatLoadError, parse_house, parse_room
+
+STORAGE_VERSION = 1
+SAVE_DELAY = 2.0
+
+
+class HeatLoadStore:
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.heat_load"
+        )
+        self.house: dict[str, Any] = parse_house(None)
+        self.rooms: dict[str, dict[str, Any]] = {}
+        self._listeners: list[Callable[[], None]] = []
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        try:
+            self.house = parse_house(data.get("house"))
+        except HeatLoadError:
+            self.house = parse_house(None)
+        self.rooms = {}
+        for room_id, room in (data.get("rooms") or {}).items():
+            try:
+                self.rooms[str(room_id)] = parse_room(room, self.house)
+            except HeatLoadError:
+                continue  # a construction it used is gone; drop rather than fail
+
+    def _save(self) -> None:
+        self._store.async_delay_save(lambda: {"house": self.house, "rooms": self.rooms}, SAVE_DELAY)
+        for listener in list(self._listeners):
+            listener()
+
+    def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)
+
+    def set_house(self, data: dict[str, Any]) -> None:
+        house = parse_house(data)
+        # Rooms must still validate against the new constructions.
+        rooms = {room_id: parse_room(room, house) for room_id, room in self.rooms.items()}
+        self.house, self.rooms = house, rooms
+        self._save()
+
+    def set_room(self, room_id: str, data: dict[str, Any] | None) -> None:
+        if data is None:
+            self.rooms.pop(room_id, None)
+        else:
+            self.rooms[room_id] = parse_room(data, self.house)
+        self._save()
+
+    def forget_room(self, room_id: str) -> None:
+        if self.rooms.pop(room_id, None) is not None:
+            self._save()

@@ -70,6 +70,30 @@ def _heat_sources(s: RoomSnapshot) -> dict[str, Any]:
     }
 
 
+def _summary(result: dict[str, Any] | None) -> dict[str, Any] | None:
+    if result is None:
+        return None
+    keys = ("total", "transmission", "ventilation", "inside", "outdoor")
+    return {k: result[k] for k in keys}
+
+
+def _heat_loss(s: RoomSnapshot) -> dict[str, Any]:
+    """Calculated loss now and at design conditions, and how well supply covers it."""
+    now = s.heat_loss_now
+    return {
+        "design": _summary(s.heat_loss_design),
+        "now": _summary(now),
+        # W/K, to compare with a measurement
+        "h_outside": now["h_outside"] if now else None,
+        "h_ventilation": now["h_ventilation"] if now else None,
+        "coverage": (
+            round(s.heat_supply / s.heat_loss * 100)
+            if s.heat_supply is not None and s.heat_loss and s.heat_loss > 0
+            else None
+        ),
+    }
+
+
 ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
     RoomSensorDescription(
         key="served_by",
@@ -190,6 +214,16 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         value_fn=lambda s: _round(s.heat_supply, 0),
         attrs_fn=_heat_sources,
         # Every room: one without own heating still gets heat from a neighbour.
+    ),
+    RoomSensorDescription(
+        key="heat_loss",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: s.heat_loss,
+        attrs_fn=_heat_loss,
+        # Every room: the envelope is entered in the panel without a reload.
     ),
     RoomSensorDescription(
         key="demand",

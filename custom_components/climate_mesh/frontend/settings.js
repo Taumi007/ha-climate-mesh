@@ -4,6 +4,7 @@
 // same voluptuous schemas as the config flow) and labels from the
 // integration's translations, so the two never drift apart. Saving writes the
 // config entry; ClimateMesh then reloads, which the view waits for.
+import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
 import { h, icon } from "./util.js";
 
@@ -15,6 +16,7 @@ const CATS = [
   { key: "rooms", icon: "floor-plan" },
   { key: "presets", icon: "tune-vertical", live: true },
   { key: "schedules", icon: "calendar-clock", live: true },
+  { key: "heat_load", icon: "home-thermometer-outline", desktop: true },
 ];
 
 // Devices of a room: which fields of which section belong to them.
@@ -68,6 +70,7 @@ export class SettingsView {
     this.shown = new Set(); // optional fields opened with "+"
     this.added = new Set(); // device parts added but not yet filled
     this.root = null;
+    this.hl = new HeatLoadView(this);
   }
 
   // Presets and schedules apply at once and follow the live states.
@@ -155,6 +158,11 @@ export class SettingsView {
     this.shown = new Set();
     this.added = new Set();
     this._mode = null;
+    if (this.cat === "heat_load") {
+      this.draft = null;
+      this.hl.startDraft();
+      return;
+    }
     if (this.cat !== "rooms") {
       this.draft = clone(this.cfg?.options);
       return;
@@ -186,6 +194,7 @@ export class SettingsView {
 
   go(cat, sel = null, level = null) {
     if (!this.leave()) return;
+    if (cat === "heat_load" && this.cat !== "heat_load") this.hl.data = null; // fresh results
     this.cat = cat;
     this.sel = sel;
     this.level = level ?? (cat === "rooms" ? (sel ? 3 : 2) : 3);
@@ -210,17 +219,24 @@ export class SettingsView {
   rerender() {
     if (!this.root?.isConnected) return;
     const scrolls = [...this.root.querySelectorAll(".st-col")].map((el) => el.scrollTop);
+    // Inputs with a data-k keep the focus across a redraw (live previews).
+    const active = this.root.getRootNode().activeElement;
+    const focusKey = this.root.contains(active) ? active.dataset?.k : null;
     this.root.dataset.level = String(this.level);
     this.root.replaceChildren();
     this.fill();
     [...this.root.querySelectorAll(".st-col")].forEach((el, i) => (el.scrollTop = scrolls[i] ?? 0));
+    if (focusKey) this.root.querySelector(`[data-k="${focusKey}"]`)?.focus({ preventScroll: true });
   }
 
   fill() {
-    const flat = this.cat !== "rooms";
+    const heat = this.cat === "heat_load" && !this.panel.hasAttribute("narrow");
+    const flat = this.cat !== "rooms" && !heat;
     this.root.classList.toggle("flat", flat);
+    this.root.classList.toggle("hl", heat);
     this.root.append(this.categories());
-    if (!flat) this.root.append(this.tree());
+    if (heat) this.root.append(this.hl.tree());
+    else if (!flat) this.root.append(this.tree());
     this.root.append(this.detail());
   }
 
@@ -228,7 +244,7 @@ export class SettingsView {
     const t = this.t;
     return h("nav", { class: "st-col st-cats" },
       h("div", { class: "st-title" }, t.settings),
-      CATS.map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
+      CATS.filter((c) => !c.desktop || !this.panel.hasAttribute("narrow")).map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
         icon(c.icon),
         h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
         icon("chevron-right", "ico chev"))));
@@ -285,6 +301,9 @@ export class SettingsView {
     else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
     else if (this.cat === "presets" || this.cat === "schedules") page = this.livePage();
+    else if (this.cat === "heat_load") {
+      page = this.panel.hasAttribute("narrow") ? [h("p", { class: "empty" }, this.t.hl_desktop_only)] : this.hl.page();
+    }
     else page = this.hubPage();
     body.append(...page.filter(Boolean));
     return h("div", { class: "st-col st-detail" }, body);

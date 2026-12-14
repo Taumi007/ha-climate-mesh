@@ -231,6 +231,7 @@ def ws_config_room_remove(
         if hub is not None and entry.state is ConfigEntryState.LOADED:
             hub.presets.forget_room(room_id)
             hub.schedules.forget_room(room_id)
+            hub.heat_load.forget_room(room_id)
         hass.config_entries.async_remove_subentry(entry, room_id)
 
     _run(hass, connection, msg, change)

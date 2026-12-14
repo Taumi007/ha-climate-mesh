@@ -508,6 +508,9 @@
       "heat_supply": {
         "name": "Wärmezufuhr"
       },
+      "heat_loss": {
+        "name": "Wärmeverlust"
+      },
       "demand": {
         "name": "Bedarf",
         "state": {

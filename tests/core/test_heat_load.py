@@ -1,0 +1,163 @@
+"""Room heat load after EN 12831 (simplified)."""
+
+from __future__ import annotations
+
+import pytest
+
+from custom_components.climate_mesh.core.heat_load import (
+    TEMPLATES,
+    HeatLoadError,
+    calculate,
+    design_load,
+    parse_house,
+    parse_room,
+    u_value,
+)
+
+
+def _house(**extra):
+    constructions = [{"id": key, "name": key, **tpl} for key, tpl in TEMPLATES.items()]
+    return parse_house({"constructions": constructions, "bridge": 0.0, **extra})
+
+
+def test_u_value_from_layers_and_surface_resistances() -> None:
+    house = _house()
+    wall = next(c for c in house["constructions"] if c["id"] == "int_wall_hollow_brick")
+    # 0.13 + 0.015/0.7 + 0.12/0.5 + 0.015/0.7 + 0.13 (both sides inside)
+    expected = 1 / (0.13 + 2 * 0.015 / 0.7 + 0.24 + 0.13)
+    assert u_value(wall, exterior=False) == pytest.approx(expected)
+    # Outdoors the outer surface resistance is 0.04
+    assert u_value(wall, exterior=True) > u_value(wall, exterior=False)
+
+
+def test_layers_on_a_known_u_add_their_resistance() -> None:
+    house = _house()
+    window = next(c for c in house["constructions"] if c["id"] == "window_wood_1960_wool")
+    # 1/2.8 + air layer 0.17 + 30 mm mineral wool 0.75
+    assert u_value(window) == pytest.approx(1 / (1 / 2.8 + 0.17 + 0.75))
+
+
+def test_room_loss_by_hand() -> None:
+    house = _house(bridge=0.1, unheated=0.5)
+    room = parse_room(
+        {
+            "area": 10,
+            "height": 2.5,
+            "air_change": 0.5,
+            "elements": [
+                {
+                    "id": "w",
+                    "construction": "window_wood_1960",
+                    "width": 1,
+                    "height": 1.5,
+                    "count": 2,
+                    "within": "ext",
+                },
+                {"id": "ext", "construction": "ext_wall_brick_wwb", "area": 10},
+                {
+                    "id": "roof",
+                    "construction": "timber_joist_ceiling",
+                    "area": 10,
+                    "adjacent": "unheated",
+                },
+                {
+                    "id": "int",
+                    "construction": "int_wall_hollow_brick",
+                    "area": 8,
+                    "adjacent": "room",
+                    "room": "bath",
+                },
+            ],
+        },
+        house,
+    )
+    c = {x["id"]: x for x in house["constructions"]}
+    result = calculate(room, house, inside=20, outdoor=-10, room_temps={"bath": 24})
+    by = {e.id: e for e in result.elements}
+    # Net wall area: 10 − 2 windows × 1.5 m²
+    assert by["ext"].area == pytest.approx(7.0)
+    assert by["w"].loss == pytest.approx((2.8 + 0.1) * 3 * 30)
+    # Unheated: θ = 20 − 0.5 × 30 = 5 °C
+    assert by["roof"].temperature == pytest.approx(5)
+    # Warmer neighbour: heat flows in (negative loss), no bridge surcharge.
+    assert by["int"].loss == pytest.approx(u_value(c["int_wall_hollow_brick"], False) * 8 * -4)
+    assert result.ventilation == pytest.approx(0.34 * 0.5 * 25 * 30)
+    assert result.total == pytest.approx(sum(e.loss for e in result.elements) + result.ventilation)
+    assert result.h_rooms["bath"] == pytest.approx(u_value(c["int_wall_hollow_brick"], False) * 8)
+
+
+def test_design_load_uses_design_temperatures() -> None:
+    house = _house(design_outdoor=-12)
+    rooms = {
+        "a": parse_room(
+            {
+                "area": 12,
+                "height": 2.5,
+                "design_temp": 22,
+                "elements": [
+                    {
+                        "id": "x",
+                        "construction": "int_wall_hollow_brick",
+                        "area": 10,
+                        "adjacent": "room",
+                        "room": "b",
+                    },
+                    {
+                        "id": "y",
+                        "construction": "int_wall_hollow_brick",
+                        "area": 5,
+                        "adjacent": "room",
+                        "room": "attic",
+                        "temperature": 5,
+                    },
+                ],
+            },
+            house,
+        ),
+    }
+    result = design_load("a", rooms, house, {"a": 20, "b": 18})
+    assert result.inside == 22  # own design temperature beats the comfort default
+    assert result.outdoor == -12
+    by = {e.id: e for e in result.elements}
+    assert by["x"].temperature == 18
+    assert by["y"].temperature == 5  # the element's own design temperature
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        ({"height": 2.5}, "missing"),
+        (
+            {
+                "area": 10,
+                "height": 2.5,
+                "elements": [{"id": "x", "construction": "nope", "area": 1}],
+            },
+            "unknown_construction",
+        ),
+        (
+            {"area": 10, "height": 2.5, "elements": [{"id": "x", "construction": "door_wood_old"}]},
+            "no_area",
+        ),
+        (
+            {
+                "area": 10,
+                "height": 2.5,
+                "elements": [
+                    {"id": "x", "construction": "door_wood_old", "area": 2, "within": "x"}
+                ],
+            },
+            "bad_within",
+        ),
+    ],
+)
+def test_room_validation(data, code) -> None:
+    with pytest.raises(HeatLoadError) as err:
+        parse_room(data, _house())
+    assert err.value.code == code
+
+
+def test_house_needs_u_or_layers() -> None:
+    with pytest.raises(HeatLoadError) as err:
+        parse_house({"constructions": [{"id": "a", "kind": "wall", "layers": []}]})
+    assert err.value.code == "no_u"

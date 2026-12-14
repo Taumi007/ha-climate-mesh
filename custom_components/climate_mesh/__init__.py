@@ -15,6 +15,7 @@ from .entity import hub_device_fields
 from .panel import async_register_panel, async_remove_panel
 from .websocket import async_register_commands
 from .ws_config import async_register_config_commands
+from .ws_heat_load import async_register_heat_load_commands
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -33,6 +34,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_commands(hass)
     async_register_config_commands(hass)
+    async_register_heat_load_commands(hass)
     return True
 
 
@@ -55,6 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     entry.runtime_data = hub
     await hub.presets.async_load()
     await hub.schedules.async_load()
+    await hub.heat_load.async_load()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _assign_areas(hass, entry)

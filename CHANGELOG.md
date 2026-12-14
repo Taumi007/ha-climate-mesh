@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0-beta.8
+
+- **Heizlast-Editor** (Einstellungen → Heizlast, nur am Desktop): Wärmeverlust
+  je Raum vereinfacht nach EN 12831.
+  - *Bauteile* des Hauses: U-Wert aus Schichten (Dicke, λ, EN ISO 6946) oder
+    bekannt (Fenster Uw), bekannte Werte mit Zusatzschichten (Luftspalt und
+    Mineralwolle hinter dem Fensterladen). Vorlagen: Außenwand Ziegel +
+    Heraklith, Innenwand Hohlziegel, Holzbalkendecke, Holzfenster 1960er
+    (auch mit Mineralwolle im Laden), Isolierglas, alte Holztür, Betondecke.
+  - *Räume*: Fläche, Höhe, Luftwechsel, Auslegungs-Innentemperatur (sonst
+    Komfort) und Hüllflächen mit Nachbar: Außenluft, Erdreich, unbeheizt
+    (Faktor b), feste Temperatur oder ein ClimateMesh-Raum (live mit dessen
+    Messwert, bei der Auslegung mit dessen Temperatur oder einer eigenen).
+    Fenster und Türen werden von ihrer Wand abgezogen.
+  - Grundlagen: Norm-Außentemperatur, Wärmebrücken-Zuschlag, Faktor b,
+    Erdreich-Temperatur. Übersicht aller Räume mit Heizlast, W/m², Verlust
+    jetzt, Wärmezufuhr und Deckung.
+  - Live-Vorschau beim Bearbeiten; gespeichert in `.storage` ohne Neuladen.
+- Neuer Sensor **Wärmeverlust** je Raum: berechneter Verlust jetzt, Attribute
+  `design` (Heizlast bei Norm-Außentemperatur), `h_outside` und
+  `h_ventilation` (W/K, zum Vergleich mit einer Messung) und `coverage`. Im
+  Raumblatt bei der Wärmezufuhr.
+
 ## 0.6.0-beta.7
 
 - **Außentemperatur in der Titelleiste**: rechts oben, mit Wettersymbol aus

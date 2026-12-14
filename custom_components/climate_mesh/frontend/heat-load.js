@@ -1,0 +1,504 @@
+// Heat-load editor (desktop only): house constructions and every room's
+// envelope, calculated by core/heat_load.py through
+// `climate_mesh/heat_load/*`. Saved in .storage, no reload.
+import { h, icon } from "./util.js";
+
+const KINDS = ["wall", "window", "door", "ceiling", "floor", "roof"];
+const KIND_ICON = {
+  wall: "wall", window: "window-closed-variant", door: "door", ceiling: "format-vertical-align-top",
+  floor: "format-vertical-align-bottom", roof: "home-roof",
+};
+const ADJ = ["outside", "ground", "unheated", "fixed"];
+const RSI = { wall: 0.13, window: 0.13, door: 0.13, ceiling: 0.1, roof: 0.1, floor: 0.17 };
+const AIR_CHANGES = [0.3, 0.5, 0.7, 1.0];
+const BRIDGES = [0.05, 0.1, 0.15];
+
+const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
+const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
+
+export class HeatLoadView {
+  constructor(settings) {
+    this.s = settings;
+    this.data = null; // payload of climate_mesh/heat_load/get
+    this.draft = null;
+    this.preview = null;
+    this.problem = null; // why the draft cannot be calculated yet
+    this._timer = null;
+    this._seq = 0;
+  }
+
+  get t() {
+    return this.s.t;
+  }
+
+  get fmt() {
+    return this.s.panel.fmt;
+  }
+
+  get sel() {
+    return this.s.sel ?? { kind: "house" };
+  }
+
+  async load() {
+    try {
+      this.data = await this.s.hass.callWS({ type: "climate_mesh/heat_load/get" });
+    } catch (err) {
+      this.s.error = this.s.errorText(err);
+    }
+    this.startDraft();
+    this.s.rerender();
+  }
+
+  // ── Draft ───────────────────────────────────────────────────────────────
+  startDraft() {
+    this.preview = null;
+    this.problem = null;
+    if (!this.data) return;
+    const sel = this.sel;
+    if (sel.kind === "construction") {
+      const c = this.data.house.constructions.find((x) => x.id === sel.id);
+      this.draft = c ? clone(c) : { id: newId("c"), name: "", kind: sel.newKind ?? "wall", u: null, layers: [], isNew: true };
+    } else if (sel.kind === "room") {
+      const stored = this.data.rooms[sel.id];
+      this.draft = clone(stored) ?? { area: null, height: 2.5, air_change: 0.5, design_temp: null, elements: [] };
+      if (stored) this.schedulePreview(0);
+    } else {
+      const { constructions, ...rest } = this.data.house;
+      this.draft = clone(rest);
+    }
+  }
+
+  change(redraw = true) {
+    this.s.dirty = true;
+    this.s.error = null;
+    if (this.sel.kind === "room") this.schedulePreview();
+    if (redraw) this.s.rerender();
+  }
+
+  schedulePreview(ms = 250) {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.runPreview(), ms);
+  }
+
+  async runPreview() {
+    const sel = this.sel;
+    if (sel.kind !== "room" || !this.draft) return;
+    const seq = ++this._seq;
+    try {
+      const res = await this.s.hass.callWS({ type: "climate_mesh/heat_load/preview", room_id: sel.id, data: this.payloadRoom() });
+      if (seq !== this._seq) return;
+      this.preview = res;
+      this.problem = null;
+    } catch (err) {
+      if (seq !== this._seq) return;
+      this.preview = null;
+      this.problem = this.errorText(err);
+    }
+    this.s.rerender();
+  }
+
+  payloadRoom() {
+    const d = this.draft;
+    return { ...d, elements: d.elements.map((e) => {
+      const out = { ...e };
+      for (const k of Object.keys(out)) if (out[k] === null || out[k] === "") delete out[k];
+      return out;
+    }) };
+  }
+
+  errorText(err) {
+    const t = this.t;
+    const code = err?.code;
+    const what = t.hl_err[code] ?? code;
+    if (!err?.message || err.message === code) return what;
+    const detail = err.message.replace(/^[a-z_]+/, (w) => t.hl_fields[w] ?? w);
+    return `${what}: ${detail}`;
+  }
+
+  // ── Saving ──────────────────────────────────────────────────────────────
+  async save() {
+    const sel = this.sel;
+    const hass = this.s.hass;
+    let msg;
+    if (sel.kind === "room") msg = { type: "climate_mesh/heat_load/room", room_id: sel.id, data: this.payloadRoom() };
+    else {
+      const house = { ...this.data.house, constructions: [...this.data.house.constructions] };
+      if (sel.kind === "construction") {
+        const { isNew, ...c } = this.draft;
+        if (!c.name.trim()) c.name = this.t.hl_kinds[c.kind];
+        const i = house.constructions.findIndex((x) => x.id === c.id);
+        if (i >= 0) house.constructions[i] = c;
+        else house.constructions.push(c);
+      } else Object.assign(house, this.draft);
+      msg = { type: "climate_mesh/heat_load/house", house };
+    }
+    await this.send(msg, sel.kind === "construction" ? { kind: "construction", id: this.draft.id } : sel);
+  }
+
+  async send(msg, next) {
+    try {
+      this.data = await this.s.hass.callWS(msg);
+    } catch (err) {
+      this.s.error = this.errorText(err);
+      this.s.rerender();
+      return;
+    }
+    this.s.dirty = false;
+    this.s.sel = next;
+    this.startDraft();
+    this.s.panel.toast(this.t.st_saved);
+    this.s.rerender();
+  }
+
+  async removeConstruction() {
+    const house = { ...this.data.house, constructions: this.data.house.constructions.filter((c) => c.id !== this.draft.id) };
+    await this.send({ type: "climate_mesh/heat_load/house", house }, { kind: "house" });
+  }
+
+  async removeRoom() {
+    await this.send({ type: "climate_mesh/heat_load/room", room_id: this.sel.id, data: null }, { kind: "room", id: this.sel.id });
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+  construction(id) {
+    if (this.sel.kind === "construction" && this.draft?.id === id) return this.draft;
+    return this.data.house.constructions.find((c) => c.id === id);
+  }
+
+  // U value as the backend computes it (EN ISO 6946), for the construction page.
+  uValue(c, exterior) {
+    const mats = this.data.materials;
+    let layers = 0;
+    for (const l of c.layers ?? []) {
+      const m = mats[l.material] ?? {};
+      const lam = l.lambda ?? m.lambda;
+      if (m.r !== undefined && l.lambda === undefined) layers += m.r;
+      else if (lam && l.d) layers += l.d / 1000 / lam;
+    }
+    if (c.u) return 1 / (1 / c.u + layers);
+    if (!layers) return null;
+    const rsi = RSI[c.kind] ?? 0.13;
+    return 1 / (rsi + layers + (exterior ? 0.04 : rsi));
+  }
+
+  usedIn(cid) {
+    return Object.entries(this.data.rooms).filter(([, r]) => r.elements.some((e) => e.construction === cid)).map(([id]) => id);
+  }
+
+  roomArea(id) {
+    return this.data.rooms[id]?.area ?? null;
+  }
+
+  W(v) {
+    return v === null || v === undefined ? "–" : this.fmt(v, 0, " W");
+  }
+
+  // ── Tree ────────────────────────────────────────────────────────────────
+  tree() {
+    const t = this.t;
+    const s = this.s;
+    if (!this.data) {
+      if (!this._loading) this._loading = this.load().finally(() => (this._loading = null));
+      return h("div", { class: "st-col st-tree" }, h("p", { class: "empty" }, t.loading));
+    }
+    const sel = this.sel;
+    const active = (kind, id) => sel.kind === kind && (id === undefined || sel.id === id);
+    const res = this.data.results;
+    const total = Object.values(res).reduce((a, r) => a + (r.design?.total ?? 0), 0);
+    const out = [
+      h("button", { class: `st-node ${active("house") ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "house" }) },
+        icon("home-thermometer-outline"), h("span", { class: "grow name" }, t.hl_house),
+        h("span", { class: "pct" }, total ? this.W(total) : "")),
+      h("h4", {}, t.hl_constructions, h("span", { class: "grow" }),
+        h("button", { class: "mini", title: t.hl_add_construction, onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"))),
+    ];
+    const cons = [...this.data.house.constructions].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.name.localeCompare(b.name));
+    if (!cons.length) out.push(h("div", { class: "st-none" }, t.hl_no_constructions));
+    for (const c of cons) {
+      const u = this.data.u[c.id]?.exterior;
+      out.push(h("button", { class: `st-node ${active("construction", c.id) ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "construction", id: c.id }) },
+        icon(KIND_ICON[c.kind]), h("span", { class: "grow name" }, c.name),
+        h("span", { class: "pct" }, u ? `U ${this.fmt(u, 2)}` : "")));
+    }
+    // Rooms by floor, like the rooms category
+    const areaFloor = new Map(s.areas.map((a) => [a.area_id, a.floor_id]));
+    const groups = [...s.floors.map((f) => ({ id: f.floor_id, name: f.name })), { id: null, name: t.no_floor }];
+    for (const g of groups) {
+      const rooms = s.cfg.rooms.filter((r) => (areaFloor.get(r.data.area) ?? null) === g.id).sort((a, b) => a.name.localeCompare(b.name));
+      if (!rooms.length) continue;
+      out.push(h("h4", {}, g.name));
+      for (const r of rooms) {
+        const d = res[r.id]?.design;
+        out.push(h("button", { class: `st-node ${active("room", r.id) ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "room", id: r.id }) },
+          h("span", { class: "grow name" }, r.name),
+          h("span", { class: `pct ${d ? "" : "muted"}` }, d ? this.W(d.total) : t.hl_not_entered)));
+      }
+    }
+    return h("div", { class: "st-col st-tree" }, out);
+  }
+
+  // ── Pages ───────────────────────────────────────────────────────────────
+  page() {
+    if (!this.data || !this.draft) return [h("p", { class: "empty" }, this.t.loading)];
+    const kind = this.sel.kind;
+    if (kind === "construction") return this.constructionPage();
+    if (kind === "room") return this.roomPage();
+    return this.housePage();
+  }
+
+  head(title, sub, extra = []) {
+    const t = this.t;
+    const s = this.s;
+    return [
+      h("div", { class: "st-head" }, h("div", { class: "grow" }, h("h2", {}, title), sub ? h("div", { class: "muted small" }, sub) : null), ...extra),
+      s.error ? h("div", { class: "st-note bad" }, icon("alert-circle-outline"), s.error) : null,
+      s.dirty ? h("div", { class: "st-note save" }, icon("information-outline"), h("span", { class: "grow" }, t.hl_unsaved),
+        h("button", { class: "chip act", onclick: () => { s.dirty = false; s.error = null; this.startDraft(); s.rerender(); } }, t.st_discard),
+        h("button", { class: "chip act primary", onclick: () => this.save() }, icon("content-save-outline"), t.st_save)) : null,
+    ];
+  }
+
+  num(value, set, { step = "any", min, max, placeholder = "", unit = "", width = "", k } = {}) {
+    return h("div", { class: "num" },
+      h("input", { class: `text ${width}`, type: "number", inputmode: "decimal", step, min, max, value: value ?? "", placeholder,
+        dataset: k ? { k } : {}, onchange: (e) => set(numOrNull(e.target.value)) }),
+      unit ? h("span", { class: "muted" }, unit) : null);
+  }
+
+  housePage() {
+    const t = this.t;
+    const d = this.draft;
+    const set = (key) => (v) => { d[key] = v; this.change(); };
+    const out = this.head(t.hl_house, t.hl_house_sub);
+    out.push(this.s.card("home-thermometer-outline", t.hl_basics, [
+      this.s.row(t.hl_design_outdoor, this.num(d.design_outdoor, set("design_outdoor"), { step: 1, min: -40, max: 10, unit: "°C", k: "do" }), t.hl_design_outdoor_help),
+      this.s.row(t.hl_bridge, h("div", { class: "hl-inline" },
+        h("div", { class: "segment small" }, BRIDGES.map((b) => h("button", { class: d.bridge === b ? "active" : "", onclick: () => set("bridge")(b) }, this.fmt(b, 2)))),
+        this.num(d.bridge, set("bridge"), { step: 0.01, min: 0, max: 0.5, unit: "W/m²K", width: "short", k: "br" })), t.hl_bridge_help),
+      this.s.row(t.hl_unheated, this.num(d.unheated, set("unheated"), { step: 0.1, min: 0, max: 1, width: "short", k: "ub" }), t.hl_unheated_help),
+      this.s.row(t.hl_ground, this.num(d.ground, set("ground"), { step: 1, min: -5, max: 20, unit: "°C", width: "short", k: "gr" }), t.hl_ground_help),
+    ]));
+    // Overview of every room
+    const res = this.data.results;
+    const rows = this.s.cfg.rooms.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+      const x = res[r.id];
+      const area = this.roomArea(r.id);
+      const supply = this.supply(r.id);
+      return h("tr", { class: "click", onclick: () => this.s.go("heat_load", { kind: "room", id: r.id }) },
+        h("td", {}, r.name),
+        h("td", { class: "n" }, area ? this.fmt(area, 1, " m²") : ""),
+        h("td", { class: "n" }, x ? this.W(x.design.total) : h("span", { class: "muted" }, t.hl_not_entered)),
+        h("td", { class: "n" }, x && area ? this.fmt(x.design.total / area, 0, " W/m²") : ""),
+        h("td", { class: "n" }, x?.now ? this.W(x.now.total) : ""),
+        h("td", { class: "n" }, supply !== null ? this.W(supply) : ""),
+        h("td", { class: "n" }, x?.now && supply !== null && x.now.total > 0 ? `${Math.round((supply / x.now.total) * 100)} %` : ""));
+    });
+    const sum = (f) => Object.values(res).reduce((a, r) => a + (f(r) ?? 0), 0);
+    out.push(this.s.card("table", t.hl_overview, [
+      h("table", { class: "hl-table" },
+        h("thead", {}, h("tr", {}, [t.room, t.hl_area, `${t.hl_load} ${this.fmt(this.data.house.design_outdoor, 0, " °C")}`, "W/m²", t.hl_now, t.heat_supply_title, t.hl_coverage].map((c, i) => h("th", { class: i ? "n" : "" }, c)))),
+        h("tbody", {}, rows),
+        h("tfoot", {}, h("tr", {}, h("td", {}, t.hl_total), h("td", {}), h("td", { class: "n" }, this.W(sum((r) => r.design.total))), h("td", {}),
+          h("td", { class: "n" }, this.W(sum((r) => r.now?.total))), h("td", {}), h("td", {})))),
+      h("div", { class: "hint" }, t.hl_overview_hint),
+    ]));
+    return out;
+  }
+
+  supply(roomId) {
+    const id = this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.heat_supply;
+    const st = id && this.s.hass.states[id];
+    const v = st ? Number(st.state) : NaN;
+    return Number.isFinite(v) ? v : null;
+  }
+
+  constructionPage() {
+    const t = this.t;
+    const s = this.s;
+    const d = this.draft;
+    const used = this.usedIn(d.id);
+    const extra = d.isNew ? [] : [used.length
+      ? h("span", { class: "muted small" }, `${t.hl_used_in} ${used.length} ${used.length === 1 ? t.hl_room1 : t.hl_rooms}`)
+      : s.deleteButton(t.hl_delete_construction, () => this.removeConstruction())];
+    const out = this.head(d.name || t.hl_new_construction, t.hl_kinds[d.kind], extra);
+    if (d.isNew) {
+      out.push(this.s.card("auto-fix", t.hl_templates, [h("div", { class: "hint" }, t.hl_templates_hint),
+        h("div", { class: "chips" }, Object.entries(this.data.templates).map(([key, tpl]) =>
+          h("button", { class: "chip", onclick: () => {
+            Object.assign(d, clone(tpl), { name: t.hl_tpl[key] ?? key });
+            this.change();
+          } }, icon(KIND_ICON[tpl.kind]), t.hl_tpl[key] ?? key)))]));
+    }
+    const ue = this.uValue(d, true);
+    const ui = this.uValue(d, false);
+    out.push(this.s.card(KIND_ICON[d.kind], t.hl_construction, [
+      this.s.row(t.hl_name, h("input", { class: "text grow", value: d.name, dataset: { k: "cn" }, placeholder: t.hl_kinds[d.kind],
+        onchange: (e) => { d.name = e.target.value; this.change(); } })),
+      this.s.row(t.hl_kind, h("div", { class: "segment small" }, KINDS.map((k) =>
+        h("button", { class: d.kind === k ? "active" : "", onclick: () => { d.kind = k; this.change(); } }, icon(KIND_ICON[k]), t.hl_kinds[k])))),
+      this.s.row(t.hl_u_known, this.num(d.u, (v) => { d.u = v; this.change(); }, { step: 0.05, min: 0.05, max: 10, unit: "W/m²K", width: "short", k: "cu" }), t.hl_u_known_help),
+    ]));
+    // Layers
+    const mats = this.data.materials;
+    const layerRows = d.layers.map((l, i) => {
+      const m = mats[l.material] ?? {};
+      const lam = l.lambda ?? m.lambda;
+      const r = m.r !== undefined && l.lambda === undefined ? m.r : lam && l.d ? l.d / 1000 / lam : null;
+      return h("tr", {},
+        h("td", {}, h("select", { class: "text", dataset: { k: `lm${i}` }, onchange: (e) => { l.material = e.target.value; delete l.lambda; this.change(); } },
+          Object.keys(mats).map((k) => h("option", { value: k, selected: k === l.material }, t.hl_mat[k] ?? k)))),
+        h("td", {}, this.num(l.d, (v) => { l.d = v; this.change(); }, { step: 1, min: 1, unit: "mm", width: "short", k: `ld${i}` })),
+        h("td", {}, m.r !== undefined && l.lambda === undefined
+          ? h("span", { class: "muted small" }, t.hl_fixed_r)
+          : this.num(l.lambda, (v) => { if (v === null || v === m.lambda) delete l.lambda; else l.lambda = v; this.change(); },
+            { step: 0.001, min: 0.01, max: 5, placeholder: m.lambda ?? "", width: "short", k: `ll${i}` })),
+        h("td", { class: "n" }, r !== null ? this.fmt(r, 2) : ""),
+        h("td", {}, h("button", { class: "icon-btn", title: t.st_remove, onclick: () => { d.layers.splice(i, 1); this.change(); } }, icon("close"))));
+    });
+    out.push(this.s.card("layers-outline", t.hl_layers, [
+      h("div", { class: "hint" }, d.u ? t.hl_layers_extra : t.hl_layers_hint),
+      d.layers.length ? h("table", { class: "hl-table" },
+        h("thead", {}, h("tr", {}, [t.hl_material, t.hl_thickness, "λ W/mK", "R m²K/W", ""].map((c, i) => h("th", { class: i === 3 ? "n" : "" }, c)))),
+        h("tbody", {}, layerRows)) : null,
+      h("button", { class: "st-addent", onclick: () => { d.layers.push({ material: d.kind === "window" ? "air_layer" : "brick_hollow_old", d: d.kind === "window" ? 30 : 100 }); this.change(); } }, icon("plus"), t.hl_add_layer),
+      h("div", { class: "hl-result" },
+        h("span", {}, t.hl_u_ext, h("b", {}, ue ? this.fmt(ue, 2, " W/m²K") : "–")),
+        d.u ? null : h("span", {}, t.hl_u_int, h("b", {}, ui ? this.fmt(ui, 2, " W/m²K") : "–"))),
+    ]));
+    if (used.length) out.push(h("div", { class: "hint" }, `${t.hl_used_in}: ${used.map((id) => s.roomName(id)).join(", ")}`));
+    return out;
+  }
+
+  roomPage() {
+    const t = this.t;
+    const s = this.s;
+    const d = this.draft;
+    const id = this.sel.id;
+    const name = s.roomName(id);
+    const stored = !!this.data.rooms[id];
+    const out = this.head(`${t.hl_room_title} ${name}`, null, stored ? [s.deleteButton(t.hl_delete_room, () => this.removeRoom())] : []);
+    if (!this.data.house.constructions.length) {
+      out.push(h("div", { class: "st-note" }, icon("information-outline"), h("span", { class: "grow" }, t.hl_need_constructions),
+        h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"), t.hl_add_construction)));
+    }
+    out.push(this.summary(d));
+    // Geometry
+    const comfort = this.data.design_inside[id];
+    const set = (key) => (v) => { d[key] = v; this.change(); };
+    const volume = d.area && d.height ? d.area * d.height : null;
+    out.push(s.card("cube-outline", t.hl_geometry, [
+      s.row(t.hl_area, this.num(d.area, set("area"), { step: 0.1, min: 0.5, unit: "m²", width: "short", k: "ra" })),
+      s.row(t.hl_height, this.num(d.height, set("height"), { step: 0.05, min: 1.5, max: 10, unit: "m", width: "short", k: "rh" }),
+        volume ? `${t.hl_volume} ${this.fmt(volume, 1, " m³")}` : ""),
+      s.row(t.hl_air_change, h("div", { class: "hl-inline" },
+        h("div", { class: "segment small" }, AIR_CHANGES.map((n) => h("button", { class: d.air_change === n ? "active" : "", title: t.hl_air_hint[n], onclick: () => set("air_change")(n) }, this.fmt(n, 1)))),
+        this.num(d.air_change, set("air_change"), { step: 0.05, min: 0, max: 5, unit: "1/h", width: "short", k: "rn" })), t.hl_air_help),
+      s.row(t.hl_design_inside, this.num(d.design_temp, set("design_temp"), { step: 0.5, min: 5, max: 30, unit: "°C", width: "short", placeholder: comfort ?? 20, k: "rt" }), t.hl_design_inside_help),
+    ]));
+    out.push(this.elementsCard(d, id));
+    return out;
+  }
+
+  summary(d) {
+    const t = this.t;
+    const p = this.preview;
+    if (this.problem) return h("div", { class: "st-note" }, icon("calculator-variant-outline"), h("span", { class: "grow" }, `${t.hl_cannot} ${this.problem}`));
+    if (!p) return null;
+    const design = p.design;
+    const area = d.area;
+    const supply = this.supply(this.sel.id);
+    const els = [...design.elements].filter((e) => e.loss > 0).sort((a, b) => b.loss - a.loss);
+    const max = Math.max(design.ventilation, ...els.map((e) => e.loss), 1);
+    const bar = (label, w, cls = "") => h("div", { class: "hl-bar" },
+      h("span", { class: "lbl" }, label), h("span", { class: "track" }, h("i", { class: cls, style: { width: `${(Math.max(w, 0) / max) * 100}%` } })),
+      h("span", { class: "n" }, this.W(w)));
+    const elName = (e) => e.name || this.construction(e.construction)?.name || t.hl_kinds[e.kind];
+    return h("section", { class: "st-card hl-summary" },
+      h("div", { class: "hl-big" },
+        h("div", {}, h("div", { class: "muted small" }, `${t.hl_load} ${this.fmt(design.outdoor, 0, " °C")} · ${this.fmt(design.inside, 1, " °C")} ${t.hl_inside}`),
+          h("div", { class: "big" }, this.W(design.total)),
+          h("div", { class: "muted small" }, [area ? this.fmt(design.total / area, 0, " W/m²") : null,
+            `${t.hl_transmission} ${this.W(design.transmission)}`, `${t.hl_ventilation} ${this.W(design.ventilation)}`].filter(Boolean).join(" · "))),
+        p.now ? h("div", {}, h("div", { class: "muted small" }, `${t.hl_now} · ${this.fmt(p.now.inside, 1, " °C")} / ${this.fmt(p.now.outdoor, 1, " °C")}`),
+          h("div", { class: "big" }, this.W(p.now.total)),
+          h("div", { class: "muted small" }, supply !== null ? `${t.heat_supply_title} ${this.W(supply)}${p.now.total > 0 ? ` · ${t.hl_coverage} ${Math.round((supply / p.now.total) * 100)} %` : ""}` : "")) : null,
+        h("div", {}, h("div", { class: "muted small" }, t.hl_h_title),
+          h("div", { class: "big" }, this.fmt(design.h_outside + design.h_ventilation, 1, " W/K")),
+          h("div", { class: "muted small" }, t.hl_h_hint))),
+      h("div", { class: "hl-bars" }, els.slice(0, 12).map((e) => bar(elName(e), e.loss)), bar(t.hl_ventilation, design.ventilation, "vent")));
+  }
+
+  elementsCard(d, roomId) {
+    const t = this.t;
+    const s = this.s;
+    const cons = this.data.house.constructions;
+    const results = Object.fromEntries((this.preview?.design.elements ?? []).map((e) => [e.id, e]));
+    const walls = d.elements.filter((e) => this.construction(e.construction)?.kind === "wall");
+    const otherRooms = s.cfg.rooms.filter((r) => r.id !== roomId).sort((a, b) => a.name.localeCompare(b.name));
+    const designOf = (rid) => this.data.rooms[rid]?.design_temp ?? this.data.design_inside[rid];
+    const rows = d.elements.map((e, i) => {
+      const c = this.construction(e.construction);
+      const kind = c?.kind ?? "wall";
+      const r = results[e.id];
+      const set = (key, redraw = true) => (v) => {
+        if (v === null || v === "") delete e[key];
+        else e[key] = v;
+        this.change(redraw);
+      };
+      const byArea = e.area !== undefined || e.useArea;
+      const dims = byArea
+        ? h("div", { class: "hl-dims" }, this.num(e.area, set("area"), { step: 0.01, min: 0.01, unit: "m²", width: "short", k: `ea${i}` }),
+          h("button", { class: "mini", title: t.hl_by_size, onclick: () => { delete e.area; delete e.useArea; this.change(); } }, icon("ruler")))
+        : h("div", { class: "hl-dims" },
+          this.num(e.width, set("width"), { step: 0.01, min: 0.05, width: "tiny", placeholder: t.hl_w, k: `ew${i}` }), "×",
+          this.num(e.height, set("height"), { step: 0.01, min: 0.05, width: "tiny", placeholder: t.hl_h, k: `eh${i}` }), "m ×",
+          this.num(e.count ?? 1, (v) => set("count")(v === 1 ? null : v), { step: 1, min: 1, max: 50, width: "tiny", k: `en${i}` }),
+          h("button", { class: "mini", title: t.hl_by_area, onclick: () => { delete e.width; delete e.height; e.useArea = true; this.change(); } }, icon("texture-box")));
+      const adjVal = e.adjacent === "room" ? `room:${e.room}` : e.adjacent ?? "outside";
+      const adj = h("select", { class: "text", dataset: { k: `ej${i}` }, onchange: (ev) => {
+        const v = ev.target.value;
+        delete e.room; delete e.temperature; delete e.factor;
+        if (v.startsWith("room:")) { e.adjacent = "room"; e.room = v.slice(5); } else e.adjacent = v;
+        this.change();
+      } },
+      ADJ.map((a) => h("option", { value: a, selected: adjVal === a }, t.hl_adj[a])),
+      h("optgroup", { label: t.hl_adj_room }, otherRooms.map((o) => h("option", { value: `room:${o.id}`, selected: adjVal === `room:${o.id}` }, o.name))));
+      let adjExtra = null;
+      if (e.adjacent === "fixed") adjExtra = this.num(e.temperature, set("temperature"), { step: 0.5, unit: "°C", width: "tiny", k: `et${i}` });
+      else if (e.adjacent === "unheated") adjExtra = this.num(e.factor, set("factor"), { step: 0.1, min: 0, max: 1, width: "tiny", placeholder: `b ${this.data.house.unheated}`, k: `eb${i}` });
+      else if (e.adjacent === "room") adjExtra = this.num(e.temperature, set("temperature"), { step: 0.5, unit: "°C", width: "tiny", placeholder: designOf(e.room) ?? "", k: `et${i}` });
+      const within = (kind === "window" || kind === "door") ? h("select", { class: "text", dataset: { k: `ei${i}` }, onchange: (ev) => set("within")(ev.target.value || null) },
+        h("option", { value: "" }, t.hl_within_none),
+        walls.map((w) => h("option", { value: w.id, selected: e.within === w.id }, w.name || this.construction(w.construction)?.name))) : h("span", {});
+      return h("div", { class: `hl-el ${e.within ? "inner" : ""}` },
+        h("select", { class: "text", dataset: { k: `ec${i}` }, onchange: (ev) => set("construction")(ev.target.value) },
+          KINDS.filter((k) => cons.some((c2) => c2.kind === k)).map((k) => h("optgroup", { label: t.hl_kinds[k] },
+            cons.filter((c2) => c2.kind === k).map((c2) => h("option", { value: c2.id, selected: c2.id === e.construction }, c2.name))))),
+        h("input", { class: "text", value: e.name ?? "", placeholder: t.hl_el_name, dataset: { k: `eN${i}` }, onchange: (ev) => set("name")(ev.target.value.trim() || null) }),
+        dims,
+        h("div", { class: "hl-adj" }, adj, adjExtra),
+        within,
+        h("div", { class: "hl-res" }, r ? [h("span", { class: "muted" }, `${this.fmt(r.area, 2, " m²")} · U ${this.fmt(r.u, 2)}`), h("b", { class: r.loss < 0 ? "gain" : "" }, this.W(r.loss))] : ""),
+        h("button", { class: "icon-btn", title: t.st_remove, onclick: () => {
+          d.elements.splice(i, 1);
+          for (const o of d.elements) if (o.within === e.id) delete o.within;
+          this.change();
+        } }, icon("close")));
+    });
+    const add = (kind) => {
+      const c = cons.find((x) => x.kind === kind);
+      if (!c) return;
+      const wall = kind === "window" || kind === "door" ? walls.find((w) => (w.adjacent ?? "outside") === "outside") : null;
+      d.elements.push({ id: newId("e"), construction: c.id, adjacent: kind === "floor" ? "ground" : "outside", ...(wall ? { within: wall.id } : {}), ...(kind === "ceiling" || kind === "floor" || kind === "roof" ? { useArea: true } : {}) });
+      this.change();
+    };
+    return s.card("wall", t.hl_elements, [
+      h("div", { class: "hint" }, t.hl_elements_hint),
+      rows.length ? h("div", { class: "hl-els" },
+        h("div", { class: "hl-el head" }, [t.hl_construction, t.hl_label, t.hl_size, t.hl_adjacent, t.hl_within, t.hl_loss_design, ""].map((c) => h("span", {}, c))),
+        rows) : null,
+      h("div", { class: "chips" }, KINDS.map((k) => h("button", { class: "chip", disabled: !cons.some((c) => c.kind === k), onclick: () => add(k) }, icon("plus"), t.hl_kinds[k]))),
+    ]);
+  }
+}
