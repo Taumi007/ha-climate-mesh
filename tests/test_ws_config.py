@@ -107,3 +107,53 @@ async def test_get_describes_the_forms(hass: HomeAssistant, hass_ws_client) -> N
     (kind,) = [f for f in schema["connection"] if f["name"] == "kind"]
     assert kind["selector"]["select"]["options"] == ["door", "passage", "stairs"]
     assert {f["name"] for f in schema["hub"]} >= {"outdoor", "energy", "notifications"}
+
+
+async def test_move_device_between_rooms(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    msg = await _call(
+        client,
+        type="climate_mesh/config/move_device",
+        **{"from": "gang", "to": "bad"},
+        device="heat_pump",
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.subentries["bad"].data["heat_pump"]["climate"] == "climate.gang_split"
+    assert entry.subentries["bad"].data["heat_pump"]["power"] == "sensor.gang_split_power"
+    assert not entry.subentries["gang"].data["heat_pump"].get("climate")
+    assert entry.subentries["bad"].data["radiator"]["climate"] == "climate.bad_radiator"
+
+    msg = await _call(
+        client,
+        type="climate_mesh/config/move_device",
+        **{"from": "gang", "to": "bad"},
+        device="heat_pump",
+    )
+    assert msg["error"]["code"] == "nothing_to_move"
+    msg = await _call(
+        client,
+        type="climate_mesh/config/move_device",
+        **{"from": "gang", "to": "gang"},
+        device="radiator",
+    )
+    assert msg["error"]["code"] == "same_room"
+
+
+def test_move_device_refuses_an_occupied_room_and_merges_lists() -> None:
+    import pytest
+
+    from custom_components.climate_mesh.ws_config import ConfigError, move_device
+
+    a = {"heat_pump": {"climate": "climate.a"}, "air": {"ventilation": ["fan.a"]}}
+    b = {
+        "heat_pump": {"climate": "climate.b"},
+        "air": {"ventilation": ["fan.b"], "purifier": "fan.p"},
+    }
+    with pytest.raises(ConfigError, match="target_has_device"):
+        move_device(a, b, "heat_pump")
+    src, dst = move_device(a, b, "ventilation")
+    assert dst["air"] == {"ventilation": ["fan.b", "fan.a"], "purifier": "fan.p"}
+    assert "ventilation" not in src["air"]

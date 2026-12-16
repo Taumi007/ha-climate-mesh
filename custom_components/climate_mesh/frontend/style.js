@@ -148,6 +148,13 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-ov th.grp.meas { color: var(--cm-accent); border-bottom-color: var(--cm-accent); }
 .hl-ov th.grp.dev { color: var(--cm-text); border-bottom-color: var(--cm-text); }
 .hl-ov td.meas { color: var(--cm-accent); }
+.hl-ov th .thsub { display: block; font-size: 11px; font-weight: 400; white-space: nowrap; }
+.hl-ov th.grp.hk { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }
+.st-note.warn { background: color-mix(in srgb, var(--cm-warn) 14%, var(--cm-card)); }
+.st-note.warn > .ico { color: var(--cm-warn); }
+.st-note.warn > .grow { flex: 1 1 320px; }
+.list .item:disabled { opacity: .5; cursor: default; }
+.st-node .warnmark { display: inline-flex; color: var(--cm-warn); --mdc-icon-size: 16px; }
 .hl-ov .gs { border-left: 1px solid var(--cm-div); }
 .hl-ov td.dev.under { color: var(--cm-cool, #039be5); }
 .hl-ov td.dev.over { color: var(--cm-heat, #ff8a00); }

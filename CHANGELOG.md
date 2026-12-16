@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0-beta.11
+
+- Heizlast-Übersicht mit den Werten nebeneinander: Fläche · Heizlast bei
+  Norm-Außentemperatur / Auslegung innen · bei heutiger Außentemperatur /
+  Auslegung innen · bei heutiger Außentemperatur / aktuellem Soll (Zeitplan
+  inklusive) · Wärmezufuhr als Mittel der letzten Stunde (aus dem Recorder,
+  glättet Zweipunkt-Thermostate; Momentanwert beim Darüberfahren) ·
+  Abweichung zur Last bei Soll in W und % · Wärmeverlust in W/K berechnet,
+  gemessen und Abweichung. Einheiten stehen im Tabellenkopf.
+- Geräte verschieben: Heizkörper, Split-Klima, Heizlüfter, Luftbefeuchter,
+  Luftreiniger und Lüftung lassen sich mit allen Einstellungen in einen
+  anderen Raum verschieben (Symbol in der Gerätekarte). Räume, die schon so
+  ein Gerät haben, sind gesperrt; Lüftungen werden zusammengeführt.
+  Websocket `climate_mesh/config/move_device`.
+- Warnung, wenn eine Entität eines Geräts in Home Assistant einem anderen
+  Bereich zugeordnet ist als der ClimateMesh-Raum (Ersatzsensoren und
+  Innentüren ausgenommen); Markierung in der Raumliste. Abhilfe direkt in der
+  Warnung: in den passenden Raum verschieben oder den HA-Bereich der Entität
+  anpassen.
+
 ## 0.6.0-beta.10
 
 - Heizlast-Übersicht neu: Spaltengruppen **Berechnet** (Heizlast bei

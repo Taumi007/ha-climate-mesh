@@ -27,7 +27,64 @@ from .config_flow import (
     validate_hub,
     validate_room,
 )
-from .const import CONF_ROOM_A, CONF_ROOM_B, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
+from .const import (
+    CONF_HEATER,
+    CONF_HEATER_PLUG,
+    CONF_HEATER_POWER,
+    CONF_HEATER_RATED,
+    CONF_HEATER_START,
+    CONF_HP_CAPACITY,
+    CONF_HP_CLIMATE,
+    CONF_HP_MIN_OUTDOOR,
+    CONF_HP_POWER,
+    CONF_HUMIDIFIER,
+    CONF_HUMIDIFIER_WATER_LOW,
+    CONF_PURIFIER,
+    CONF_RAD_CLIMATE,
+    CONF_RAD_EXPONENT,
+    CONF_RAD_MANUAL,
+    CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_VALVE,
+    CONF_ROOM_A,
+    CONF_ROOM_B,
+    CONF_VENTILATION,
+    DOMAIN,
+    SECTION_AIR,
+    SECTION_HEAT_PUMP,
+    SECTION_HEATER,
+    SECTION_RADIATOR,
+    SUBENTRY_CONNECTION,
+    SUBENTRY_ROOM,
+)
+
+# Devices that can move to another room: their section, their fields, and the
+# field that tells whether a room already has one (lists are merged instead).
+MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
+    "radiator": (
+        SECTION_RADIATOR,
+        (
+            CONF_RAD_CLIMATE,
+            CONF_RAD_VALVE,
+            CONF_RAD_NOMINAL_POWER,
+            CONF_RAD_EXPONENT,
+            CONF_RAD_MANUAL,
+        ),
+        (CONF_RAD_CLIMATE, CONF_RAD_VALVE, CONF_RAD_NOMINAL_POWER),
+    ),
+    "heat_pump": (
+        SECTION_HEAT_PUMP,
+        (CONF_HP_CLIMATE, CONF_HP_POWER, CONF_HP_CAPACITY, CONF_HP_MIN_OUTDOOR),
+        (CONF_HP_CLIMATE,),
+    ),
+    "electric_heater": (
+        SECTION_HEATER,
+        (CONF_HEATER, CONF_HEATER_PLUG, CONF_HEATER_POWER, CONF_HEATER_RATED, CONF_HEATER_START),
+        (CONF_HEATER,),
+    ),
+    "humidifier": (SECTION_AIR, (CONF_HUMIDIFIER, CONF_HUMIDIFIER_WATER_LOW), (CONF_HUMIDIFIER,)),
+    "purifier": (SECTION_AIR, (CONF_PURIFIER,), (CONF_PURIFIER,)),
+    "ventilation": (SECTION_AIR, (CONF_VENTILATION,), ()),
+}
 
 
 class ConfigError(Exception):
@@ -47,6 +104,7 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_config_room_remove,
         ws_config_connection,
         ws_config_connection_remove,
+        ws_config_move_device,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -201,6 +259,62 @@ def ws_config_room(
         return {"subentry_id": current.subentry_id}
 
     _run(hass, connection, msg, change)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/config/move_device",
+        vol.Required("from"): str,
+        vol.Required("to"): str,
+        vol.Required("device"): vol.In(list(MOVABLE)),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_config_move_device(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Move a device with all its settings from one room to another."""
+
+    def change(entry: ConfigEntry) -> dict[str, str]:
+        rooms = _subentries(entry, SUBENTRY_ROOM)
+        src, dst = rooms.get(msg["from"]), rooms.get(msg["to"])
+        if src is None or dst is None:
+            raise ConfigError("unknown_room")
+        if src is dst:
+            raise ConfigError("same_room")
+        src_data, dst_data = move_device(dict(src.data), dict(dst.data), msg["device"])
+        src_data = _validate(room_schema(src.data, include_name=False), src_data)
+        dst_data = _validate(room_schema(dst.data, include_name=False), dst_data)
+        _check(validate_room(src_data))
+        _check(validate_room(dst_data))
+        hass.config_entries.async_update_subentry(entry, src, data=src_data)
+        hass.config_entries.async_update_subentry(entry, dst, data=dst_data)
+        return {"subentry_id": dst.subentry_id}
+
+    _run(hass, connection, msg, change)
+
+
+def move_device(src: dict, dst: dict, device: str) -> tuple[dict, dict]:
+    """Room data after moving ``device`` from ``src`` to ``dst``."""
+    section, names, keys = MOVABLE[device]
+    have = {k: v for k, v in src.get(section, {}).items() if k in names and v not in (None, "", [])}
+    if not (any(have.get(k) for k in keys) if keys else have):
+        raise ConfigError("nothing_to_move")
+    target = dict(dst.get(section, {}))
+    if any(target.get(k) for k in keys):
+        raise ConfigError("target_has_device")
+    source = dict(src.get(section, {}))
+    for name, value in have.items():
+        if isinstance(value, list):
+            target[name] = [
+                *target.get(name, []),
+                *(v for v in value if v not in target.get(name, [])),
+            ]
+        else:
+            target[name] = value
+        source.pop(name, None)
+    return {**src, section: source}, {**dst, section: target}
 
 
 def _retitle_connections(hass: HomeAssistant, entry: ConfigEntry) -> None:

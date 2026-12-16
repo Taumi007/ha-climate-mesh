@@ -39,6 +39,11 @@ const PARTS = [
   { key: "purifier", icon: "air-purifier", sec: "air", fields: ["purifier"], present: (d) => !!d.purifier },
   { key: "ventilation", icon: "fan", sec: "air", fields: ["ventilation"], present: (d) => !!d.ventilation?.length },
 ];
+// Parts that can move to another room as a whole (climate_mesh/config/move_device).
+const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "humidifier", "purifier", "ventilation"]);
+// Fields whose entity should sit in the room's own HA area (fallbacks and
+// interior doors may belong to a neighbour on purpose).
+const AREA_SKIP = new Set(["temperature_fallbacks", "humidity_fallbacks", "doors"]);
 const KIND_ICON = { door: "door", passage: "door-open", stairs: "stairs" };
 const KIND_DEFAULT = { door: 50, passage: 70, stairs: 60 };
 const PRICES = [
@@ -296,6 +301,7 @@ export class SettingsView {
       for (const r of rooms) {
         out.push(h("button", { class: `st-node ${active("room", r.id) ? "active" : ""}`, onclick: () => this.go("rooms", { kind: "room", id: r.id }) },
           h("span", { class: "grow name" }, r.name),
+          this.roomMisplaced(r) ? h("span", { class: "warnmark", title: t.st_area_mismatch_short }, icon("map-marker-alert-outline")) : null,
           h("span", { class: "devs" }, PARTS.filter((p) => !p.fixed && p.present?.(r.data[p.sec] ?? {})).map((p) => icon(p.icon)))));
         for (const c of this.cfg.connections.filter((c) => c.data.room_a === r.id || (c.data.room_b === r.id && !this.room(c.data.room_a)))) {
           const other = c.data.room_a === r.id ? c.data.room_b : c.data.room_a;
@@ -479,8 +485,10 @@ export class SettingsView {
         }
       }
       const hint = p.key === "electric_heater" ? this.L("config_subentries.room.step.user.sections.electric_heater.description", "") : "";
-      out.push(this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, ...body],
-        p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, null, p.key));
+      const saved = !isNew && MOVABLE.has(p.key) && this.hasPart(p, this.room(this.sel.id)?.data);
+      const move = saved ? h("button", { class: "icon-btn", title: t.st_move, onclick: () => this.openMove(p) }, icon("swap-horizontal")) : null;
+      out.push(this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body],
+        p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, move, p.key));
     }
 
     // Connections of this room
@@ -507,6 +515,88 @@ export class SettingsView {
     if (open) out.push(this.card("clock-outline", this.L("config_subentries.room.step.user.sections.schedule.name", t.st_advanced),
       fields(schema, "schedule").map((f) => this.field("room", "schedule", f, sched))));
     return out;
+  }
+
+  hasPart(p, data) {
+    if (!data) return false;
+    return p.present ? p.present(data[p.sec] ?? {}) : p.fields.some((n) => !empty(data[p.sec]?.[n]));
+  }
+
+  // ── Areas: where Home Assistant puts a device vs. the room it serves ────
+  entityArea(id) {
+    const e = this.hass.entities?.[id];
+    return e?.area_id ?? this.hass.devices?.[e?.device_id]?.area_id ?? null;
+  }
+
+  // Entities of a part that sit in another HA area than the room.
+  misplaced(p, data) {
+    const room = data?.area;
+    if (!room) return [];
+    const sec = data[p.sec] ?? {};
+    const ids = [...p.fields, ...(p.extras ?? [])].filter((n) => !AREA_SKIP.has(n))
+      .flatMap((n) => (Array.isArray(sec[n]) ? sec[n] : [sec[n]]))
+      .filter((v) => typeof v === "string" && /^[a-z_]+\.[^\s]+$/.test(v));
+    return ids.map((id) => ({ id, area: this.entityArea(id) })).filter((x) => x.area && x.area !== room);
+  }
+
+  roomMisplaced(r) {
+    return PARTS.some((p) => this.misplaced(p, r.data).length);
+  }
+
+  areaName(id) {
+    return this.areas.find((a) => a.area_id === id)?.name ?? id;
+  }
+
+  areaWarning(p, data, movable) {
+    const t = this.t;
+    const bad = this.misplaced(p, data);
+    if (!bad.length) return null;
+    const areas = [...new Set(bad.map((b) => b.area))];
+    const home = movable && areas.length === 1
+      ? this.cfg.rooms.find((r) => r.data.area === areas[0] && r.id !== this.sel.id && (p.key === "ventilation" || !this.hasPart(p, r.data))) : null;
+    const name = (id) => this.hass.states[id]?.attributes.friendly_name ?? id;
+    return h("div", { class: "st-note warn" }, icon("map-marker-alert-outline"),
+      h("span", { class: "grow" }, t.st_area_mismatch(bad.map((b) => `${name(b.id)} → ${this.areaName(b.area)}`).join(", "), this.areaName(data.area))),
+      home ? h("button", { class: "chip act", disabled: !!this.busy, onclick: () => this.moveTo(p, home.id) }, icon("swap-horizontal"), t.st_move_to(home.name)) : null,
+      h("button", { class: "chip act", disabled: !!this.busy, onclick: () => this.fixAreas(bad, data.area) }, icon("map-marker-check-outline"), t.st_area_fix(this.areaName(data.area))));
+  }
+
+  // Put the entities into the room's area (entity registry; no reload).
+  async fixAreas(bad, area) {
+    try {
+      for (const b of bad) await this.hass.callWS({ type: "config/entity_registry/update", entity_id: b.id, area_id: area });
+      this.panel.toast(this.t.st_area_fixed);
+    } catch (err) {
+      this.error = this.errorText(err);
+    }
+    setTimeout(() => this.rerender(), 600);
+  }
+
+  // ── Moving a device to another room ─────────────────────────────────────
+  openMove(p) {
+    const t = this.t;
+    if (!this.leave()) return;
+    const taken = (r) => p.key !== "ventilation" && this.hasPart(p, r.data);
+    const rooms = this.cfg.rooms.filter((r) => r.id !== this.sel.id)
+      .sort((a, b) => taken(a) - taken(b) || a.name.localeCompare(b.name));
+    const list = rooms.map((r) => {
+      const busy = taken(r);
+      return h("button", { class: "item", disabled: busy, onclick: () => { this.panel.select(null); this.moveTo(p, r.id); } },
+        icon(busy ? "block-helper" : "floor-plan"),
+        h("span", { class: "txt" }, r.name, h("span", { class: "sub" }, busy ? t.st_move_taken : r.data.area ? this.areaName(r.data.area) : t.st_no_area)),
+        busy ? null : icon("chevron-right"));
+    });
+    this.panel.openOverlay({
+      static: true,
+      header: () => [h("div", { class: "stitle" }, h("b", {}, t.st_move_title(t[`st_part_${p.key}`])), h("span", { class: "muted small" }, t.st_move_hint)),
+        h("button", { class: "icon-btn", title: t.close, onclick: () => this.panel.select(null) }, icon("close"))],
+      body: () => [h("div", { class: "list" }, list)],
+    });
+  }
+
+  async moveTo(p, to) {
+    if (!this.leave()) return;
+    await this.change({ type: "climate_mesh/config/move_device", from: this.sel.id, to, device: p.key }, { kind: "room", id: to });
   }
 
   radiatorBody(sec, by) {

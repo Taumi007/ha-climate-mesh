@@ -23,6 +23,7 @@ from .core.heat_load import (
     HeatLoadError,
     calculate,
     design_load,
+    design_temps,
     parse_house,
     parse_room,
     u_value,
@@ -68,19 +69,45 @@ def _results(
     defaults = hub.design_inside()
     outdoor = hub.snapshot.outdoor_temperature
     temps = {rid: r.snapshot.temperature for rid, r in hub.rooms.items()}
+    planned = design_temps(rooms, defaults)
+    setpoints = {rid: _setpoint(r) for rid, r in hub.rooms.items()}
     out = {}
     for rid, data in rooms.items():
         if only is not None and rid != only:
             continue
         design = design_load(rid, rooms, house, defaults).as_dict()
         inside = temps.get(rid)
-        now = (
-            calculate(data, house, inside, outdoor, temps).as_dict()
-            if inside is not None and outdoor is not None
-            else None
-        )
-        out[rid] = {"design": design, "now": now}
+        now = design_now = setpoint_now = None
+        if outdoor is not None:
+            if inside is not None:
+                now = calculate(data, house, inside, outdoor, temps).as_dict()
+            # Design inside temperatures, today's outdoor temperature.
+            design_now = _brief(
+                calculate(
+                    data, house, planned.get(rid, design["inside"]), outdoor, planned, design=True
+                )
+            )
+            if (target := setpoints.get(rid)) is not None:
+                setpoint_now = _brief(calculate(data, house, target, outdoor, setpoints))
+        out[rid] = {
+            "design": design,
+            "now": now,
+            "design_now": design_now,
+            "setpoint_now": setpoint_now,
+        }
     return out
+
+
+def _brief(result: Any) -> dict[str, Any]:
+    """A result without its per-element breakdown (the overview needs totals)."""
+    out = result.as_dict()
+    out.pop("elements", None)
+    return out
+
+
+def _setpoint(room: Any) -> float | None:
+    """The heating setpoint the room runs at right now (schedule included)."""
+    return room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
 
 
 def payload(hub: Any) -> dict[str, Any]:

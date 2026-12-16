@@ -15,6 +15,20 @@ const BRIDGES = [0.05, 0.1, 0.15];
 
 const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
 const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+// Time-weighted mean of a numeric history between start and end (seconds).
+const timeMean = (list, start, end) => {
+  let sum = 0;
+  let span = 0;
+  for (let i = 0; i < (list?.length ?? 0); i++) {
+    const v = Number(list[i].s);
+    const from = Math.max(list[i].lu ?? start, start);
+    const to = Math.min(list[i + 1]?.lu ?? end, end);
+    if (!Number.isFinite(v) || to <= from) continue;
+    sum += v * (to - from);
+    span += to - from;
+  }
+  return span > 0 ? sum / span : null;
+};
 const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
 
 export class HeatLoadView {
@@ -283,53 +297,69 @@ export class HeatLoadView {
     return out;
   }
 
-  // Every room: calculated (design load, demand now) next to what is
-  // measured (heat supply now, co-heating result) and how far they differ.
+  // Every room side by side: calculated heat load at design, at today's
+  // outdoor temperature (design and actual setpoint inside), the measured
+  // heat supply (mean of the last hour) and the heat-loss coefficient.
   overview() {
     const t = this.t;
     const s = this.s;
     const res = this.data.results;
     const byFloor = localStorage.getItem("climate_mesh_hl_group") !== "0";
+    this.refreshAverage();
     const latest = (id) => this.data.measurements?.[id]?.results?.[0] ?? null;
-    const anyMeasured = s.cfg.rooms.some((r) => latest(r.id));
     const line = (r) => {
       const x = res[r.id];
-      const area = this.roomArea(r.id);
-      const supply = this.supply(r.id);
-      const now = x?.now?.total ?? null;
-      const diff = now !== null && supply !== null ? supply - now : null;
-      return { r, x, area, supply, now, diff, m: latest(r.id) };
+      const supply = this.average(r.id);
+      const sp = x?.setpoint_now?.total ?? null;
+      const m = latest(r.id);
+      const hCalc = x ? x.design.h_outside + x.design.h_ventilation : null;
+      return {
+        r, x, area: this.roomArea(r.id), supply, sp,
+        design: x?.design.total ?? null, designNow: x?.design_now?.total ?? null,
+        diff: sp !== null && supply !== null ? supply - sp : null,
+        hCalc, hMeas: m?.h_outside ?? null,
+        hDiff: m && hCalc !== null ? m.h_outside - hCalc : null,
+      };
     };
-    const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + this.fmt(Math.abs(v), 0, " W");
+    const sign = (v, digits, unit) => (v > 0 ? "+" : v < 0 ? "−" : "±") + this.fmt(Math.abs(v), digits, unit);
+    const pct = (d, base) => (d !== null && base > 0 ? `${d > 0 ? "+" : ""}${Math.round((d / base) * 100)} %` : "");
+    const tone = (d) => (d === null ? "" : d < 0 ? "under" : "over");
+    // Units live in the header; the cells stay narrow.
+    const W = (v) => (v === null ? "" : this.fmt(v, 0));
+    const K = (v) => (v === null ? "" : this.fmt(v, 1));
     const cells = (l) => [
       h("td", { class: "n" }, l.area ? this.fmt(l.area, 1, " m²") : ""),
-      h("td", { class: "n calc" }, l.x ? this.W(l.x.design.total) : h("span", { class: "muted" }, t.hl_not_entered)),
-      h("td", { class: "n calc" }, l.x && l.area ? this.fmt(l.x.design.total / l.area, 0) : ""),
-      h("td", { class: "n calc" }, l.now !== null ? this.W(l.now) : ""),
-      h("td", { class: "n meas gs" }, l.supply !== null ? this.W(l.supply) : ""),
-      anyMeasured ? h("td", { class: "n meas", title: l.m?.h_calc ? `${t.ms_calc} ${this.fmt(l.m.h_calc, 1, " W/K")}` : "" },
-        l.m ? this.fmt(l.m.h_outside, 1, " W/K") : "") : null,
-      h("td", { class: `n dev gs ${l.diff === null ? "" : l.diff < 0 ? "under" : "over"}` }, l.diff !== null ? signed(l.diff) : ""),
-      h("td", { class: `n dev ${l.diff === null ? "" : l.diff < 0 ? "under" : "over"}` },
-        l.diff !== null && l.now > 0 ? `${l.diff > 0 ? "+" : ""}${Math.round((l.diff / l.now) * 100)} %` : ""),
+      l.x ? h("td", { class: "n calc gs", title: `${this.fmt(l.x.design.inside, 1, " °C")} / ${this.fmt(l.x.design.outdoor, 1, " °C")}` }, W(l.design))
+        : h("td", { class: "n calc gs muted", colspan: 3 }, t.hl_not_entered),
+      l.x ? h("td", { class: "n calc", title: l.x.design_now ? `${this.fmt(l.x.design_now.inside, 1, " °C")} / ${this.fmt(l.x.design_now.outdoor, 1, " °C")}` : "" }, W(l.designNow)) : null,
+      l.x ? h("td", { class: "n calc", title: l.x.setpoint_now ? `${this.fmt(l.x.setpoint_now.inside, 1, " °C")} / ${this.fmt(l.x.setpoint_now.outdoor, 1, " °C")}` : "" }, W(l.sp)) : null,
+      h("td", { class: "n meas gs", title: this.supply(l.r.id) !== null ? `${t.hl_supply_instant} ${this.W(this.supply(l.r.id))}` : "" }, W(l.supply)),
+      h("td", { class: `n dev gs ${tone(l.diff)}` }, l.diff !== null ? sign(l.diff, 0, "") : ""),
+      h("td", { class: `n dev ${tone(l.diff)}` }, pct(l.diff, l.sp)),
+      h("td", { class: "n calc gs" }, K(l.hCalc)),
+      h("td", { class: "n meas" }, K(l.hMeas)),
+      h("td", { class: `n dev ${tone(l.hDiff)}` }, l.hDiff !== null ? `${sign(l.hDiff, 1, "")} (${pct(l.hDiff, l.hCalc)})` : ""),
     ];
-    const opt = (v) => (v === null ? "" : this.W(v));
     const sumRow = (label, ls, cls) => {
-      const add = (f) => (ls.some((l) => f(l) != null) ? ls.reduce((a, l) => a + (f(l) ?? 0), 0) : null);
-      const area = add((l) => l.area);
+      const add = (f) => (ls.some((l) => f(l) !== null) ? ls.reduce((a, l) => a + (f(l) ?? 0), 0) : null);
       const both = ls.filter((l) => l.diff !== null);
-      const diff = add((l) => l.diff);
-      const now = both.reduce((a, l) => a + l.now, 0);
+      const diff = both.length ? add((l) => l.diff) : null;
+      const spBoth = both.reduce((a, l) => a + l.sp, 0);
+      const hBoth = ls.filter((l) => l.hDiff !== null);
+      const hDiff = hBoth.length ? hBoth.reduce((a, l) => a + l.hDiff, 0) : null;
+      const hBase = hBoth.reduce((a, l) => a + l.hCalc, 0);
       return h("tr", { class: cls },
         h("td", {}, label),
-        h("td", { class: "n" }, area ? this.fmt(area, 1, " m²") : ""),
-        h("td", { class: "n calc" }, opt(add((l) => l.x?.design.total))),
-        h("td", { class: "n calc" }, area ? this.fmt(add((l) => (l.area ? l.x?.design.total : 0)) / area, 0) : ""),
-        h("td", { class: "n calc" }, opt(add((l) => l.now))),
-        h("td", { class: "n meas gs" }, opt(add((l) => l.supply))),
-        anyMeasured ? h("td", { class: "n meas" }) : null,
-        h("td", { class: "n dev gs" }, both.length ? signed(diff) : ""),
-        h("td", { class: "n dev" }, both.length && now > 0 ? `${diff > 0 ? "+" : ""}${Math.round((diff / now) * 100)} %` : ""));
+        h("td", { class: "n" }, add((l) => l.area) ? this.fmt(add((l) => l.area), 1, " m²") : ""),
+        h("td", { class: "n calc gs" }, W(add((l) => l.design))),
+        h("td", { class: "n calc" }, W(add((l) => l.designNow))),
+        h("td", { class: "n calc" }, W(add((l) => l.sp))),
+        h("td", { class: "n meas gs" }, W(add((l) => l.supply))),
+        h("td", { class: `n dev gs ${tone(diff)}` }, diff !== null ? sign(diff, 0, "") : ""),
+        h("td", { class: `n dev ${tone(diff)}` }, pct(diff, spBoth)),
+        h("td", { class: "n calc gs" }, K(add((l) => l.hCalc))),
+        h("td", { class: "n meas" }, K(add((l) => l.hMeas))),
+        h("td", { class: `n dev ${tone(hDiff)}` }, hDiff !== null ? `${sign(hDiff, 1, "")} (${pct(hDiff, hBase)})` : ""));
     };
     const roomRow = (l) => h("tr", { class: "click", onclick: () => s.go("heat_load", { kind: "room", id: l.r.id }) },
       h("td", {}, l.r.name), ...cells(l));
@@ -342,28 +372,68 @@ export class HeatLoadView {
       for (const g of groups) {
         const ls = all.filter((l) => (areaFloor.get(l.r.data.area) ?? null) === g.id);
         if (!ls.length) continue;
-        body.push(h("tr", { class: "floor" }, h("td", { colspan: anyMeasured ? 9 : 8 }, g.name)));
+        body.push(h("tr", { class: "floor" }, h("td", { colspan: 11 }, g.name)));
         body.push(...ls.map(roomRow));
         if (multi && ls.length > 1) body.push(sumRow(`${t.hl_subtotal} ${g.name}`, ls, "sub"));
       }
     } else body.push(...all.map(roomRow));
+    const ins = [...new Set(all.filter((l) => l.x).map((l) => l.x.design.inside))];
+    const designIn = ins.length === 1 ? this.fmt(ins[0], 0) : t.hl_design_short;
+    const outdoor = this.data.outdoor;
+    const out = outdoor === null || outdoor === undefined ? "–" : this.fmt(outdoor, 1);
+    const th = (main, sub, cls = "") => h("th", { class: `n ${cls}` }, main, sub ? h("span", { class: "thsub" }, sub) : null);
     const group = (label, span, cls, ico) => h("th", { colspan: span, class: `grp ${cls}` }, ico ? icon(ico) : null, label);
-    const head = [t.room, t.hl_area, `${t.hl_load} ${this.fmt(this.data.house.design_outdoor, 0, " °C")}`, "W/m²", t.hl_demand_now,
-      t.hl_supply_now, anyMeasured ? t.hl_measured_h : null, "W", "%"];
-    const cls = ["", "", "calc", "calc", "calc", "meas gs", "meas", "dev gs", "dev"];
     return s.card("table", t.hl_overview, [
       h("div", { class: "hl-tools" }, h("div", { class: "segment small" },
         [[true, t.hl_by_floor], [false, t.hl_alpha]].map(([v, l]) => h("button", { class: byFloor === v ? "active" : "",
           onclick: () => { localStorage.setItem("climate_mesh_hl_group", v ? "1" : "0"); s.rerender(); } }, l)))),
       h("div", { class: "hl-scroll" }, h("table", { class: "hl-table hl-ov" },
         h("thead", {},
-          h("tr", {}, h("th", { colspan: 2 }), group(t.hl_calculated, 3, "calc", "calculator-variant-outline"),
-            group(t.hl_measured, anyMeasured ? 2 : 1, "meas gs", "gauge"), group(t.hl_deviation, 2, "dev gs", "plus-minus-variant")),
-          h("tr", {}, head.map((c, i) => (c === null ? null : h("th", { class: `${i ? "n" : ""} ${cls[i]}` }, c))))),
+          h("tr", {}, h("th", { colspan: 2 }),
+            group(t.hl_g_load, 3, "calc gs", "calculator-variant-outline"),
+            group(t.hl_measured, 1, "meas gs", "gauge"),
+            group(t.hl_deviation, 2, "dev gs", "plus-minus-variant"),
+            group(t.hl_g_h, 3, "hk gs", "home-export-outline")),
+          h("tr", {},
+            h("th", {}, t.room), th(t.hl_area),
+            th(t.hl_c_design, `${this.fmt(this.data.house.design_outdoor, 0)} / ${designIn} °C`, "gs"),
+            th(t.hl_c_today, `${out} / ${designIn} °C`),
+            th(t.hl_c_setpoint, `${out} °C / ${t.hl_setpoint_short}`),
+            th(t.hl_c_supply, t.hl_avg_1h, "gs"),
+            th("W", t.hl_vs_setpoint, "gs"), th("%"),
+            th(t.hl_c_calc, "", "gs"), th(t.hl_c_meas), th(t.hl_c_dev))),
         h("tbody", {}, body),
         h("tfoot", {}, sumRow(t.hl_total, all, "total")))),
       h("div", { class: "hint" }, t.hl_overview_hint),
     ]);
+  }
+
+  // Mean heat supply of the last hour from the recorder: two-point
+  // thermostats switch on and off, the moment says little.
+  average(roomId) {
+    const v = this._avg?.values[roomId];
+    return v === undefined ? this.supply(roomId) : v;
+  }
+
+  refreshAverage() {
+    if (this._avgBusy || (this._avg && Date.now() - this._avg.at < 300000)) return;
+    const rooms = this.s.panel.desc?.rooms ?? [];
+    const ids = Object.fromEntries(rooms.map((r) => [r.entities?.heat_supply, r.id]).filter(([e]) => e));
+    if (!Object.keys(ids).length) return;
+    const end = new Date();
+    const start = new Date(end.getTime() - 3600000);
+    this._avgBusy = this.s.hass.callWS({
+      type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(),
+      entity_ids: Object.keys(ids), minimal_response: true, no_attributes: true, significant_changes_only: false,
+    }).then((hist) => {
+      const values = {};
+      for (const [eid, list] of Object.entries(hist ?? {})) {
+        const v = timeMean(list, start.getTime() / 1000, end.getTime() / 1000);
+        if (v !== null) values[ids[eid]] = v;
+      }
+      this._avg = { at: Date.now(), values };
+      this.s.rerender();
+    }).catch(() => { this._avg = { at: Date.now(), values: {} }; }).finally(() => { this._avgBusy = null; });
   }
 
   supply(roomId) {
