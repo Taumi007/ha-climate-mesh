@@ -20,3 +20,5 @@
   iPhone app (bottom sheet, 44 px touch targets). Check with `node --check`.
 - Tests: `pip install -r requirements_test.txt ruff`, then `ruff check .`,
   `ruff format --check .` and `pytest`.
+- Handover notes for a fresh session (state, release steps, open questions):
+  `docs/HANDOFF.md`.
