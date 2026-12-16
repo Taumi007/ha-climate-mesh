@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0-beta.13 (in Arbeit)
+
+- Einstellungen → Heizlast fehlte, sobald Home Assistant das Panel als
+  schmal meldet (unter ca. 870 px, z. B. Browser auf halbe Bildschirmbreite).
+  Ausgeblendet wird jetzt nur noch bis 760 px Breite und auf Touch-Geräten im
+  Querformat (Handys).
+
 ## 0.6.0-beta.12
 
 - Wärme aus Nachbarräumen in der Heizlast-Übersicht: die Zufuhr steht jetzt

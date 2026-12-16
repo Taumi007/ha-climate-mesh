@@ -20,6 +20,10 @@ const CATS = [
 ];
 
 const LAYOUTS = ["auto", "side", "tabs"];
+// Phones: portrait up to the drill-down breakpoint, or a touch screen in
+// landscape. Not Home Assistant's `narrow` (below ~870 px), which is also
+// set for a desktop browser snapped to half the screen.
+const COMPACT = "(max-width: 760px), (pointer: coarse) and (max-height: 500px)";
 const LAYOUT_ICON = { auto: "view-dashboard-variant-outline", side: "page-layout-sidebar-left", tabs: "tab" };
 
 // Devices of a room: which fields of which section belong to them.
@@ -65,6 +69,8 @@ const fields = (schema, name) => schema.find((f) => f.name === name)?.schema ?? 
 export class SettingsView {
   constructor(panel) {
     this.panel = panel;
+    this.mq = window.matchMedia(COMPACT);
+    this.mq.addEventListener?.("change", () => { if (this.root?.isConnected) this.rerender(); });
     this.cfg = null;
     this.res = {};
     this.cat = "general";
@@ -240,13 +246,17 @@ export class SettingsView {
     if (focusKey) this.root.querySelector(`[data-k="${focusKey}"]`)?.focus({ preventScroll: true });
   }
 
+  // Phone layout: categories drill down, desktop-only parts are hidden.
+  get compact() {
+    return this.mq.matches;
+  }
+
   fill() {
-    const heat = this.cat === "heat_load" && !this.panel.hasAttribute("narrow");
+    const heat = this.cat === "heat_load" && !this.compact;
     const flat = this.cat !== "rooms" && !heat;
     this.root.classList.toggle("flat", flat);
     this.root.classList.toggle("hl", heat);
-    const narrow = this.panel.hasAttribute("narrow");
-    for (const m of LAYOUTS) this.root.classList.toggle(`lay-${m}`, !narrow && this.layout === m && m !== "side");
+    for (const m of LAYOUTS) this.root.classList.toggle(`lay-${m}`, !this.compact && this.layout === m && m !== "side");
     this.root.append(this.categories());
     if (heat) this.root.append(this.hl.tree());
     else if (!flat) this.root.append(this.tree());
@@ -257,11 +267,11 @@ export class SettingsView {
     const t = this.t;
     return h("nav", { class: "st-col st-cats" },
       h("div", { class: "st-title" }, t.settings),
-      CATS.filter((c) => !c.desktop || !this.panel.hasAttribute("narrow")).map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
+      CATS.filter((c) => !c.desktop || !this.compact).map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
         icon(c.icon),
         h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
         icon("chevron-right", "ico chev"))),
-      this.panel.hasAttribute("narrow") ? null : this.layoutButton());
+      this.compact ? null : this.layoutButton());
   }
 
   // Sidebar or tab bar for the categories; kept per device in localStorage.
@@ -332,7 +342,7 @@ export class SettingsView {
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
     else if (this.cat === "presets" || this.cat === "schedules") page = this.livePage();
     else if (this.cat === "heat_load") {
-      page = this.panel.hasAttribute("narrow") ? [h("p", { class: "empty" }, this.t.hl_desktop_only)] : this.hl.page();
+      page = this.compact ? [h("p", { class: "empty" }, this.t.hl_desktop_only)] : this.hl.page();
     }
     else page = this.hubPage();
     body.append(...page.filter(Boolean));
