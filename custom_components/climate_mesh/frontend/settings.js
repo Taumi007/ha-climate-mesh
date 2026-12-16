@@ -19,6 +19,9 @@ const CATS = [
   { key: "heat_load", icon: "home-thermometer-outline", desktop: true },
 ];
 
+const LAYOUTS = ["auto", "side", "tabs"];
+const LAYOUT_ICON = { auto: "view-dashboard-variant-outline", side: "page-layout-sidebar-left", tabs: "tab" };
+
 // Devices of a room: which fields of which section belong to them.
 const PARTS = [
   { key: "sensors", icon: "thermometer", sec: "sensors", fixed: true,
@@ -237,6 +240,8 @@ export class SettingsView {
     const flat = this.cat !== "rooms" && !heat;
     this.root.classList.toggle("flat", flat);
     this.root.classList.toggle("hl", heat);
+    const narrow = this.panel.hasAttribute("narrow");
+    for (const m of LAYOUTS) this.root.classList.toggle(`lay-${m}`, !narrow && this.layout === m && m !== "side");
     this.root.append(this.categories());
     if (heat) this.root.append(this.hl.tree());
     else if (!flat) this.root.append(this.tree());
@@ -250,7 +255,23 @@ export class SettingsView {
       CATS.filter((c) => !c.desktop || !this.panel.hasAttribute("narrow")).map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
         icon(c.icon),
         h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
-        icon("chevron-right", "ico chev"))));
+        icon("chevron-right", "ico chev"))),
+      this.panel.hasAttribute("narrow") ? null : this.layoutButton());
+  }
+
+  // Sidebar or tab bar for the categories; kept per device in localStorage.
+  get layout() {
+    const v = localStorage.getItem("climate_mesh_settings_layout");
+    return LAYOUTS.includes(v) ? v : "auto";
+  }
+
+  layoutButton() {
+    const t = this.t;
+    const mode = this.layout;
+    const next = LAYOUTS[(LAYOUTS.indexOf(mode) + 1) % LAYOUTS.length];
+    return h("button", { class: "st-layout", title: `${t.st_layout}: ${t.st_layout_modes[mode]} – ${t.st_layout_help}`,
+      onclick: () => { localStorage.setItem("climate_mesh_settings_layout", next); this.rerender(); } },
+    icon(LAYOUT_ICON[mode]), h("span", { class: "lbl" }, `${t.st_layout}: ${t.st_layout_modes[mode]}`));
   }
 
   back(level) {

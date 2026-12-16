@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0-beta.10
+
+- Heizlast-Übersicht neu: Spaltengruppen **Berechnet** (Heizlast bei
+  Norm-Außentemperatur, W/m², Bedarf jetzt bei aktuellen Temperaturen),
+  **Gemessen** (Wärmezufuhr jetzt, Ergebnis der letzten Wärmeverlust-Messung)
+  und **Abweichung** (Zufuhr − Bedarf in W und %). Räume nach Etage
+  gruppiert mit Zwischensummen oder alphabetisch (pro Gerät gespeichert);
+  Summe der Wohnflächen unten. Die Übersicht steht jetzt oben.
+- Einstellungen: Kategorien als Seitenleiste oder als Tableiste oben.
+  *Automatisch* (Standard) nimmt die Tableiste bei schmalen Fenstern; die
+  Wahl wird pro Gerät gespeichert (Schalter unter den Kategorien bzw. rechts
+  in der Tableiste).
+
 ## 0.6.0-beta.9
 
 - **Wärmeverlust messen** (Heizlast-Editor → Raum): Co-Heating-Messung mit

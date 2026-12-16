@@ -1,4 +1,18 @@
 // Styles: only Home Assistant theme variables, so light and dark follow the theme.
+
+// Settings categories as a tab bar on top instead of the sidebar.
+const TABS = (r) => `
+${r} { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+${r} .st-cats { grid-column: 1 / -1; width: auto; display: flex; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden;
+  padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--cm-div); scrollbar-width: thin; }
+${r}.flat .st-detail { grid-column: 1 / -1; }
+${r} .st-title, ${r} .st-cat .sub, ${r} .st-layout .lbl { display: none; }
+${r} .st-cat { width: auto; flex: none; min-height: 44px; padding: 0 14px; gap: 8px; border-radius: 22px; white-space: nowrap; }
+${r} .st-cat .ico { --mdc-icon-size: 20px; }
+${r} .st-layout { position: sticky; right: 0; margin: 0 0 0 auto; width: 44px; padding: 0; justify-content: center; flex: none; background: var(--cm-bg); }
+${r} .st-col { min-height: 0; }
+`;
+
 export const STYLE = `
 :host {
   --cm-bg: var(--primary-background-color);
@@ -126,6 +140,20 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-table .n { text-align: right; white-space: nowrap; }
 .hl-table tfoot td { font-weight: 600; border-bottom: 0; }
 .hl-table tr.click { cursor: pointer; }
+.hl-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.hl-scroll { overflow-x: auto; }
+.hl-ov th.grp { text-align: center; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; border-bottom: 2px solid var(--cm-div); padding-bottom: 4px; --mdc-icon-size: 14px; }
+.hl-ov th.grp .ico { margin-right: 4px; vertical-align: -2px; }
+.hl-ov th.grp.calc { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }
+.hl-ov th.grp.meas { color: var(--cm-accent); border-bottom-color: var(--cm-accent); }
+.hl-ov th.grp.dev { color: var(--cm-text); border-bottom-color: var(--cm-text); }
+.hl-ov td.meas { color: var(--cm-accent); }
+.hl-ov .gs { border-left: 1px solid var(--cm-div); }
+.hl-ov td.dev.under { color: var(--cm-cool, #039be5); }
+.hl-ov td.dev.over { color: var(--cm-heat, #ff8a00); }
+.hl-ov tr.floor td { padding: 14px 8px 4px; font-size: 11px; font-weight: 500; letter-spacing: .6px; text-transform: uppercase; color: var(--cm-sub); }
+.hl-ov tr.sub td { font-weight: 500; color: var(--cm-sub); border-bottom: 1px solid var(--cm-div); }
+.hl-ov tr.sub td.meas, .hl-ov tr.total td.meas { color: var(--cm-accent); }
 .hl-table tr.click:hover { background: var(--cm-hover); }
 .hl-table select.text { min-height: 36px; font-size: 14px; }
 .hl-result { display: flex; gap: 24px; padding: 12px 0 4px; color: var(--cm-sub); }
@@ -308,7 +336,14 @@ header { position: relative; }
 
 
 /* Settings: categories | room tree | detail; phones drill down */
-.view.st-view { padding: 0; overflow: hidden; }
+.view.st-view { padding: 0; overflow: hidden; container: st / inline-size; }
+.st-layout { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: none; color: var(--cm-sub); font-size: 12px; text-align: left; --mdc-icon-size: 18px; }
+.st-layout:hover { background: var(--cm-hover); }
+@media (min-width: 761px) {
+  ${TABS(".st.lay-tabs")}
+  @container st (max-width: 1180px) { ${TABS(".st.lay-auto")} }
+}
 .st { display: flex; height: 100%; min-height: 0; }
 .st-col { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px; }
 .st-cats { width: 230px; flex: none; border-right: 1px solid var(--cm-div); }
