@@ -17,7 +17,9 @@
   ES modules, no build step, styled only with HA theme variables like
   ha-power-tree. It reads structure from the `climate_mesh/get` websocket
   command and live values from entity states; it must stay usable in the HA
-  iPhone app (bottom sheet, 44 px touch targets). Check with `node --check`.
+  iPhone app (bottom sheet, 44 px touch targets). Check with
+  `node --input-type=module --check < file.js` (plain `node --check` misses
+  syntax errors in these modules). UI harness: `tests/ui/` (see HANDOFF).
 - Tests: `pip install -r requirements_test.txt ruff`, then `ruff check .`,
   `ruff format --check .` and `pytest`.
 - Handover notes for a fresh session (state, release steps, open questions):

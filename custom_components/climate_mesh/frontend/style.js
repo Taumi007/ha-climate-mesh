@@ -142,6 +142,8 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-table tr.click { cursor: pointer; }
 .hl-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
 .hl-scroll { overflow-x: auto; }
+.hl-ov th, .hl-ov td { padding-left: 6px; padding-right: 6px; }
+.hl-zones .hl-ov { width: auto; min-width: 60%; }
 .hl-ov th.grp { text-align: center; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; border-bottom: 2px solid var(--cm-div); padding-bottom: 4px; --mdc-icon-size: 14px; }
 .hl-ov th.grp .ico { margin-right: 4px; vertical-align: -2px; }
 .hl-ov th.grp.calc { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }

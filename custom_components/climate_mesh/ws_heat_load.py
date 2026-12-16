@@ -2,7 +2,9 @@
 
 ``get`` returns the stored data with every room's calculated load,
 ``house`` and ``room`` save (no reload), ``preview`` calculates a room the
-user is still editing without saving it. Admin only.
+user is still editing without saving it, ``share`` splits the heat supply
+the panel averaged from the recorder between rooms and zones
+(``core/heat_share.py``). Admin only.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_HEATER_POWER, CONF_HEATER_RATED, CONF_RAD_CLIMATE, CONTROL_ACTIVE, DOMAIN
 from .coordinator import measurement_summary
+from .core.graph import RoomGraph
 from .core.heat_load import (
     MATERIALS,
     TEMPLATES,
@@ -28,6 +31,7 @@ from .core.heat_load import (
     parse_room,
     u_value,
 )
+from .core.heat_share import share_heat
 from .measurement import MeasurementError
 
 
@@ -38,6 +42,7 @@ def async_register_heat_load_commands(hass: HomeAssistant) -> None:
         ws_house,
         ws_room,
         ws_preview,
+        ws_share,
         ws_measure_start,
         ws_measure_stop,
         ws_measure_dismiss,
@@ -231,6 +236,31 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     rooms = {**store.rooms, msg["room_id"]: room}
     result = _results(hub, rooms, house, only=msg["room_id"])[msg["room_id"]]
     connection.send_result(msg["id"], {**result, "u": _u_values(house)})
+
+
+def sharing(hub: Any, supply: dict[str, float | None]) -> dict:
+    """Zones and redistributed supply over the room network as it is now.
+
+    Demand is the calculated heat loss at each room's actual temperature;
+    rooms without an envelope have none and take no part.
+    """
+    graph = hub.graph or RoomGraph(set(hub.rooms), [], hub.levels)
+    demand = {rid: r.snapshot.heat_loss for rid, r in hub.rooms.items()}
+    known = {rid: v for rid, v in supply.items() if rid in hub.rooms}
+    return share_heat(graph, known, demand).as_dict()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/heat_load/share",
+        vol.Required("supply"): {str: vol.Any(None, vol.Coerce(float))},
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_share(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    if (hub := _hub(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], sharing(hub, msg["supply"]))
 
 
 @websocket_api.websocket_command(

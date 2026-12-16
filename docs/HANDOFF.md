@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.11 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.12 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -38,6 +38,7 @@ custom_components/climate_mesh/
                    Materialien + Vorlagen (Ziegel/Heraklith, Verbundfenster 1960 …)
     calibration.py Co-Heating-Messung (Phasen, Hysterese, Auswertung)
     graph.py       Raum-Netz (Türen, Durchgänge, Treppen, Reichweite, Durchzug)
+    heat_share.py  Zonenbilanz + Umverteilung der Zufuhr zwischen Räumen
     radiator.py, heat_pump.py, economy.py, dispatch.py, schedule.py …
   coordinator.py   Hub + RoomController: Snapshot je Raum, Entscheidung, Pläne
   control.py       führt Pläne aus – nur im Modus Aktiv
@@ -60,26 +61,41 @@ Konfiguration: ein Hub-Config-Entry mit Subentries `room` und `connection`.
 Jede Änderung über die Einstellungen-API lädt die Integration neu (Update-Listener).
 Websocket-Befehle (alle Admin): `climate_mesh/get`, `config/{get,hub,room,
 room/remove,connection,connection/remove,move_device}`,
-`heat_load/{get,house,room,preview}`, `measurement/{start,stop,dismiss}`,
+`heat_load/{get,house,room,preview,share}`, `measurement/{start,stop,dismiss}`,
 `preset/{add,remove,set}`, `schedule/{save,remove}` (jeweils mit Präfix
 `climate_mesh/`).
 
 ## Prüfen
 
+HA 2026.2 braucht **Python 3.14**; im Container ist 3.13 Standard, also
+eine eigene Umgebung mit uv anlegen:
+
 ```bash
-pip install -r requirements_test.txt ruff
+uv venv -p 3.14 .venv && . .venv/bin/activate
+uv pip install -r requirements_test.txt ruff
 ruff check . && ruff format --check . && pytest -q tests/ -p no:logging
-for f in custom_components/climate_mesh/frontend/*.js; do node --check "$f"; done
+for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=module --check < "$f" || echo "FAIL $f"; done
 ```
 
-Stand beta.11: 138 Tests grün (HA 2026.2.x und Python 3.14).
+Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
+ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-UI-Prüfung: Ein Playwright-Harness lag nur im alten Container (nicht im
-Repo). Neu aufbauen: `index.html`, die `frontend/` lädt, `climate-mesh-panel`
-anlegt und ein Mock-`hass` mit `states`, `entities`, `callWS` (Antworten für
-`climate_mesh/get`, `config/get`, `heat_load/get`, Area-/Floor-Registry,
-`history/history_during_period`) setzt; dann Screenshots Desktop 1400–1600 px
-und iPhone 14. Chromium + Playwright sind in Cloud-Containern vorinstalliert.
+Stand beta.12: 144 Tests grün (+1 übersprungen: UI-Dump).
+
+UI-Prüfung mit dem Harness in `tests/ui/`:
+
+```bash
+CLIMATE_MESH_UI_DUMP=1 pytest -q tests/test_ui_dump.py -p no:logging   # echte WS-Antworten -> tests/ui/data.json
+python3 -m http.server 8765 --bind 127.0.0.1 &                         # im Repo-Wurzelverzeichnis
+node tests/ui/shot.js /tmp                                              # Screenshots 1400/1600 px + iPhone 14
+```
+
+`test_ui_dump.py` baut eine HA-Testinstanz (Gang EG mit Split, Bad EG mit
+Heizkörper, Wohnzimmer, Gang OG; Tür/Durchgang/Treppe; Gebäudehülle) und
+schreibt die Antworten von `climate_mesh/get`, `config/get`,
+`heat_load/get`, `heat_load/share` und alle States. `index.html` gibt sie
+dem Panel als Mock-`hass`. Kategorie erst wählen, wenn die Einstellungen
+geladen sind (sonst fehlt `floors` – nur ein Harness-Effekt).
 
 ## Release
 
@@ -112,30 +128,28 @@ und iPhone 14. Chromium + Playwright sind in Cloud-Containern vorinstalliert.
 - **Gerät verschieben** (⇄ in der Gerätekarte) – `config/move_device`.
 - **Bereichs-Warnung**, wenn eine Entität in HA in einem anderen Bereich liegt.
 
-## Offene Frage / nächster Schritt: Wärme aus Nachbarräumen
+## Wärme aus Nachbarräumen (beta.12, mit dem Nutzer abgestimmt)
 
-Die **Zufuhr** in der Übersicht ist nur die Wärme der eigenen Geräte des Raums
-(`heat_supply` = Split thermisch + Heizkörper + Heizlüfter). Wärme, die z. B.
-der Split im Gang EG in Wohnzimmer/Bad/OG schiebt, steht beim Gang (zu hoch)
-und fehlt bei den Nachbarn (zu niedrig).
+Umgesetzt wie vorgeschlagen, Schritt 1 + 2:
 
-Vorhanden: `snapshot.neighbour_heat` (Attribut `neighbour` des
-Wärmezufuhr-Sensors) = Split-Leistung × Reichweite über den Graphen. Das ist
-ein **Reichweitemaß, keine Energiebilanz** – die Anteile eines Splits summieren
-sich über alle Nachbarn auf über 100 %, darf also nicht einfach addiert werden.
+- `core/heat_share.py`: **Zonen** = `RoomGraph.components()` (offene
+  Verbindungen); Zufuhr, Wärmeverlust bei Ist-Temperatur und Bilanz je Zone.
+- **Umverteilung**: Überschuss (eigene Zufuhr − `snapshot.heat_loss`) geht an
+  Räume mit Defizit, Gewicht = Defizit × Reichweite (`graph.reach`, also
+  Durchlass-Produkt, max. 3 Schritte, ≥ 20 %). Empfänger höchstens bis zum
+  Defizit, mehrere Runden für Reste; Summe bleibt gleich. Räume ohne Hülle
+  geben und nehmen nichts (Zone ohne Bedarf, „ohne Gebäudehülle“).
+  Vorzeichen funktionieren auch beim Kühlen.
+- Die Zufuhr-Mittelwerte (1 h) rechnet weiter das Panel aus dem Recorder und
+  schickt sie an `climate_mesh/heat_load/share`; Netz = Zustand jetzt
+  (Türkontakte).
+- Übersicht: Spalten Eigen · ± Nachbarn (Tooltip: von/an) · Netto;
+  Abweichung mit Netto; darunter Tabelle „Zonen“ (nur Zonen mit > 1 Raum).
 
-Vorgeschlagener Weg (mit dem Nutzer abstimmen):
-
-1. **Zonenbilanz** als robuste Basis: Räume, die über offene Verbindungen
-   (Durchgang, Treppe, offene Tür) verbunden sind, bilden eine Zone; in der
-   Übersicht Zufuhr und Bedarf je Zone vergleichen. Physikalisch sauber, keine
-   Annahmen.
-2. **Umverteilung je Raum** innerhalb der Zone: Überschuss eines Raums
-   (Zufuhr − Bedarf bei Ist-Temperatur) auf die Nachbarn verteilen, gewichtet
-   mit Bedarf × Durchlass (`transfer` der Verbindung) bzw. normierter
-   Reichweite. Spalten „Zufuhr eigen“, „+/− Nachbarn“, „Zufuhr netto“.
-3. Später (Phase 5, RC-Modell): Kopplung je Verbindung in W/K aus den
-   Messdaten lernen; dann ersetzt die gelernte Kopplung den Durchlass.
+Noch offen: Schritt 3 (Phase 5, RC-Modell) – Kopplung je Verbindung in W/K
+aus Messdaten lernen; dann ersetzt die gelernte Kopplung den Durchlass.
+`snapshot.neighbour_heat` (Reichweitemaß, keine Energiebilanz) bleibt für
+Messung/Dispatch unverändert.
 
 ## Fahrplan (Rest)
 

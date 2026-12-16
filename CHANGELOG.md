@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0-beta.12
+
+- Wärme aus Nachbarräumen in der Heizlast-Übersicht: die Zufuhr steht jetzt
+  in drei Spalten **Eigen** (Geräte des Raums), **± Nachbarn** und **Netto**.
+  Der Überschuss eines Raums (eigene Zufuhr − Wärmeverlust bei
+  Ist-Temperatur) geht über offene Verbindungen an Räume mit Defizit,
+  gewichtet nach Defizit × Durchlass der Verbindung; ein Raum bekommt nie
+  mehr als sein Defizit, die Summe bleibt gleich. Beim Darüberfahren steht,
+  woher und wohin. Die Abweichung rechnet mit der Netto-Zufuhr.
+- **Zonen**: Räume, die über Durchgang, Treppe oder offene Tür verbunden
+  sind, werden als Ganzes bilanziert (Zufuhr, Wärmeverlust bei
+  Ist-Temperatur, Bilanz) – ohne Annahme, wie sich die Wärme verteilt.
+- Websocket `climate_mesh/heat_load/share` (Rechnung in
+  `core/heat_share.py`).
+
 ## 0.6.0-beta.11
 
 - Heizlast-Übersicht mit den Werten nebeneinander: Fläche · Heizlast bei

@@ -317,6 +317,33 @@ async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_w
     assert float(state.state) > 0
     assert state.attributes["design"]["total"] > float(state.state)  # colder at design
 
+    # Heat shared through the passage: only the hall has an envelope yet.
+    share = {"type": "climate_mesh/heat_load/share", "supply": {"gang": 3000, "bad": None}}
+    await client.send_json_auto_id(share)
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["zones"] == [
+        {
+            "rooms": ["bad", "gang"],
+            "supply": 3000.0,
+            "demand": None,
+            "balance": None,
+            "missing": ["bad"],
+        }
+    ]
+    assert msg["result"]["rooms"]["gang"]["given"] == 0
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heat_load/room", "room_id": "bad", "data": room}
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    await client.send_json_auto_id(share)
+    result = (await client.receive_json())["result"]
+    bad = result["rooms"]["bad"]
+    assert bad["received"] == bad["demand"] > 0  # the hall's surplus covers it
+    assert result["rooms"]["gang"]["given"] == bad["received"]
+    assert result["zones"][0]["balance"] == 3000 - bad["demand"] - result["rooms"]["gang"]["demand"]
+
     # A construction still in use cannot go.
     await client.send_json_auto_id(
         {

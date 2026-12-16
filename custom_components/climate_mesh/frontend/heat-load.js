@@ -299,22 +299,29 @@ export class HeatLoadView {
 
   // Every room side by side: calculated heat load at design, at today's
   // outdoor temperature (design and actual setpoint inside), the measured
-  // heat supply (mean of the last hour) and the heat-loss coefficient.
+  // heat supply (mean of the last hour: own devices, shared with the
+  // neighbours, net) and the heat-loss coefficient. Below: zone balances.
   overview() {
     const t = this.t;
     const s = this.s;
     const res = this.data.results;
     const byFloor = localStorage.getItem("climate_mesh_hl_group") !== "0";
     this.refreshAverage();
+    this.refreshShare();
+    const shared = this._share?.rooms ?? {};
     const latest = (id) => this.data.measurements?.[id]?.results?.[0] ?? null;
     const line = (r) => {
       const x = res[r.id];
-      const supply = this.average(r.id);
+      const own = this.average(r.id);
+      const sh = shared[r.id];
+      // A room without a heat source of its own can still get heat.
+      const flow = sh && (sh.received || sh.given) ? sh.received - sh.given : null;
+      const supply = own === null && flow === null ? null : (own ?? 0) + (flow ?? 0);
       const sp = x?.setpoint_now?.total ?? null;
       const m = latest(r.id);
       const hCalc = x ? x.design.h_outside + x.design.h_ventilation : null;
       return {
-        r, x, area: this.roomArea(r.id), supply, sp,
+        r, x, area: this.roomArea(r.id), own, flow, supply, sp,
         design: x?.design.total ?? null, designNow: x?.design_now?.total ?? null,
         diff: sp !== null && supply !== null ? supply - sp : null,
         hCalc, hMeas: m?.h_outside ?? null,
@@ -333,7 +340,9 @@ export class HeatLoadView {
         : h("td", { class: "n calc gs muted", colspan: 3 }, t.hl_not_entered),
       l.x ? h("td", { class: "n calc", title: l.x.design_now ? `${this.fmt(l.x.design_now.inside, 1, " °C")} / ${this.fmt(l.x.design_now.outdoor, 1, " °C")}` : "" }, W(l.designNow)) : null,
       l.x ? h("td", { class: "n calc", title: l.x.setpoint_now ? `${this.fmt(l.x.setpoint_now.inside, 1, " °C")} / ${this.fmt(l.x.setpoint_now.outdoor, 1, " °C")}` : "" }, W(l.sp)) : null,
-      h("td", { class: "n meas gs", title: this.supply(l.r.id) !== null ? `${t.hl_supply_instant} ${this.W(this.supply(l.r.id))}` : "" }, W(l.supply)),
+      h("td", { class: "n meas gs", title: this.supply(l.r.id) !== null ? `${t.hl_supply_instant} ${this.W(this.supply(l.r.id))}` : "" }, W(l.own)),
+      h("td", { class: "n meas", title: this.flowTitle(l.r.id) }, l.flow !== null && Math.round(l.flow) !== 0 ? sign(l.flow, 0, "") : ""),
+      h("td", { class: "n meas" }, W(l.supply)),
       h("td", { class: `n dev gs ${tone(l.diff)}` }, l.diff !== null ? sign(l.diff, 0, "") : ""),
       h("td", { class: `n dev ${tone(l.diff)}` }, pct(l.diff, l.sp)),
       h("td", { class: "n calc gs" }, K(l.hCalc)),
@@ -354,7 +363,9 @@ export class HeatLoadView {
         h("td", { class: "n calc gs" }, W(add((l) => l.design))),
         h("td", { class: "n calc" }, W(add((l) => l.designNow))),
         h("td", { class: "n calc" }, W(add((l) => l.sp))),
-        h("td", { class: "n meas gs" }, W(add((l) => l.supply))),
+        h("td", { class: "n meas gs" }, W(add((l) => l.own))),
+        h("td", { class: "n meas" }, ((f) => (f !== null && Math.round(f) !== 0 ? sign(f, 0, "") : ""))(add((l) => l.flow))),
+        h("td", { class: "n meas" }, W(add((l) => l.supply))),
         h("td", { class: `n dev gs ${tone(diff)}` }, diff !== null ? sign(diff, 0, "") : ""),
         h("td", { class: `n dev ${tone(diff)}` }, pct(diff, spBoth)),
         h("td", { class: "n calc gs" }, K(add((l) => l.hCalc))),
@@ -372,7 +383,7 @@ export class HeatLoadView {
       for (const g of groups) {
         const ls = all.filter((l) => (areaFloor.get(l.r.data.area) ?? null) === g.id);
         if (!ls.length) continue;
-        body.push(h("tr", { class: "floor" }, h("td", { colspan: 11 }, g.name)));
+        body.push(h("tr", { class: "floor" }, h("td", { colspan: 13 }, g.name)));
         body.push(...ls.map(roomRow));
         if (multi && ls.length > 1) body.push(sumRow(`${t.hl_subtotal} ${g.name}`, ls, "sub"));
       }
@@ -391,7 +402,7 @@ export class HeatLoadView {
         h("thead", {},
           h("tr", {}, h("th", { colspan: 2 }),
             group(t.hl_g_load, 3, "calc gs", "calculator-variant-outline"),
-            group(t.hl_measured, 1, "meas gs", "gauge"),
+            group(`${t.hl_c_supply} · ${t.hl_avg_1h}`, 3, "meas gs", "gauge"),
             group(t.hl_deviation, 2, "dev gs", "plus-minus-variant"),
             group(t.hl_g_h, 3, "hk gs", "home-export-outline")),
           h("tr", {},
@@ -399,13 +410,64 @@ export class HeatLoadView {
             th(t.hl_c_design, `${this.fmt(this.data.house.design_outdoor, 0)} / ${designIn} °C`, "gs"),
             th(t.hl_c_today, `${out} / ${designIn} °C`),
             th(t.hl_c_setpoint, `${out} °C / ${t.hl_setpoint_short}`),
-            th(t.hl_c_supply, t.hl_avg_1h, "gs"),
+            th(t.hl_c_own, "", "gs"), th(t.hl_c_neighbours), th(t.hl_c_net),
             th("W", t.hl_vs_setpoint, "gs"), th("%"),
             th(t.hl_c_calc, "", "gs"), th(t.hl_c_meas), th(t.hl_c_dev))),
         h("tbody", {}, body),
         h("tfoot", {}, sumRow(t.hl_total, all, "total")))),
+      this.zones(),
       h("div", { class: "hint" }, t.hl_overview_hint),
     ]);
+  }
+
+  // Rooms joined through open connections compared as a whole: no
+  // assumption on how the heat spreads inside the zone.
+  zones() {
+    const t = this.t;
+    const zones = (this._share?.zones ?? []).filter((z) => z.rooms.length > 1);
+    if (!zones.length) return null;
+    const W = (v) => (v === null || v === undefined ? "–" : this.fmt(v, 0));
+    const tone = (v) => (v === null ? "" : v < 0 ? "under" : "over");
+    return h("div", { class: "hl-zones" },
+      h("h4", { class: "ms-h" }, t.hl_zones),
+      h("table", { class: "hl-table hl-ov" },
+        h("thead", {}, h("tr", {},
+          h("th", {}, t.hl_zone_rooms), h("th", { class: "n gs" }, t.hl_c_supply, h("span", { class: "thsub" }, t.hl_avg_1h)),
+          h("th", { class: "n" }, t.hl_zone_demand, h("span", { class: "thsub" }, "W")),
+          h("th", { class: "n gs" }, t.hl_zone_balance, h("span", { class: "thsub" }, "W")))),
+        h("tbody", {}, zones.map((z) => h("tr", {},
+          h("td", {}, z.rooms.map((id) => this.roomName(id)).join(" · "),
+            z.missing.length ? h("div", { class: "muted small" }, `${t.hl_zone_missing}: ${z.missing.map((id) => this.roomName(id)).join(", ")}`) : null),
+          h("td", { class: "n meas gs" }, W(z.supply)),
+          h("td", { class: "n calc" }, W(z.demand)),
+          h("td", { class: `n dev gs ${tone(z.balance)}` }, z.balance === null ? "–" : (z.balance > 0 ? "+" : z.balance < 0 ? "−" : "±") + this.fmt(Math.abs(z.balance), 0)))))));
+  }
+
+  roomName(id) {
+    return this.s.cfg.rooms.find((r) => r.id === id)?.name ?? id;
+  }
+
+  // Tooltip of the neighbour column: every flow into or out of the room.
+  flowTitle(roomId) {
+    const t = this.t;
+    return (this._share?.flows ?? [])
+      .filter((f) => f.from === roomId || f.to === roomId)
+      .map((f) => (f.to === roomId
+        ? `+${this.fmt(f.power, 0)} W ${t.hl_from} ${this.roomName(f.from)}`
+        : `−${this.fmt(f.power, 0)} W ${t.hl_to} ${this.roomName(f.to)}`))
+      .join("\n");
+  }
+
+  // Split the averaged supply between rooms and zones on the server
+  // (core/heat_share.py), once per recorder average.
+  refreshShare() {
+    const avg = this._avg;
+    if (!avg || this._shareBusy || this._share?.at === avg.at) return;
+    const supply = Object.fromEntries(this.s.cfg.rooms.map((r) => [r.id, this.average(r.id)]));
+    this._shareBusy = this.s.hass.callWS({ type: "climate_mesh/heat_load/share", supply })
+      .then((res) => { this._share = { ...res, at: avg.at }; this.s.rerender(); })
+      .catch(() => { this._share = { at: avg.at, rooms: {}, zones: [], flows: [] }; })
+      .finally(() => { this._shareBusy = null; });
   }
 
   // Mean heat supply of the last hour from the recorder: two-point
