@@ -26,6 +26,9 @@ async function open(browser, options, query = "") {
     await page.evaluate(() => panel.settings.go("heat_load", { kind: "house" }));
     await page.waitForTimeout(1200);
     await page.locator("section.st-card", { hasText: "Übersicht" }).first().screenshot({ path: `${out}/overview-${width}.png` });
+    await page.evaluate(() => panel.settings.go("heat_load", { kind: "room", id: "wohnen" }));
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `${out}/heat-load-room-${width}.png`, fullPage: true });
     console.log(width, "errors:", errors);
     await page.close();
   }

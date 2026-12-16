@@ -324,8 +324,10 @@ export class HeatLoadView {
         r, x, area: this.roomArea(r.id), own, flow, supply, sp,
         design: x?.design.total ?? null, designNow: x?.design_now?.total ?? null,
         diff: sp !== null && supply !== null ? supply - sp : null,
-        hCalc, hMeas: m?.h_outside ?? null,
-        hDiff: m && hCalc !== null ? m.h_outside - hCalc : null,
+        hCalc, hMeas: m?.h_outside ?? null, learned: this.learned(r.id),
+        // Measured if there is a measurement, else the learned model once it is sure.
+        hDiff: hCalc === null ? null : m ? m.h_outside - hCalc
+          : this.learned(r.id)?.status === "learned" ? this.learned(r.id).ua - hCalc : null,
       };
     };
     const sign = (v, digits, unit) => (v > 0 ? "+" : v < 0 ? "−" : "±") + this.fmt(Math.abs(v), digits, unit);
@@ -347,6 +349,7 @@ export class HeatLoadView {
       h("td", { class: `n dev ${tone(l.diff)}` }, pct(l.diff, l.sp)),
       h("td", { class: "n calc gs" }, K(l.hCalc)),
       h("td", { class: "n meas" }, K(l.hMeas)),
+      h("td", { class: `n meas ${l.learned?.status === "learned" ? "" : "muted"}`, title: this.learnedTitle(l.learned) }, K(l.learned?.samples ? l.learned.ua : null)),
       h("td", { class: `n dev ${tone(l.hDiff)}` }, l.hDiff !== null ? `${sign(l.hDiff, 1, "")} (${pct(l.hDiff, l.hCalc)})` : ""),
     ];
     const sumRow = (label, ls, cls) => {
@@ -370,6 +373,7 @@ export class HeatLoadView {
         h("td", { class: `n dev ${tone(diff)}` }, pct(diff, spBoth)),
         h("td", { class: "n calc gs" }, K(add((l) => l.hCalc))),
         h("td", { class: "n meas" }, K(add((l) => l.hMeas))),
+        h("td", { class: "n meas" }, K(add((l) => (l.learned?.status === "learned" ? l.learned.ua : null)))),
         h("td", { class: `n dev ${tone(hDiff)}` }, hDiff !== null ? `${sign(hDiff, 1, "")} (${pct(hDiff, hBase)})` : ""));
     };
     const roomRow = (l) => h("tr", { class: "click", onclick: () => s.go("heat_load", { kind: "room", id: l.r.id }) },
@@ -383,7 +387,7 @@ export class HeatLoadView {
       for (const g of groups) {
         const ls = all.filter((l) => (areaFloor.get(l.r.data.area) ?? null) === g.id);
         if (!ls.length) continue;
-        body.push(h("tr", { class: "floor" }, h("td", { colspan: 13 }, g.name)));
+        body.push(h("tr", { class: "floor" }, h("td", { colspan: 14 }, g.name)));
         body.push(...ls.map(roomRow));
         if (multi && ls.length > 1) body.push(sumRow(`${t.hl_subtotal} ${g.name}`, ls, "sub"));
       }
@@ -404,7 +408,7 @@ export class HeatLoadView {
             group(t.hl_g_load, 3, "calc gs", "calculator-variant-outline"),
             group(`${t.hl_c_supply} · ${t.hl_avg_1h}`, 3, "meas gs", "gauge"),
             group(t.hl_deviation, 2, "dev gs", "plus-minus-variant"),
-            group(t.hl_g_h, 3, "hk gs", "home-export-outline")),
+            group(t.hl_g_h, 4, "hk gs", "home-export-outline")),
           h("tr", {},
             h("th", {}, t.room), th(t.hl_area),
             th(t.hl_c_design, `${this.fmt(this.data.house.design_outdoor, 0)} / ${designIn} °C`, "gs"),
@@ -412,7 +416,7 @@ export class HeatLoadView {
             th(t.hl_c_setpoint, `${out} °C / ${t.hl_setpoint_short}`),
             th(t.hl_c_own, "", "gs"), th(t.hl_c_neighbours), th(t.hl_c_net),
             th("W", t.hl_vs_setpoint, "gs"), th("%"),
-            th(t.hl_c_calc, "", "gs"), th(t.hl_c_meas), th(t.hl_c_dev))),
+            th(t.hl_c_calc, "", "gs"), th(t.hl_c_meas), th(t.hl_c_learned), th(t.hl_c_dev))),
         h("tbody", {}, body),
         h("tfoot", {}, sumRow(t.hl_total, all, "total")))),
       this.zones(),
@@ -576,6 +580,7 @@ export class HeatLoadView {
     }
     out.push(this.summary(d));
     out.push(this.measureCard(id, d));
+    out.push(this.learnCard(id));
     // Geometry
     const comfort = this.data.design_inside[id];
     const set = (key) => (v) => { d[key] = v; this.change(); };
@@ -598,6 +603,63 @@ export class HeatLoadView {
     return this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.heat_loss;
   }
 
+  // ── Learned room model (core/rc_model.py) ─────────────────────────────
+  // Live from the loss sensor, else from the last get.
+  learned(roomId) {
+    const st = this.s.hass.states[this.lossEntity(roomId)];
+    if (st && "learned" in st.attributes) return st.attributes.learned;
+    return this.data?.learning?.[roomId] ?? null;
+  }
+
+  learnedTitle(l) {
+    const t = this.t;
+    if (!l || l.ua === null) return "";
+    const parts = [l.status === "learned" ? t.lr_status.learned : `${t.lr_status.learning} (${t.lr_hours(Math.round(l.samples / 2))})`,
+      `C ${this.fmt(l.capacity, 2)} kWh/K`, `τ ${this.fmt(l.tau, 0)} h`];
+    if (l.ua_spread !== null && l.samples) parts.push(`± ${Math.round(l.ua_spread * 100)} %`);
+    return parts.join(" · ");
+  }
+
+  learnCard(roomId) {
+    const t = this.t;
+    const s = this.s;
+    const l = this.learned(roomId);
+    if (!l) return null;
+    const x = this.data.results?.[roomId];
+    const hCalc = x ? x.design.h_outside + x.design.h_ventilation : null;
+    const val = (label, value, help = "") => h("div", { class: "lr-val" }, h("span", { class: "muted small" }, label), h("b", {}, value), help ? h("span", { class: "muted small" }, help) : null);
+    const sure = l.status === "learned";
+    const body = [
+      h("div", { class: "hint" }, t.lr_intro),
+      h("div", { class: `ms-check ${sure ? "ok" : "warn"}` }, icon(sure ? "check-circle-outline" : "school-outline"),
+        h("span", {}, `${t.lr_status[l.status]} · ${t.lr_hours(Math.round(l.samples / 2))}`,
+          l.skip ? ` · ${t.lr_paused}: ${t.lr_skip[l.skip] ?? l.skip}` : "")),
+    ];
+    if (l.ua !== null) {
+      body.push(h("div", { class: "lr-grid" },
+        val(t.lr_ua, `${this.fmt(l.ua, 1)} W/K`, [l.ua_spread !== null && l.samples ? `± ${Math.round(l.ua_spread * 100)} %` : "",
+          hCalc ? `${t.ms_calc} ${this.fmt(hCalc, 1)}` : ""].filter(Boolean).join(" · ")),
+        val(t.lr_capacity, `${this.fmt(l.capacity, 2)} kWh/K`),
+        val(t.lr_tau, `${this.fmt(l.tau, 0)} h`, t.lr_tau_help),
+        val(t.lr_gains, `${this.fmt(l.gains, 0)} W`, t.lr_gains_help)));
+      if (!sure) body.push(h("div", { class: "muted small" }, t.lr_prior(this.fmt(l.prior_ua, 1))));
+    }
+    body.push(h("div", { class: "hl-inline" }, h("button", { class: "chip", onclick: () => this.resetLearning(roomId) }, icon("restart"), t.lr_reset),
+      h("span", { class: "muted small" }, t.lr_reset_help)));
+    return s.card("school-outline", t.lr_title, body);
+  }
+
+  async resetLearning(roomId) {
+    if (!window.confirm(this.t.lr_reset_confirm)) return;
+    try {
+      this.data = await this.s.hass.callWS({ type: "climate_mesh/learning/reset", room_id: roomId });
+      this.s.error = null;
+    } catch (err) {
+      this.s.error = this.errorText(err);
+    }
+    this.s.rerender();
+  }
+
   // The live run from the loss sensor, else from the last get.
   run(roomId) {
     const st = this.s.hass.states[this.lossEntity(roomId)];
@@ -607,7 +669,7 @@ export class HeatLoadView {
 
   liveChanged() {
     if (this.sel.kind !== "room" || !this.data) return false;
-    const key = JSON.stringify(this.run(this.sel.id));
+    const key = JSON.stringify([this.run(this.sel.id), this.learned(this.sel.id)]);
     const changed = this._liveKey !== undefined && key !== this._liveKey;
     this._liveKey = key;
     return changed;

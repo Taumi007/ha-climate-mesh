@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.12 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.13 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -39,11 +39,12 @@ custom_components/climate_mesh/
     calibration.py Co-Heating-Messung (Phasen, Hysterese, Auswertung)
     graph.py       Raum-Netz (Türen, Durchgänge, Treppen, Reichweite, Durchzug)
     heat_share.py  Zonenbilanz + Umverteilung der Zufuhr zwischen Räumen
+    rc_model.py    gelerntes RC-Modell je Raum (UA, C, τ, Gewinne), RLS
     radiator.py, heat_pump.py, economy.py, dispatch.py, schedule.py …
   coordinator.py   Hub + RoomController: Snapshot je Raum, Entscheidung, Pläne
   control.py       führt Pläne aus – nur im Modus Aktiv
   sensor.py …      Entitäten (Wärmezufuhr, Wärmeverlust, Auslastung, …)
-  heat_load.py, measurement.py, presets.py, schedules.py
+  heat_load.py, measurement.py, learning.py, presets.py, schedules.py
                    .storage-Stores (ohne Reload gespeichert)
   ws_config.py     Einstellungen-API (gleiche Schemas wie Config-Flow)
   ws_heat_load.py  Heizlast-/Mess-API, Übersicht (_results)
@@ -62,6 +63,7 @@ Jede Änderung über die Einstellungen-API lädt die Integration neu (Update-Lis
 Websocket-Befehle (alle Admin): `climate_mesh/get`, `config/{get,hub,room,
 room/remove,connection,connection/remove,move_device}`,
 `heat_load/{get,house,room,preview,share}`, `measurement/{start,stop,dismiss}`,
+`learning/reset`,
 `preset/{add,remove,set}`, `schedule/{save,remove}` (jeweils mit Präfix
 `climate_mesh/`).
 
@@ -80,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.12: 144 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.13: 149 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -151,10 +153,38 @@ aus Messdaten lernen; dann ersetzt die gelernte Kopplung den Durchlass.
 `snapshot.neighbour_heat` (Reichweitemaß, keine Energiebilanz) bleibt für
 Messung/Dispatch unverändert.
 
+## Phase 5 Lernen – Stand beta.13
+
+Erledigt: **RC-Modell je Raum** (`core/rc_model.py`, Store `learning.py`,
+`_learning_pass` im Hub). dT/dt = a·(T_a − T) + b·Q + c mit RLS
+(Vergessensfaktor 0,998 je Halbstunden-Probe), Startwert aus der
+berechneten Heizlast (UA) und Fläche × 0,06 kWh/(K·m²) (C). Q = eigene
+Zufuhr + Leitung durch Innenwände (h_rooms × ΔT). Proben nur nachts
+(`sun.sun`), Fenster/Türen zu, kein Nachbar-Split, keine Messung; |T−T_a| ≥ 3 K.
+„Gelernt“ ab 24 Proben (12 h) und ±30 % Streuung auf UA. Solange noch
+keine Probe gelernt ist, folgt der Startwert der Heizlast-Erfassung.
+Simulation (Test): UA und C auf ~5 % genau, auch mit Thermostatbetrieb.
+Nur Anzeige, steuert nichts.
+
+Bekannte Grenzen: Split-Zufuhr ist noch die Carnot-Schätzung (geht so in
+UA/C ein); Heizkörper ohne Ventil/Vorlauf-Daten = unbekannte Zufuhr → keine
+Proben (außer Thermostat „Aus“ = 0 W).
+
+Nächste Schritte (Vorschlag):
+1. **COP-Kurve** der Splits: in Nächten, in denen nur der Split heizt, aus
+   der Raumbilanz mit gelerntem UA/C die tatsächliche Wärmeleistung
+   schätzen → COP über (T_innen, T_außen) lernen; dafür Split-Proben vom
+   RC-Lernen trennen, sobald UA sicher ist.
+2. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
+   Einbrüche bei T_außen < ~5 °C.
+3. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+4. Vorheizen/Prognose mit τ (Phase 8) und Kopplung je Verbindung (heat_share
+   Schritt 3).
+
 ## Fahrplan (Rest)
 
 Siehe `docs/DESIGN.md` → Fahrplan. Offen: Phase 5 Lernen (RC-Modell, COP-Kurve,
 Abtauen, Bivalenzpunkt, Tado-Offsets), 6 Fernwärme ECL310 per Modbus
 (braucht erst Modbus-Zugang), 7 Lüftung/Radon/Luftreiniger nach Feinstaub
 außen, 8 Free Cooling/Markise/Wetterprognose, 9 PID + Autotune für Heizlüfter,
-10 Grundriss-Karte. Empfehlung war Phase 5 als nächstes.
+10 Grundriss-Karte. Phase 5 läuft (siehe oben).

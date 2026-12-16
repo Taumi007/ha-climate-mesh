@@ -151,6 +151,7 @@ from .control import (
 )
 from .core import actuation, air_quality, psychro
 from .core import calibration as cal
+from .core import rc_model as rc
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
@@ -169,11 +170,15 @@ from .core.radiator import (
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 from .heat_load import HeatLoadStore
+from .learning import LearningStore
 from .measurement import MeasurementStore
 from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
+
+# Device keys that bring heat of their own into a room.
+HEAT_SOURCES = ("split", "radiator", "heater")
 
 # A running split below this electrical power is idle: no air flow drawn.
 FLOW_MIN_POWER = 60.0
@@ -270,6 +275,8 @@ class RoomSnapshot:
     # Heat-loss measurement: the current or last run, and the latest result.
     measurement: dict[str, Any] | None = None
     measured: dict[str, Any] | None = None
+    # Learned RC model of the room (rc_model.summary).
+    learned: dict[str, Any] | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -469,6 +476,7 @@ class ClimateMeshHub:
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
         self.measurement = MeasurementStore(hass, entry.entry_id)
+        self.learning = LearningStore(hass, entry.entry_id)
 
     @callback
     def _presets_changed(self) -> None:
@@ -684,6 +692,64 @@ class ClimateMeshHub:
             room.snapshot.measurement = None if run is None else measurement_summary(run)
             history = store.results.get(rid)
             room.snapshot.measured = history[0] if history else None
+
+    def learning_inputs(self, room: RoomController) -> rc.Inputs:
+        """One reading for the room's learned model, or why it does not count."""
+        snap = room.snapshot
+        heat = snap.heat_supply
+        if heat is None and not any(k in room.controls for k in HEAT_SOURCES):
+            heat = 0.0  # no heat source of its own
+        # Conduction through inner walls, as the heat-load calculation has it.
+        h_rooms = (snap.heat_loss_now or {}).get("h_rooms") or {}
+        neighbours = 0.0
+        for rid, h in h_rooms.items():
+            other = self.rooms.get(rid)
+            t = other.snapshot.temperature if other else None
+            if t is not None and snap.temperature is not None:
+                neighbours += h * (t - snap.temperature)
+        sun = self.hass.states.get("sun.sun")
+        skip = None
+        if sun is not None and sun.state == "above_horizon":
+            skip = "day"
+        elif snap.window_open or snap.exterior_door_open or snap.draught:
+            skip = "window"
+        elif self._open_doors(room.room_id):
+            skip = "door"
+        elif any(v for v in snap.neighbour_heat.values()):
+            skip = "neighbour_split"
+        elif self.measurement.running(room.room_id):
+            skip = "measurement"
+        return rc.Inputs(
+            inside=snap.temperature,
+            outdoor=self.snapshot.outdoor_temperature,
+            heat=heat,
+            neighbours=neighbours,
+            skip=skip,
+        )
+
+    def reset_learning(self, room: RoomController) -> None:
+        """Forget what the room's model learned and start again from the prior."""
+        self.learning.reset(room.room_id)
+        self._learning_pass(dt_util.utcnow(), only=room.room_id)
+
+    def _learning_pass(self, now: datetime, only: str | None = None) -> None:
+        """Feed every room's learned model (no device is ever switched for it)."""
+        ts = now.timestamp()
+        store = self.learning
+        for rid, room in self.rooms.items():
+            if only is not None and rid != only:
+                continue
+            snap = room.snapshot
+            design = snap.heat_loss_design
+            prior = design["h_outside"] + design["h_ventilation"] if design else None
+            area = (self.heat_load.rooms.get(rid) or {}).get("area")
+            state = store.learner(rid, prior, area, ts)
+            rc.step(state, ts, self.learning_inputs(room))
+            out = rc.summary(state)
+            if out["since"] is not None:
+                out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
+            snap.learned = out
+        store.stepped()
 
     def stop_measurement(self, room: RoomController, reason: str) -> None:
         """End a running measurement of ``room`` now (with a result if enough)."""
@@ -947,6 +1013,7 @@ class ClimateMeshHub:
         self._network_pass()
         self._heat_load_pass()
         self._measurement_pass(now)
+        self._learning_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()
@@ -1233,6 +1300,12 @@ class RoomController:
 
         if self.radiator is not None and snap.radiator_valve is not None:
             snap.radiator_load = snap.radiator_valve
+        # A thermostat switched off gives no heat, whatever else is unknown.
+        rad_climate = hass.states.get(self.radiator_conf.get(CONF_RAD_CLIMATE) or "")
+        if snap.radiator_power is None and rad_climate is not None and rad_climate.state == "off":
+            snap.radiator_power = 0.0
+            snap.radiator_method = "off"
+            snap.radiator_weight = 0.0
 
         # --- Electric heater ----------------------------------------------------
         snap.heater_power = _power_w(hass, self.heater_conf.get(CONF_HEATER_POWER), now)

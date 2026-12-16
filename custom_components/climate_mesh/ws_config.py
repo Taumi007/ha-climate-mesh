@@ -347,6 +347,7 @@ def ws_config_room_remove(
             hub.schedules.forget_room(room_id)
             hub.heat_load.forget_room(room_id)
             hub.measurement.forget_room(room_id)
+            hub.learning.forget_room(room_id)
         hass.config_entries.async_remove_subentry(entry, room_id)
 
     _run(hass, connection, msg, change)

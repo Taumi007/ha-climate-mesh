@@ -94,6 +94,8 @@ def _heat_loss(s: RoomSnapshot) -> dict[str, Any]:
         # Heat-loss measurement: the running (or last) one and the latest result
         "measurement": s.measurement,
         "measured": s.measured,
+        # Learned RC model (UA, heat capacity, time constant), see core/rc_model.py
+        "learned": s.learned,
     }
 
 

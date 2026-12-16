@@ -1,7 +1,22 @@
 # Changelog
 
-## 0.6.0-beta.13 (in Arbeit)
+## 0.6.0-beta.13
 
+- **Gelerntes Raummodell** (Phase 5, erster Teil): jeder Raum lernt nachts
+  aus Temperaturverlauf, Wärmezufuhr und Außentemperatur seinen
+  Wärmeverlust UA (W/K), seinen Wärmespeicher C (kWh/K), die Zeitkonstante τ
+  und die inneren Gewinne – ein RC-Modell erster Ordnung, geschätzt mit
+  rekursiven kleinsten Quadraten aus Halbstunden-Mitteln. Die Wärme durch
+  Innenwände zu Nachbarräumen geht aus der Heizlast-Rechnung ein. Gezählt
+  wird nur ohne Sonne, bei geschlossenen Fenstern und Türen, ohne laufenden
+  Split eines Nachbarraums und ohne Wärmeverlust-Messung. Startwert ist die
+  berechnete Heizlast. Steuert nichts.
+- Anzeige: Spalte **Gelernt** in der Heizlast-Übersicht (grau, solange
+  unsicher; die Abweichung nutzt ohne Messung das Gelernte), Karte
+  „Gelerntes Raummodell“ auf der Raumseite mit „Neu lernen“. Attribut
+  `learned` am Wärmeverlust-Sensor, Websocket `climate_mesh/learning/reset`,
+  gespeichert in `.storage`.
+- Ein Heizkörper-Thermostat auf „Aus“ zählt als 0 W Zufuhr statt unbekannt.
 - Einstellungen → Heizlast fehlte, sobald Home Assistant das Panel als
   schmal meldet (unter ca. 870 px, z. B. Browser auf halbe Bildschirmbreite).
   Ausgeblendet wird jetzt nur noch bis 760 px Breite und auf Touch-Geräten im

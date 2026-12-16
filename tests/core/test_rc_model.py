@@ -1,0 +1,81 @@
+"""Learned RC model: recovers UA and C of a simulated room."""
+
+import math
+import random
+
+import pytest
+
+from custom_components.climate_mesh.core import rc_model as rc
+
+STEP = 60.0  # s between readings
+
+
+def _simulate(state: dict, *, ua: float, capacity: float, gains: float, nights: int, seed: int = 1):
+    """Nights with the heating on and off; noisy sensor with 0.1 K steps."""
+    rng = random.Random(seed)
+    temp, now = 21.0, 0.0
+    learned = 0
+    for night in range(nights):
+        for minute in range(10 * 60):
+            hours = minute / 60
+            outdoor = -2.0 + 3 * math.cos(hours / 10 * math.pi) - night % 3
+            heat = 1500.0 if (minute // 120) % 2 == 0 else 0.0  # 2 h on, 2 h off
+            # Exact dynamics, Euler with 1 min steps.
+            dtemp = (ua * (outdoor - temp) + heat + gains) / (capacity * 1000.0)  # K/h
+            temp += dtemp * STEP / 3600
+            reading = round(temp + rng.gauss(0, 0.03), 1)
+            now += STEP
+            learned += rc.step(state, now, rc.Inputs(reading, outdoor, heat))
+        now += 14 * 3600  # the day does not count
+        rc.step(state, now, rc.Inputs(21.0, 5.0, 0.0, skip="sun"))
+    return learned
+
+
+def test_learns_ua_and_capacity() -> None:
+    state = rc.new(ua_prior=40.0, area=15.0, now=0.0)  # prior: UA 40, C 0.9
+    learned = _simulate(state, ua=60.0, capacity=2.0, gains=100.0, nights=14)
+    out = rc.summary(state)
+    assert learned > 200
+    assert out["status"] == rc.LEARNED
+    assert out["ua"] == pytest.approx(60.0, rel=0.15)
+    assert out["capacity"] == pytest.approx(2.0, rel=0.2)
+    assert out["tau"] == pytest.approx(2000 / 60, rel=0.25)
+    assert out["gains"] == pytest.approx(100.0, abs=60)
+
+
+def test_prior_holds_until_data_arrive() -> None:
+    state = rc.new(ua_prior=45.0, area=20.0, now=0.0)
+    out = rc.summary(state)
+    assert out["status"] == rc.LEARNING
+    assert out["ua"] == pytest.approx(45.0)
+    assert out["capacity"] == pytest.approx(1.2)
+    assert out["samples"] == 0
+
+
+def test_unclean_moments_break_the_chain() -> None:
+    state = rc.new(ua_prior=None, area=None, now=0.0)
+    assert state["prior"]["ua"] == rc.DEFAULT_UA
+    now = 0.0
+    for _ in range(100):
+        now += STEP
+        rc.step(state, now, rc.Inputs(20.0, 0.0, 500.0))
+    assert state["prev"] is not None
+    rc.step(state, now + STEP, rc.Inputs(20.0, 0.0, 500.0, skip="window"))
+    assert state["prev"] is None and state["acc"] is None
+    assert rc.summary(state)["skip"] == "window"
+    # A gap (restart) breaks it as well.
+    rc.step(state, now + 2 * STEP, rc.Inputs(20.0, 0.0, 500.0))
+    rc.step(state, now + 2 * STEP + rc.MAX_GAP + 1, rc.Inputs(20.0, 0.0, 500.0))
+    assert state["acc"] is None
+    # Unknown heat or temperature never counts.
+    rc.step(state, now + 3 * STEP + rc.MAX_GAP, rc.Inputs(20.0, 0.0, None))
+    assert state["skip"] == "no_heat"
+
+
+def test_small_drive_teaches_nothing() -> None:
+    state = rc.new(ua_prior=40.0, area=15.0, now=0.0)
+    now = 0.0
+    for _ in range(600):
+        now += STEP
+        rc.step(state, now, rc.Inputs(20.0, 19.0, 100.0))
+    assert state["n"] == 0

@@ -88,7 +88,7 @@ arbeitet mit ±5 % Band.
 | 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | **Beta** |
 | 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | **Beta** |
 | 4 | Raum-Netz: Kanten (Tür, offen, Treppe), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | **Beta** (Decke als Wärmekopplung folgt mit dem RC-Modell in Phase 5) |
-| 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | |
+| 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | **Beta** RC-Modell je Raum (nur Anzeige); Rest offen |
 | 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | |
 | 7 | Lüftung & Luft: Einzellüfter (Zu-/Abluft, Paare), Radon im Keller (keine reine Abluft!), Luftreiniger bei Feinstaub außen, Differenzdruck | |
 | 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | |

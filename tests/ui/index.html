@@ -11,12 +11,13 @@ const answers = {
   "config/area_registry/list": data.areas, "config/floor_registry/list": data.floors,
   "frontend/get_translations": { resources: {} }, "history/history_during_period": {},
   "climate_mesh/heat_load/share": data.share,
+  "climate_mesh/heat_load/preview": (msg) => ({ ...data.heat_load.results[msg.room_id], u: data.heat_load.u }),
 };
 const hass = {
   states: data.states, entities: {}, areas: {}, floors: {}, devices: {}, language: "de",
   locale: { language: "de", number_format: "language", time_format: "24" }, dockedSidebar: "docked",
   themes: { darkMode: false }, user: { is_admin: true },
-  callWS: async (msg) => { window.calls = [...(window.calls || []), msg]; if (msg.type in answers) return structuredClone(answers[msg.type]); throw new Error("no mock " + msg.type); },
+  callWS: async (msg) => { window.calls = [...(window.calls || []), msg]; if (msg.type in answers) { const a = answers[msg.type]; return structuredClone(typeof a === "function" ? a(msg) : a); } throw new Error("no mock " + msg.type); },
   callService: async () => {},
 };
 const el = document.createElement("climate-mesh-panel");

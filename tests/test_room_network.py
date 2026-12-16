@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.climate_mesh.const import DOMAIN
 
@@ -344,6 +346,15 @@ async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_w
     assert result["rooms"]["gang"]["given"] == bad["received"]
     assert result["zones"][0]["balance"] == 3000 - bad["demand"] - result["rooms"]["gang"]["demand"]
 
+    # The learned model can be reset (unknown rooms are refused).
+    await client.send_json_auto_id({"type": "climate_mesh/learning/reset", "room_id": "gang"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["learning"]["gang"]["samples"] == 0
+    assert msg["result"]["learning"]["gang"]["prior_ua"] > 0
+    await client.send_json_auto_id({"type": "climate_mesh/learning/reset", "room_id": "nope"})
+    assert (await client.receive_json())["error"]["code"] == "unknown_room"
+
     # A construction still in use cannot go.
     await client.send_json_auto_id(
         {
@@ -369,3 +380,47 @@ async def test_measurement_needs_a_heater(hass: HomeAssistant, hass_ws_client) -
     ready = msg["result"]["measurements"]["gang"]["ready"]
     assert ready["heater"] is False
     assert ready["active"] is False
+
+
+async def test_room_model_learns_at_night(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    # No sun entity in tests: every moment counts as night.
+    _states(hass, **{"climate.bad_radiator": "off"})
+    entry = await _setup(hass)
+    house = {
+        "design_outdoor": -12,
+        "constructions": [{"id": "wall", "name": "Wand", "kind": "wall", "u": 1.2}],
+    }
+    entry.runtime_data.heat_load.set_house(house)
+    room = {
+        "area": 10,
+        "height": 2.5,
+        "elements": [{"id": "w", "construction": "wall", "area": 20}],
+    }
+    entry.runtime_data.heat_load.set_room("bad", room)
+
+    temp = 19.5
+    for _ in range(70):  # cooling down for 70 minutes
+        temp -= 0.01
+        hass.states.async_set(
+            "sensor.bad_temperature", f"{temp:.2f}", {"unit_of_measurement": "°C"}
+        )
+        freezer.tick(timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    learned = hass.states.get("sensor.bad_eg_heat_loss").attributes["learned"]
+    assert learned["samples"] >= 1, learned["skip"]
+    assert learned["status"] == "learning"
+    assert learned["prior_ua"] > 0
+    assert learned["skip"] is None
+
+    hass.states.async_set("binary_sensor.bad_window", "on")
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.bad_eg_heat_loss").attributes["learned"]["skip"] == "window"
+
+    hub = entry.runtime_data
+    hub.reset_learning(hub.rooms["bad"])
+    assert hub.rooms["bad"].snapshot.learned["samples"] == 0

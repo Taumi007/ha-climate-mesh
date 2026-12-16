@@ -2,7 +2,8 @@
 
 ``get`` returns the stored data with every room's calculated load,
 ``house`` and ``room`` save (no reload), ``preview`` calculates a room the
-user is still editing without saving it, ``share`` splits the heat supply
+user is still editing without saving it, ``learning/reset`` forgets a
+room's learned model, ``share`` splits the heat supply
 the panel averaged from the recorder between rooms and zones
 (``core/heat_share.py``). Admin only.
 """
@@ -43,6 +44,7 @@ def async_register_heat_load_commands(hass: HomeAssistant) -> None:
         ws_room,
         ws_preview,
         ws_share,
+        ws_learning_reset,
         ws_measure_start,
         ws_measure_stop,
         ws_measure_dismiss,
@@ -126,6 +128,7 @@ def payload(hub: Any) -> dict[str, Any]:
         "temperatures": {rid: r.snapshot.temperature for rid, r in hub.rooms.items()},
         "outdoor": hub.snapshot.outdoor_temperature,
         "measurements": _measurements(hub),
+        "learning": {rid: r.snapshot.learned for rid, r in hub.rooms.items()},
         "materials": MATERIALS,
         "templates": TEMPLATES,
     }
@@ -261,6 +264,24 @@ def sharing(hub: Any, supply: dict[str, float | None]) -> dict:
 def ws_share(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     if (hub := _hub(hass, connection, msg)) is not None:
         connection.send_result(msg["id"], sharing(hub, msg["supply"]))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/learning/reset", vol.Required("room_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_learning_reset(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Forget a room's learned model (after insulating, new windows ...)."""
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    if (room := hub.rooms.get(msg["room_id"])) is None:
+        connection.send_error(msg["id"], "unknown_room", "unknown room")
+        return
+    hub.reset_learning(room)
+    connection.send_result(msg["id"], payload(hub))
 
 
 @websocket_api.websocket_command(

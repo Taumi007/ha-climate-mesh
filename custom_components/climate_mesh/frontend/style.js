@@ -150,6 +150,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-ov th.grp.meas { color: var(--cm-accent); border-bottom-color: var(--cm-accent); }
 .hl-ov th.grp.dev { color: var(--cm-text); border-bottom-color: var(--cm-text); }
 .hl-ov td.meas { color: var(--cm-accent); }
+.hl-ov td.meas.muted { color: var(--cm-sub); }
 .hl-ov th .thsub { display: block; font-size: 11px; font-weight: 400; white-space: nowrap; }
 .hl-ov th.grp.hk { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }
 .st-note.warn { background: color-mix(in srgb, var(--cm-warn) 14%, var(--cm-card)); }
@@ -182,6 +183,9 @@ main { flex: 1; min-height: 0; position: relative; }
   gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--cm-div); }
 .ms-checks { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 10px; font-size: 13px; }
 .ms-check { display: flex; align-items: center; gap: 8px; --mdc-icon-size: 18px; }
+.lr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; margin: 12px 0; }
+.lr-val { display: flex; flex-direction: column; gap: 2px; }
+.lr-val b { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ms-check.ok ha-icon { color: var(--cm-ok); }
 .ms-check.warn ha-icon { color: var(--cm-warn); }
 .ms-check.bad ha-icon { color: var(--cm-bad); }
