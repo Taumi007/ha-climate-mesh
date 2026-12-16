@@ -79,3 +79,30 @@ def test_small_drive_teaches_nothing() -> None:
         now += STEP
         rc.step(state, now, rc.Inputs(20.0, 19.0, 100.0))
     assert state["n"] == 0
+
+
+def test_learns_exchange_through_an_open_door() -> None:
+    """Neighbour behind an open door, warmer some hours, colder others."""
+    rng = random.Random(3)
+    state = rc.new(ua_prior=40.0, area=15.0, now=0.0)
+    ua, capacity, h_open = 50.0, 1.5, 40.0
+    temp, now = 20.0, 0.0
+    for night in range(21):
+        for minute in range(10 * 60):
+            hours = minute / 60
+            outdoor = -1.0 + 2 * math.cos(hours / 10 * math.pi) - night % 4
+            neighbour = 20.0 + 2.5 * math.sin(hours / 3 * math.pi + night)
+            heat = 1200.0 if (minute // 90) % 2 == 0 else 0.0
+            flow = ua * (outdoor - temp) + heat + h_open * (neighbour - temp)
+            temp += flow / (capacity * 1000.0) * STEP / 3600
+            now += STEP
+            x = rc.Inputs(
+                round(temp + rng.gauss(0, 0.03), 1), outdoor, heat, open_drive=neighbour - temp
+            )
+            rc.step(state, now, x)
+        now += 14 * 3600
+    out = rc.summary(state)
+    assert out["status"] == rc.LEARNED
+    assert out["ua"] == pytest.approx(ua, rel=0.15)
+    assert out["capacity"] == pytest.approx(capacity, rel=0.2)
+    assert out["open"] == pytest.approx(h_open, rel=0.25)

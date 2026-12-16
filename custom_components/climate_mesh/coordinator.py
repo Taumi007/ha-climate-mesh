@@ -707,14 +707,22 @@ class ClimateMeshHub:
             t = other.snapshot.temperature if other else None
             if t is not None and snap.temperature is not None:
                 neighbours += h * (t - snap.temperature)
+        # Air exchange through open connections (doors, passages, stairs) is
+        # learned as part of the model; it only needs the differences.
+        open_drive = 0.0
+        for edge in self.graph.edges if self.graph else ():
+            if not edge.open or room.room_id not in (edge.a, edge.b):
+                continue
+            other = self.rooms.get(edge.other(room.room_id))
+            t = other.snapshot.temperature if other else None
+            if t is not None and snap.temperature is not None:
+                open_drive += t - snap.temperature
         sun = self.hass.states.get("sun.sun")
         skip = None
         if sun is not None and sun.state == "above_horizon":
             skip = "day"
         elif snap.window_open or snap.exterior_door_open or snap.draught:
             skip = "window"
-        elif self._open_doors(room.room_id):
-            skip = "door"
         elif any(v for v in snap.neighbour_heat.values()):
             skip = "neighbour_split"
         elif self.measurement.running(room.room_id):
@@ -724,6 +732,7 @@ class ClimateMeshHub:
             outdoor=self.snapshot.outdoor_temperature,
             heat=heat,
             neighbours=neighbours,
+            open_drive=open_drive,
             skip=skip,
         )
 

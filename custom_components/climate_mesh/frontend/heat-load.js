@@ -641,7 +641,8 @@ export class HeatLoadView {
           hCalc ? `${t.ms_calc} ${this.fmt(hCalc, 1)}` : ""].filter(Boolean).join(" · ")),
         val(t.lr_capacity, `${this.fmt(l.capacity, 2)} kWh/K`),
         val(t.lr_tau, `${this.fmt(l.tau, 0)} h`, t.lr_tau_help),
-        val(t.lr_gains, `${this.fmt(l.gains, 0)} W`, t.lr_gains_help)));
+        val(t.lr_gains, `${this.fmt(l.gains, 0)} W`, t.lr_gains_help),
+        l.open !== null && l.open !== undefined ? val(t.lr_open, `${this.fmt(l.open, 0)} W/K`, t.lr_open_help) : null));
       if (!sure) body.push(h("div", { class: "muted small" }, t.lr_prior(this.fmt(l.prior_ua, 1))));
     }
     body.push(h("div", { class: "hl-inline" }, h("button", { class: "chip", onclick: () => this.resetLearning(roomId) }, icon("restart"), t.lr_reset),

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0-beta.14
+
+- Gelerntes Raummodell: offene Innentüren schließen einen Raum nicht mehr
+  vom Lernen aus (im Alltag stehen die meisten offen). Der Luftaustausch über
+  offene Verbindungen (Tür, Durchgang, Treppe) wird als vierter Wert
+  mitgelernt: „Austausch offene Verbindungen“ in W/K je Kelvin Unterschied
+  zu den Nachbarräumen. Modelle aus beta.13 beginnen neu (sie hatten wegen
+  offener Türen noch nichts gelernt).
+
 ## 0.6.0-beta.13
 
 - **Gelerntes Raummodell** (Phase 5, erster Teil): jeder Raum lernt nachts

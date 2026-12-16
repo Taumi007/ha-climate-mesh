@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.13 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.14 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.13: 149 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.14: 150 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -153,18 +153,27 @@ aus Messdaten lernen; dann ersetzt die gelernte Kopplung den Durchlass.
 `snapshot.neighbour_heat` (Reichweitemaß, keine Energiebilanz) bleibt für
 Messung/Dispatch unverändert.
 
-## Phase 5 Lernen – Stand beta.13
+## Phase 5 Lernen – Stand beta.14
 
 Erledigt: **RC-Modell je Raum** (`core/rc_model.py`, Store `learning.py`,
 `_learning_pass` im Hub). dT/dt = a·(T_a − T) + b·Q + c mit RLS
 (Vergessensfaktor 0,998 je Halbstunden-Probe), Startwert aus der
 berechneten Heizlast (UA) und Fläche × 0,06 kWh/(K·m²) (C). Q = eigene
-Zufuhr + Leitung durch Innenwände (h_rooms × ΔT). Proben nur nachts
-(`sun.sun`), Fenster/Türen zu, kein Nachbar-Split, keine Messung; |T−T_a| ≥ 3 K.
+Zufuhr + Leitung durch Innenwände (h_rooms × ΔT). Seit beta.14 vierter
+Parameter d: Luftaustausch über offene Verbindungen, Regressor
+Σ_offen (T_n − T); Startwert 30 W/K. Grund: im Haus des Nutzers stehen fast
+alle Innentüren offen (Kontakte melden offen) – mit „Tür zu“ als Bedingung
+hätte kaum ein Raum gelernt. Proben nur nachts (`sun.sun`), Fenster zu,
+kein Nachbar-Split, keine Messung; |T−T_a| ≥ 3 K.
 „Gelernt“ ab 24 Proben (12 h) und ±30 % Streuung auf UA. Solange noch
 keine Probe gelernt ist, folgt der Startwert der Heizlast-Erfassung.
 Simulation (Test): UA und C auf ~5 % genau, auch mit Thermostatbetrieb.
 Nur Anzeige, steuert nichts.
+
+Beobachten: ob „Split eines Nachbarraums läuft“ in der Praxis zu oft
+ausschließt (Split Gang EG nachts an → Nachbarn lernen nicht). Falls ja:
+den Ausschluss fallen lassen, der Austausch-Term deckt den Wärmetransport
+über die Temperaturdifferenz teilweise ab.
 
 Bekannte Grenzen: Split-Zufuhr ist noch die Carnot-Schätzung (geht so in
 UA/C ein); Heizkörper ohne Ventil/Vorlauf-Daten = unbekannte Zufuhr → keine

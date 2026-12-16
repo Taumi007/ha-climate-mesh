@@ -1,21 +1,26 @@
 """Learned thermal model of a room (first-order RC model).
 
-    dT/dt = a · (T_out − T) + b · Q + c
+    dT/dt = a · (T_out − T) + b · Q + c + d · Σ_open (T_n − T)
 
 * ``a`` (1/h) = UA / C: how fast the room follows the outside,
 * ``b`` (K/kWh) = 1 / C: how much a kWh of heat warms it,
-* ``c`` (K/h) = gains / C: what people and appliances add on average.
+* ``c`` (K/h) = gains / C: what people and appliances add on average,
+* ``d`` (1/h) = H_open / C: air exchange with the neighbours through open
+  connections (open doors, passages, stairs), per kelvin of difference.
 
 So UA = a / b (heat-loss coefficient, W/K), C = 1 / b (heat capacity,
-kWh/K), τ = 1 / a (time constant, h). ``Q`` is the room's own heat supply
-plus the conduction through inner walls to its neighbours, which the
+kWh/K), τ = 1 / a (time constant, h), H_open = d / b (W/K per open
+connection and kelvin, summed over them). ``Q`` is the room's own heat
+supply plus the conduction through inner walls to its neighbours, which the
 heat-load calculation already knows (W/K to each neighbour × difference).
+Most inner doors stand open in a lived-in house, so they are modelled
+rather than excluded.
 
 The parameters are estimated by recursive least squares with a forgetting
 factor from half-hour means: every pair of neighbouring intervals gives one
 sample of the temperature change. Only clean periods count: at night (no
-sun), with windows and doors shut, no neighbour's split blowing in and no
-heat-loss measurement running; a gap or an unclean moment ends the chain.
+sun), with windows shut, no neighbour's split blowing in and no heat-loss
+measurement running; a gap or an unclean moment ends the chain.
 
 The calculated heat load is the prior: early estimates stay close to it
 and move as soon as the data say otherwise. When heating follows the loss
@@ -38,6 +43,8 @@ MIN_SAMPLES = 24  # before a result is shown as learned (12 h of clean data)
 MAX_SPREAD = 0.3  # relative standard deviation of UA for "learned"
 MIN_DELTA = 3.0  # K inside–outside: too little drive tells nothing about UA
 GAIN_PRIOR = 0.3  # K/h: spread of the gains term in the prior
+OPEN_PRIOR = 30.0  # W/K exchanged through one open connection, a start value
+PARAMS = 4
 DEFAULT_CAPACITY_M2 = 0.06  # kWh/(K·m²) effective heat capacity, a start value
 DEFAULT_UA = 30.0  # W/K when the room has no envelope entered
 
@@ -50,6 +57,8 @@ class Inputs:
     outdoor: float | None
     heat: float | None  # W, the room's own supply (None: unknown)
     neighbours: float = 0.0  # W through inner walls (+: into the room)
+    # Σ (T_neighbour − T) over the open connections to other rooms, K.
+    open_drive: float = 0.0
     # Why this moment does not count (None: it does).
     skip: str | None = None
 
@@ -59,11 +68,14 @@ def new(ua_prior: float | None, area: float | None, now: float) -> dict:
     ua = ua_prior if ua_prior and ua_prior > 0 else DEFAULT_UA
     capacity = max((area or 0.0) * DEFAULT_CAPACITY_M2, 0.3)  # kWh/K
     a, b = ua / 1000.0 / capacity, 1.0 / capacity
-    # Prior spread: a factor of about two either way on UA and C.
-    var = [(a * 0.8) ** 2, (b * 0.8) ** 2, GAIN_PRIOR**2]
+    d = OPEN_PRIOR / 1000.0 / capacity
+    # Prior spread: a factor of about two either way on UA and C, wide on
+    # the air exchange (anything from a crack to a wide stairwell).
+    var = [(a * 0.8) ** 2, (b * 0.8) ** 2, GAIN_PRIOR**2, (d * 1.5) ** 2]
+    k = range(PARAMS)
     return {
-        "theta": [a, b, 0.0],
-        "P": [[var[i] / NOISE**2 if i == j else 0.0 for j in range(3)] for i in range(3)],
+        "theta": [a, b, 0.0, d],
+        "P": [[var[i] / NOISE**2 if i == j else 0.0 for j in k] for i in k],
         "n": 0,
         "since": now,
         "prior": {"ua": ua, "capacity": capacity},
@@ -92,12 +104,14 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     acc["in"] += x.inside * dt  # type: ignore[operator]
     acc["out"] += x.outdoor * dt  # type: ignore[operator]
     acc["q"] += (x.heat + x.neighbours) * dt  # type: ignore[operator]
+    acc["o"] += x.open_drive * dt
     if acc["span"] < INTERVAL:
         return False
     mean = {
         "in": acc["in"] / acc["span"],
         "out": acc["out"] / acc["span"],
         "q": acc["q"] / acc["span"],
+        "o": acc["o"] / acc["span"],
         "h": acc["span"] / 3600.0,
     }
     state["acc"] = _acc(now)
@@ -109,12 +123,13 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     drive = (prev["out"] + mean["out"]) / 2 - (prev["in"] + mean["in"]) / 2
     if abs(drive) < MIN_DELTA:
         return False
-    _update(state, [drive, (prev["q"] + mean["q"]) / 2000.0, 1.0], y)
+    open_drive = (prev["o"] + mean["o"]) / 2
+    _update(state, [drive, (prev["q"] + mean["q"]) / 2000.0, 1.0, open_drive], y)
     return True
 
 
 def _acc(start: float) -> dict:
-    return {"start": start, "span": 0.0, "in": 0.0, "out": 0.0, "q": 0.0}
+    return {"start": start, "span": 0.0, "in": 0.0, "out": 0.0, "q": 0.0, "o": 0.0}
 
 
 def _skip(x: Inputs) -> str | None:
@@ -129,13 +144,13 @@ def _skip(x: Inputs) -> str | None:
 
 def _update(state: dict, phi: list[float], y: float) -> None:
     """One step of recursive least squares with forgetting."""
-    theta, p = state["theta"], state["P"]
-    p_phi = [sum(p[i][j] * phi[j] for j in range(3)) for i in range(3)]
-    denom = FORGET + sum(phi[i] * p_phi[i] for i in range(3))
+    theta, p, k = state["theta"], state["P"], range(PARAMS)
+    p_phi = [sum(p[i][j] * phi[j] for j in k) for i in k]
+    denom = FORGET + sum(phi[i] * p_phi[i] for i in k)
     gain = [v / denom for v in p_phi]
-    err = y - sum(theta[i] * phi[i] for i in range(3))
-    state["theta"] = [theta[i] + gain[i] * err for i in range(3)]
-    state["P"] = [[(p[i][j] - gain[i] * p_phi[j]) / FORGET for j in range(3)] for i in range(3)]
+    err = y - sum(theta[i] * phi[i] for i in k)
+    state["theta"] = [theta[i] + gain[i] * err for i in k]
+    state["P"] = [[(p[i][j] - gain[i] * p_phi[j]) / FORGET for j in k] for i in k]
     state["n"] += 1
     # Smoothed squared residual (a priori error): the noise actually seen.
     state["resid"] = 0.95 * state["resid"] + 0.05 * err * err
@@ -143,7 +158,7 @@ def _update(state: dict, phi: list[float], y: float) -> None:
 
 def summary(state: dict) -> dict:
     """UA, heat capacity, time constant and gains with their spread."""
-    a, b, c = state["theta"]
+    a, b, c, d = state["theta"]
     p, n = state["P"], state["n"]
     sigma2 = max(state.get("resid", NOISE**2), (NOISE / 3) ** 2)
     out: dict = {
@@ -157,6 +172,7 @@ def summary(state: dict) -> dict:
         "capacity": None,
         "tau": None,
         "gains": None,
+        "open": None,
     }
     if a <= 0 or b <= 0:
         return out
@@ -171,6 +187,7 @@ def summary(state: dict) -> dict:
         capacity=round(1.0 / b, 2),
         tau=round(1.0 / a, 1),
         gains=round(c / b * 1000.0),
+        open=round(d / b * 1000.0, 1),
     )
     if n >= MIN_SAMPLES and spread <= MAX_SPREAD:
         out["status"] = LEARNED

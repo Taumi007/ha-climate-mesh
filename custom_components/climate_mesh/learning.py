@@ -41,7 +41,11 @@ class LearningStore:
         state = self.rooms.get(room_id)
         fresh = rc.new(ua_prior, area, now)
         # Nothing learned yet: follow the prior (the envelope may come later).
-        if state is None or (state["n"] == 0 and state["prior"] != fresh["prior"]):
+        if (
+            state is None
+            or len(state["theta"]) != rc.PARAMS  # an older model layout
+            or (state["n"] == 0 and state["prior"] != fresh["prior"])
+        ):
             state = self.rooms[room_id] = fresh
             self._save(1.0)
         return state
