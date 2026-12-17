@@ -67,6 +67,7 @@ from .const import (
     CONF_HP_KIND,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HP_SCOP,
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
@@ -288,7 +289,7 @@ class RoomSnapshot:
     # Learned RC model of the room (rc_model.summary).
     learned: dict[str, Any] | None = None
     # Learned efficiency of the split (core/cop_model.py) and where the COP
-    # in use comes from: "learned" or "estimated".
+    # in use comes from: "learned", "datasheet" (SCOP) or "estimated".
     cop_learned: dict[str, Any] | None = None
     # Someone in the room (core/occupancy.py): None when there is no signal.
     occupied: bool | None = None
@@ -888,10 +889,10 @@ class ClimateMeshHub:
             skip=skip,
         )
 
-    def cop_summary(self, room_id: str) -> dict[str, Any]:
+    def cop_summary(self, room: RoomController) -> dict[str, Any]:
         """The split's learned efficiency, COP at the data-sheet points."""
-        state = self.learning.cop.get(room_id) or cop_model.new(0.0)
-        model = self.heat_pump_model
+        state = self.learning.cop.get(room.room_id) or cop_model.new(0.0)
+        model = room.heat_pump_prior
 
         def cop_at(eta: float, room: float, outdoor: float) -> float:
             return model.with_efficiency(eta).cop_heating(room, outdoor)
@@ -901,6 +902,7 @@ class ClimateMeshHub:
             dt_util.utc_from_timestamp(out["since"]).isoformat() if out["samples"] else None
         )
         out["default_efficiency"] = model.carnot_efficiency
+        out["default_source"] = "scop" if room.heat_pump.get(CONF_HP_SCOP) else "typical"
         return out
 
     def reset_cop(self, room: RoomController) -> None:
@@ -932,7 +934,7 @@ class ClimateMeshHub:
             if out["since"] is not None:
                 out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
             snap.learned = out
-            snap.cop_learned = self.cop_summary(rid) if room.heat_pump_heats else None
+            snap.cop_learned = self.cop_summary(room) if room.heat_pump_heats else None
         store.stepped()
 
     def stop_measurement(self, room: RoomController, reason: str) -> None:
@@ -1317,6 +1319,11 @@ class RoomController:
         return self.has_heat_pump and self.heat_pump.get(CONF_HP_KIND) != HP_KIND_COOL_ONLY
 
     @property
+    def heat_pump_prior(self) -> HeatPumpModel:
+        """The COP model before anything is learned: data-sheet SCOP or typical."""
+        return self.hub.heat_pump_model.with_scop(self.heat_pump.get(CONF_HP_SCOP))
+
+    @property
     def manual_kind(self) -> str | None:
         """How a radiator without a valve sensor is set: by hand or by its head."""
         if self.radiator is None or self.radiator_conf.get(CONF_RAD_VALVE):
@@ -1444,8 +1451,14 @@ class RoomController:
             snap.defrost = df.summary(defrost_stats, now.timestamp())
         if self.has_heat_pump and snap.temperature is not None and outdoor is not None:
             eta = cop_model.efficiency(self.hub.learning.cop.get(self.room_id))
-            model = self.hub.heat_pump_model.with_efficiency(eta)
-            snap.heat_pump_cop_source = "learned" if eta is not None else "estimated"
+            model = self.heat_pump_prior.with_efficiency(eta)
+            snap.heat_pump_cop_source = (
+                "learned"
+                if eta is not None
+                else "datasheet"
+                if self.heat_pump.get(CONF_HP_SCOP)
+                else "estimated"
+            )
             if snap.heat_pump_state == "cool":
                 snap.heat_pump_cop = model.cop_cooling(snap.temperature, outdoor)
             else:

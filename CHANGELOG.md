@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0-beta.21
+
+- **SCOP laut Datenblatt** als optionales Feld beim Split-Klima
+  (Einstellungen → Raum → Split-Klima → Jahresarbeitszahl). Daraus ergibt
+  sich der Startwert für die Effizienz (Gütegrad η, gelesen als COP bei
+  +5 °C außen und 20 °C Raum), solange die echte noch nicht gelernt ist –
+  z. B. SCOP 4,0 → η ≈ 0,49 statt typisch 0,45. Der COP-Sensor zeigt als
+  Quelle dann „datasheet“, die COP-Karte „aus SCOP“.
+- Beim Verschieben eines Klimageräts in einen anderen Raum wandern Gerätetyp
+  und SCOP mit.
+
 ## 0.6.0-beta.20
 
 - **Gerätetyp beim Klimagerät**: „Split-Klima (heizt und kühlt)“ oder

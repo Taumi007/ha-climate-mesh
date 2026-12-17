@@ -729,7 +729,7 @@ export class HeatLoadView {
     if (c.efficiency !== null) {
       const spread = c.spread !== null ? `± ${Math.round(c.spread * 100)} %` : "";
       body.push(h("div", { class: "lr-grid" },
-        val(t.cop_eta, this.fmt(c.efficiency, 2), [spread, `${t.cop_default} ${this.fmt(c.default_efficiency, 2)}`].filter(Boolean).join(" · ")),
+        val(t.cop_eta, this.fmt(c.efficiency, 2), [spread, `${c.default_source === "scop" ? t.cop_scop : t.cop_default} ${this.fmt(c.default_efficiency, 2)}`].filter(Boolean).join(" · ")),
         c.cop !== null ? val(t.cop_mean, this.fmt(c.cop, 2), t.cop_energy(this.fmt(c.heat_kwh, 1), this.fmt(c.electric_kwh, 1))) : null,
         ...(c.points ?? []).map((p) => val(t.cop_point(this.fmt(p.outdoor, 0)), this.fmt(p.cop, 2), t.cop_point_help))));
       if (c.bands?.length) {

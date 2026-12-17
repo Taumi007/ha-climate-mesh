@@ -243,12 +243,19 @@ async def test_heat_sources_and_neighbour_heat(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
     freezer.move_to(NOON)
-    GANG["heat_pump"]["capacity"] = 5000
+    GANG["heat_pump"].update(capacity=5000, scop=4.0)
     try:
         _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "800"})
         await _setup(hass)
     finally:
-        del GANG["heat_pump"]["capacity"]
+        del GANG["heat_pump"]["capacity"], GANG["heat_pump"]["scop"]
+    # The data-sheet SCOP sets the COP until the efficiency is learned.
+    cop = next(
+        s
+        for s in hass.states.async_all("sensor")
+        if s.attributes.get("source") in ("datasheet", "estimated", "learned")
+    )
+    assert cop.attributes["source"] == "datasheet"
     gang = hass.states.get("sensor.gang_eg_heat_supply")
     split = gang.attributes["sources"]["heat_pump"]
     assert split["power"] > 800  # thermal = electric x COP

@@ -46,6 +46,7 @@ from .const import (
     CONF_HP_KIND,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HP_SCOP,
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
@@ -420,6 +421,11 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 ),
                 _opt(CONF_HP_POWER, hp): _sensor("power"),
                 _opt(CONF_HP_CAPACITY, hp): _number(500, 20000, 50, "W"),
+                _opt(CONF_HP_SCOP, hp): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=2, max=7, step=0.1, mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
                 _opt(CONF_HP_MIN_OUTDOOR, hp): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=-30,

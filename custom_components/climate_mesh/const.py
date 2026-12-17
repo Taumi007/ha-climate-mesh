@@ -85,6 +85,7 @@ CONF_HP_CLIMATE: Final = "climate"
 CONF_HP_POWER: Final = "power"
 CONF_HP_MIN_OUTDOOR: Final = "min_outdoor_temperature"
 CONF_HP_CAPACITY: Final = "capacity"  # W, maximum heating output
+CONF_HP_SCOP: Final = "scop"  # seasonal COP from the data sheet (EN 14825)
 # What the unit can do: a split heats and cools, a portable unit only cools
 # (its climate entity may still offer "heat").
 CONF_HP_KIND: Final = "kind"

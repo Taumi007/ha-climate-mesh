@@ -203,11 +203,13 @@
                 "power": "Elektrische Leistung",
                 "min_outdoor_temperature": "Umschalttemperatur außen",
                 "capacity": "Max. Heizleistung",
+                "scop": "Jahresarbeitszahl (SCOP)",
                 "kind": "Gerät"
               },
               "data_description": {
                 "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
                 "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel.",
+                "scop": "SCOP laut Datenblatt (Heizen, mittleres Klima). Startwert für die Effizienz, bis ClimateMesh die echte gelernt hat; leer lassen für einen typischen Wert.",
                 "kind": "Split: heizt und kühlt. Mobil: kühlt nur – wird nie zum Heizen eingesetzt, auch wenn die Klima-Entität einen Heizmodus anbietet."
               }
             },
@@ -319,11 +321,13 @@
                 "power": "Elektrische Leistung",
                 "min_outdoor_temperature": "Umschalttemperatur außen",
                 "capacity": "Max. Heizleistung",
+                "scop": "Jahresarbeitszahl (SCOP)",
                 "kind": "Gerät"
               },
               "data_description": {
                 "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
                 "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel.",
+                "scop": "SCOP laut Datenblatt (Heizen, mittleres Klima). Startwert für die Effizienz, bis ClimateMesh die echte gelernt hat; leer lassen für einen typischen Wert.",
                 "kind": "Split: heizt und kühlt. Mobil: kühlt nur – wird nie zum Heizen eingesetzt, auch wenn die Klima-Entität einen Heizmodus anbietet."
               }
             },

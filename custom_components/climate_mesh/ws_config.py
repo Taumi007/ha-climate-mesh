@@ -35,8 +35,10 @@ from .const import (
     CONF_HEATER_START,
     CONF_HP_CAPACITY,
     CONF_HP_CLIMATE,
+    CONF_HP_KIND,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HP_SCOP,
     CONF_HUMIDIFIER,
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_PURIFIER,
@@ -73,7 +75,14 @@ MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     ),
     "heat_pump": (
         SECTION_HEAT_PUMP,
-        (CONF_HP_CLIMATE, CONF_HP_POWER, CONF_HP_CAPACITY, CONF_HP_MIN_OUTDOOR),
+        (
+            CONF_HP_CLIMATE,
+            CONF_HP_KIND,
+            CONF_HP_POWER,
+            CONF_HP_CAPACITY,
+            CONF_HP_SCOP,
+            CONF_HP_MIN_OUTDOOR,
+        ),
         (CONF_HP_CLIMATE,),
     ),
     "electric_heater": (

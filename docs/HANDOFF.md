@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.20 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.21 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.20: 179 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.21: 180 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -245,11 +245,18 @@ Keller Papa = mobile Geräte, nur kühlen (Dachboden-Entität bietet trotzdem
 sperrt Heizen in Dispatch, Assist, PV-Bonus, Befehlen, Abtauung und COP.
 `__init__._remove_dropped_entities` räumt bedingte Entitäten weg.
 
+**SCOP (beta.21)**: `heat_pump.scop` → `HeatPumpModel.with_scop` (η = SCOP /
+Carnot bei 20 °C/+5 °C, begrenzt 0,25–0,7) als Startwert,
+`RoomController.heat_pump_prior`; gelerntes η ersetzt ihn. Live-Geräte:
+Splits = BE COOL T-PRO 12.000 BTU (BCP12SK2401QW, Schuss Home; Midea-
+Protokoll über ESPHome): SCOP 4,0, max. 3.420 W Heizen, 1,5–10 A. Dachboden =
+Comfee Smart Cool 7000-1 (~2 kW Kühlen), Keller Papa = Enviracaire
+Coolmaster 75 (keine Daten gefunden); beide nur kühlen.
+
 Nächste Schritte (Vorschlag):
-1. **Datenblattwerte für den COP** (Nutzerfrage): Nenn-COP bei A7/20 und
-   ggf. bei −7 °C sowie Heizleistung bei −7 °C und kleinste Leistung als
-   optionale Felder; daraus η-Startwert statt Standard 0,45 und
-   Taktverluste bei kleiner Last. Kältemittel nicht nötig (steckt im COP).
+1. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
+   bei −7 °C, kleinste Leistung (Taktverluste bei kleiner Last). Für die
+   Splits des Nutzers nicht veröffentlicht.
 2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
 3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
