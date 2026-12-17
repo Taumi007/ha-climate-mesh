@@ -96,6 +96,40 @@ arbeitet mit ±5 % Band.
 | 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | **Beta** Heizlast-Editor; Grundriss-Karte offen |
 | UI | Panel in der Seitenleiste im Stil von ha-power-tree: Räume je Stockwerk, Raumblatt, Raumnetz; für die HA-App am iPhone | **Beta** (Grundriss-Karte folgt mit Phase 10) |
 
+## Ideen für später (vom Nutzer vorgemerkt)
+
+* **Personen im Raum verzerren die Heizlast.** Eine sitzende Person gibt
+  etwa 70–100 W fühlbare Wärme ab, dazu PC, Licht, Geräte. In einem
+  geschlossenen Raum fälscht das Heizlast-Vergleich, Abweichung,
+  Co-Heating-Messung und das gelernte Raummodell. Ideen: Anwesenheit aus
+  Präsenzmeldern, CO₂-Anstieg oder Geräteleistung erkennen und als interne
+  Gewinne (W) einrechnen; Co-Heating-Messung und Modell-Lernen pausieren
+  oder die Probe verwerfen, solange jemand im Raum ist; Hinweis in der
+  Messungs-Checkliste („Raum muss leer sein“).
+* **Vorlauftemperatur und Heizkörper bewerten.** Aus Heizlast, Nennleistung,
+  Exponent, Ventilöffnung und Raumtemperatur je Raum die nötige
+  Übertemperatur bzw. Vorlauftemperatur rückrechnen. Daraus: Vorlauf
+  ausreichend / zu hoch (alle Ventile weit zu) / zu niedrig (Räume mit
+  offenem Ventil erreichen den Sollwert nicht); **unterdimensionierte
+  Heizkörper** als die Räume, die beim nötigen Vorlauf auch voll offen zu
+  wenig liefern; Vorschlag für die Heizkurve (passt zu Phase 6, ECL310).
+* **Weitere Wärmequellen** (für befreundete Nutzer mit anderen Anlagen):
+  * **Fußbodenheizung**: träge, niedriger Vorlauf, Selbstregeleffekt;
+    Leistung je m² nach EN 1264 (q ≈ K·ΔT^1,1), Estrich als Speicher im
+    Modell, Stellantriebe/Raumthermostate als Ventil.
+  * **Deckenheizung** (seltener): wie Fußbodenheizung, aber geringere
+    Leistung je m² und anderer Strahlungsanteil.
+  * **Zentrale Wärmepumpe** (Luft/Wasser, Sole/Wasser): COP abhängig von
+    Vorlauf- und Quellentemperatur, Taktung, Abtauen, Sperrzeiten des
+    Netzbetreibers, PV-Überschuss, Warmwasser-Vorrang; Heizkreise statt
+    Einzelgerät je Raum.
+  * **Pufferspeicher**: Ladezustand aus mehreren Temperaturfühlern, als
+    Speicher für günstigen Strom/PV und als Quelle für die Heizkreise.
+  * **Solarthermie**: Kollektorertrag (Kollektor-, Speicher-,
+    Außentemperatur, Pumpe), Vorrang vor anderen Quellen, Speicher laden.
+  Dafür braucht es ein allgemeineres Quellenmodell (Wärmeerzeuger → Speicher →
+  Heizkreis → Raum-Übergabe) statt der heutigen festen Gerätearten je Raum.
+
 ## Bekannte Konflikte im bestehenden Setup
 
 Geprüft vor Phase 2 (Schlafzimmer):
