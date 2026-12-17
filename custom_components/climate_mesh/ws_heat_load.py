@@ -3,8 +3,9 @@
 ``get`` returns the stored data with every room's calculated load,
 ``house`` and ``room`` save (no reload), ``preview`` calculates a room the
 user is still editing without saving it, ``learning/reset`` forgets a
-room's learned model, ``share`` splits the heat supply
-the panel averaged from the recorder between rooms and zones
+room's learned model (or, with ``what: cop``, its split's efficiency),
+``share`` splits the heat supply the panel averaged from the recorder
+between rooms and zones
 (``core/heat_share.py``). Admin only.
 """
 
@@ -129,6 +130,11 @@ def payload(hub: Any) -> dict[str, Any]:
         "outdoor": hub.snapshot.outdoor_temperature,
         "measurements": _measurements(hub),
         "learning": {rid: r.snapshot.learned for rid, r in hub.rooms.items()},
+        "cop": {
+            rid: r.snapshot.cop_learned
+            for rid, r in hub.rooms.items()
+            if r.snapshot.cop_learned is not None
+        },
         "materials": MATERIALS,
         "templates": TEMPLATES,
     }
@@ -267,20 +273,28 @@ def ws_share(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "climate_mesh/learning/reset", vol.Required("room_id"): str}
+    {
+        vol.Required("type"): "climate_mesh/learning/reset",
+        vol.Required("room_id"): str,
+        vol.Optional("what", default="model"): vol.In(["model", "cop"]),
+    }
 )
 @websocket_api.require_admin
 @callback
 def ws_learning_reset(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
 ) -> None:
-    """Forget a room's learned model (after insulating, new windows ...)."""
+    """Forget a room's learned model (after insulating, new windows ...) or
+    its split's efficiency (a new or serviced unit)."""
     if (hub := _hub(hass, connection, msg)) is None:
         return
     if (room := hub.rooms.get(msg["room_id"])) is None:
         connection.send_error(msg["id"], "unknown_room", "unknown room")
         return
-    hub.reset_learning(room)
+    if msg["what"] == "cop":
+        hub.reset_cop(room)
+    else:
+        hub.reset_learning(room)
     connection.send_result(msg["id"], payload(hub))
 
 

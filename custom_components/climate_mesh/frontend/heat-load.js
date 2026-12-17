@@ -581,6 +581,7 @@ export class HeatLoadView {
     out.push(this.summary(d));
     out.push(this.measureCard(id, d));
     out.push(this.learnCard(id));
+    out.push(this.copCard(id));
     // Geometry
     const comfort = this.data.design_inside[id];
     const set = (key) => (v) => { d[key] = v; this.change(); };
@@ -650,10 +651,52 @@ export class HeatLoadView {
     return s.card("school-outline", t.lr_title, body);
   }
 
-  async resetLearning(roomId) {
-    if (!window.confirm(this.t.lr_reset_confirm)) return;
+  // ── Learned split efficiency (core/cop_model.py) ───────────────────────
+  // Live from the COP sensor, else from the last get.
+  copLearned(roomId) {
+    const ent = this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.heat_pump_cop;
+    const st = this.s.hass.states[ent];
+    if (st && st.attributes.learned) return st.attributes.learned;
+    return this.data?.cop?.[roomId] ?? null;
+  }
+
+  copCard(roomId) {
+    const t = this.t;
+    const s = this.s;
+    const c = this.copLearned(roomId);
+    if (!c) return null;
+    const val = (label, value, help = "") => h("div", { class: "lr-val" }, h("span", { class: "muted small" }, label), h("b", {}, value), help ? h("span", { class: "muted small" }, help) : null);
+    const sure = c.status === "learned";
+    const waiting = this.learned(roomId)?.status !== "learned";
+    const state = waiting && !c.samples ? t.cop_waiting : `${t.lr_status[c.status]} · ${t.cop_hours(Math.round(c.samples / 2))}`;
+    const body = [
+      h("div", { class: "hint" }, t.cop_intro),
+      h("div", { class: `ms-check ${sure ? "ok" : "warn"}` }, icon(sure ? "check-circle-outline" : "school-outline"), h("span", {}, state)),
+    ];
+    if (c.efficiency !== null) {
+      const spread = c.spread !== null ? `± ${Math.round(c.spread * 100)} %` : "";
+      body.push(h("div", { class: "lr-grid" },
+        val(t.cop_eta, this.fmt(c.efficiency, 2), [spread, `${t.cop_default} ${this.fmt(c.default_efficiency, 2)}`].filter(Boolean).join(" · ")),
+        c.cop !== null ? val(t.cop_mean, this.fmt(c.cop, 2), t.cop_energy(this.fmt(c.heat_kwh, 1), this.fmt(c.electric_kwh, 1))) : null,
+        ...(c.points ?? []).map((p) => val(t.cop_point(this.fmt(p.outdoor, 0)), this.fmt(p.cop, 2), t.cop_point_help))));
+      if (c.bands?.length) {
+        body.push(h("table", { class: "hl-ov cop-bands" },
+          h("thead", {}, h("tr", {}, h("th", {}, t.cop_c_outdoor), h("th", { class: "n" }, t.cop_c_cop), h("th", { class: "n" }, t.cop_c_energy))),
+          h("tbody", {}, c.bands.map((b) => h("tr", {}, h("td", {}, t.cop_band(this.fmt(b.outdoor, 0))),
+            h("td", { class: "n" }, this.fmt(b.cop, 2)), h("td", { class: "n" }, `${this.fmt(b.electric_kwh, 1)} kWh`))))));
+      }
+    }
+    if (c.samples) {
+      body.push(h("div", { class: "hl-inline" }, h("button", { class: "chip", onclick: () => this.resetLearning(roomId, "cop") }, icon("restart"), t.lr_reset),
+        h("span", { class: "muted small" }, t.cop_reset_help)));
+    }
+    return s.card("heat-pump-outline", t.cop_title, body);
+  }
+
+  async resetLearning(roomId, what = "model") {
+    if (!window.confirm(what === "cop" ? this.t.cop_reset_confirm : this.t.lr_reset_confirm)) return;
     try {
-      this.data = await this.s.hass.callWS({ type: "climate_mesh/learning/reset", room_id: roomId });
+      this.data = await this.s.hass.callWS({ type: "climate_mesh/learning/reset", room_id: roomId, what });
       this.s.error = null;
     } catch (err) {
       this.s.error = this.errorText(err);
@@ -670,7 +713,7 @@ export class HeatLoadView {
 
   liveChanged() {
     if (this.sel.kind !== "room" || !this.data) return false;
-    const key = JSON.stringify([this.run(this.sel.id), this.learned(this.sel.id)]);
+    const key = JSON.stringify([this.run(this.sel.id), this.learned(this.sel.id), this.copLearned(this.sel.id)]);
     const changed = this._liveKey !== undefined && key !== this._liveKey;
     this._liveKey = key;
     return changed;

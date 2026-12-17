@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0-beta.15
+
+- **Gelernte Effizienz der Split-Klimas** (Phase 5, COP-Kurve): sobald das
+  Raummodell eines Raums sicher gelernt ist, rechnet ClimateMesh nachts aus
+  Temperaturverlauf, UA, C, Gewinnen und Türaustausch zurück, wie viel Wärme
+  der Split in einer Halbstunde tatsächlich geliefert hat, und setzt das ins
+  Verhältnis zum gemessenen Strom. Gelernt wird die Effizienz η des
+  Carnot-Modells (energiegewichtet, ältere Proben verblassen); ab 12 Proben
+  (6 h laufender Split) und ±15 % Streuung ersetzt sie den Standardwert 0,45
+  für COP, Wärmeleistung und Wärmepreis des Splits.
+- Halbstunden mit laufendem Split fließen dann nicht mehr ins Raummodell ein
+  (die Split-Wärme ist dort nur eine Schätzung); vorher wie bisher.
+- Anzeige: Karte „Gelernte Effizienz Split-Klima“ auf der Raumseite des
+  Heizlast-Editors (η, gemessener COP, COP bei 7/2/−7 °C außen, COP je
+  Außentemperatur-Band, eigenes „Neu lernen“). Attribute `source`
+  (`learned`/`estimated`) und `learned` am COP-Sensor; Websocket
+  `climate_mesh/learning/reset` mit `what: cop`.
+
 ## 0.6.0-beta.14
 
 - Gelerntes Raummodell: offene Innentüren schließen einen Raum nicht mehr

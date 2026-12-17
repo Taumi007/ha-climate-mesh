@@ -1,7 +1,7 @@
 """Air-to-air heat pump (split unit) efficiency estimate.
 
-Until the integration has learned a real COP curve from measurements, it
-uses a Carnot-fraction model:
+A Carnot-fraction model; the efficiency η starts at a typical value and is
+replaced by the one learned for the split (``core/cop_model.py``):
 
     COP = η * T_hot / (T_hot - T_cold)
 
@@ -12,7 +12,7 @@ inverter splits. The result is capped to a plausible range.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 KELVIN = 273.15
 
@@ -28,9 +28,17 @@ class HeatPumpModel:
     cop_max: float = 6.0
 
     def cop_heating(self, room: float, outdoor: float) -> float:
+        return self._clamp(self.carnot_efficiency * self.carnot_heating(room, outdoor))
+
+    def carnot_heating(self, room: float, outdoor: float) -> float:
+        """The ideal heating COP (η = 1, not capped) the learned η scales."""
         hot = room + self.condenser_lift + KELVIN
         cold = outdoor - self.evaporator_drop + KELVIN
-        return self._clamp(self.carnot_efficiency * hot / max(hot - cold, 1.0))
+        return hot / max(hot - cold, 1.0)
+
+    def with_efficiency(self, efficiency: float | None) -> HeatPumpModel:
+        """The same model with a learned Carnot fraction (None: unchanged)."""
+        return self if efficiency is None else replace(self, carnot_efficiency=efficiency)
 
     def cop_cooling(self, room: float, outdoor: float) -> float:
         """Cooling COP (EER): heat removed per electrical energy."""

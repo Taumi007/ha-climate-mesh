@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigSubentryData
@@ -12,6 +13,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.climate_mesh.const import DOMAIN
+from custom_components.climate_mesh.core import cop_model
 
 from .test_integration import HUB_OPTIONS
 
@@ -352,6 +354,17 @@ async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_w
     assert msg["success"], msg
     assert msg["result"]["learning"]["gang"]["samples"] == 0
     assert msg["result"]["learning"]["gang"]["prior_ua"] > 0
+    # The split's efficiency: default until learned, reset on its own.
+    cop = msg["result"]["cop"]["gang"]
+    assert cop["status"] == "learning" and cop["samples"] == 0
+    assert cop["default_efficiency"] == pytest.approx(0.45)
+    assert "bad" not in msg["result"]["cop"]
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/learning/reset", "room_id": "gang", "what": "cop"}
+    )
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["learning"]["gang"]["prior_ua"] > 0
     await client.send_json_auto_id({"type": "climate_mesh/learning/reset", "room_id": "nope"})
     assert (await client.receive_json())["error"]["code"] == "unknown_room"
 
@@ -424,3 +437,40 @@ async def test_room_model_learns_at_night(
     hub = entry.runtime_data
     hub.reset_learning(hub.rooms["bad"])
     assert hub.rooms["bad"].snapshot.learned["samples"] == 0
+
+
+async def test_learned_split_efficiency_replaces_the_default(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    _states(hass, **{"climate.gang_split": "heat", "sensor.gang_split_power": "600"})
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    cop_sensor = "sensor.gang_eg_split_unit_cop"
+    before = hass.states.get(cop_sensor)
+    assert before.attributes["source"] == "estimated"
+    assert before.attributes["learned"]["status"] == "learning"
+
+    # A split that turns out worse than the default.
+    state = cop_model.new(0.0)
+    for i in range(20):
+        ideal = 600.0 * hub.heat_pump_model.carnot_heating(21.0, -4.7)
+        sample = {
+            "heat": ideal * (0.3 + 0.01 * (i % 3 - 1)),
+            "electric": 600.0,
+            "ideal": ideal,
+            "hours": 0.5,
+            "outdoor": -4.7,
+        }
+        assert cop_model.add(state, sample)
+    hub.learning.cop["gang"] = state
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    after = hass.states.get(cop_sensor)
+    assert after.attributes["source"] == "learned"
+    assert after.attributes["learned"]["efficiency"] == pytest.approx(0.3, rel=0.05)
+    assert float(after.state) == pytest.approx(float(before.state) * 0.3 / 0.45, rel=0.02)
+
+    hub.reset_cop(hub.rooms["gang"])
+    assert "gang" not in hub.learning.cop
+    assert hub.rooms["gang"].snapshot.cop_learned["samples"] == 0

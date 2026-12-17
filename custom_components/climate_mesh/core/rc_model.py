@@ -27,6 +27,12 @@ and move as soon as the data say otherwise. When heating follows the loss
 too closely (a thermostat holding a steady temperature), UA and C cannot be
 told apart; the spread reported with the result shows that.
 
+Once the model is learned, half-hours in which the room's own split heats
+no longer teach the model: the split's heat is only an estimate from an
+assumed COP. They are handed to the COP learner instead
+(``core/cop_model.py``, see ``take_cop_sample``), which works out what the
+split really delivered from the model.
+
 The state is a plain dict (stored in ``.storage``). Pure Python.
 """
 
@@ -47,6 +53,7 @@ OPEN_PRIOR = 30.0  # W/K exchanged through one open connection, a start value
 PARAMS = 4
 DEFAULT_CAPACITY_M2 = 0.06  # kWh/(K·m²) effective heat capacity, a start value
 DEFAULT_UA = 30.0  # W/K when the room has no envelope entered
+SPLIT_RUNNING = 100.0  # W electric, mean over a half-hour: the split heated
 
 LEARNING, LEARNED = "learning", "learned"
 
@@ -59,6 +66,12 @@ class Inputs:
     neighbours: float = 0.0  # W through inner walls (+: into the room)
     # Σ (T_neighbour − T) over the open connections to other rooms, K.
     open_drive: float = 0.0
+    # The room's own split while heating (0 otherwise): electrical power, the
+    # heat assumed from it (part of ``heat``), and electrical power × the
+    # ideal (Carnot) COP, all W.
+    split_electric: float = 0.0
+    split_heat: float = 0.0
+    split_ideal: float = 0.0
     # Why this moment does not count (None: it does).
     skip: str | None = None
 
@@ -98,38 +111,63 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         # Broken chain: start over with the next clean reading.
         state["acc"] = state["prev"] = None
         return False
-    acc = state["acc"] = state["acc"] or _acc(last)
+    acc = state["acc"]
+    if acc is None or "se" not in acc:  # "se" missing: saved by an older version
+        acc = state["acc"] = _acc(last)
     dt = now - last
     acc["span"] += dt
     acc["in"] += x.inside * dt  # type: ignore[operator]
     acc["out"] += x.outdoor * dt  # type: ignore[operator]
     acc["q"] += (x.heat + x.neighbours) * dt  # type: ignore[operator]
     acc["o"] += x.open_drive * dt
+    acc["se"] += x.split_electric * dt
+    acc["sh"] += x.split_heat * dt
+    acc["si"] += x.split_ideal * dt
     if acc["span"] < INTERVAL:
         return False
-    mean = {
-        "in": acc["in"] / acc["span"],
-        "out": acc["out"] / acc["span"],
-        "q": acc["q"] / acc["span"],
-        "o": acc["o"] / acc["span"],
-        "h": acc["span"] / 3600.0,
-    }
+    span = acc["span"]
+    mean = {k: acc[k] / span for k in ("in", "out", "q", "o", "se", "sh", "si")}
+    mean["h"] = span / 3600.0
     state["acc"] = _acc(now)
     prev, state["prev"] = state.get("prev"), mean
-    if prev is None:
+    if prev is None or "se" not in prev:  # "se": a chain from an older layout
         return False
-    hours = (prev["h"] + mean["h"]) / 2
+    pair = {k: (prev[k] + mean[k]) / 2 for k in mean}
+    hours = pair["h"]
     y = (mean["in"] - prev["in"]) / hours
-    drive = (prev["out"] + mean["out"]) / 2 - (prev["in"] + mean["in"]) / 2
+    drive = pair["out"] - pair["in"]
+    if pair["se"] >= SPLIT_RUNNING and summary(state)["status"] == LEARNED:
+        state["cop_sample"] = _cop_sample(state, pair, y, drive)
+        return False
     if abs(drive) < MIN_DELTA:
         return False
-    open_drive = (prev["o"] + mean["o"]) / 2
-    _update(state, [drive, (prev["q"] + mean["q"]) / 2000.0, 1.0, open_drive], y)
+    _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"]], y)
     return True
 
 
+def _cop_sample(state: dict, pair: dict, y: float, drive: float) -> dict:
+    """What the split delivered over a half-hour pair, from the learned model."""
+    a, b, c, d = state["theta"]
+    total = (y - a * drive - c - d * pair["o"]) / b * 1000.0  # W the room took in
+    other = pair["q"] - pair["sh"]  # radiator, heater, neighbours through walls
+    return {
+        "heat": total - other,
+        "electric": pair["se"],
+        "ideal": pair["si"],
+        "hours": pair["h"],
+        "outdoor": pair["out"],
+        "inside": pair["in"],
+    }
+
+
+def take_cop_sample(state: dict) -> dict | None:
+    """The split sample the last step produced, if any (taken only once)."""
+    return state.pop("cop_sample", None)
+
+
 def _acc(start: float) -> dict:
-    return {"start": start, "span": 0.0, "in": 0.0, "out": 0.0, "q": 0.0, "o": 0.0}
+    keys = ("in", "out", "q", "o", "se", "sh", "si")
+    return {"start": start, "span": 0.0, **dict.fromkeys(keys, 0.0)}
 
 
 def _skip(x: Inputs) -> str | None:

@@ -185,6 +185,8 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
         value_fn=lambda s: _round(s.heat_pump_cop, 2),
+        # "learned" once the split's efficiency is sure (core/cop_model.py)
+        attrs_fn=lambda s: {"source": s.heat_pump_cop_source, "learned": s.cop_learned},
         exists_fn=lambda r: r.has_heat_pump,
     ),
     RoomSensorDescription(

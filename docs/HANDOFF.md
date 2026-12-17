@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.14 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.15 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.14: 150 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.15: 154 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -153,7 +153,7 @@ aus Messdaten lernen; dann ersetzt die gelernte Kopplung den Durchlass.
 `snapshot.neighbour_heat` (Reichweitemaß, keine Energiebilanz) bleibt für
 Messung/Dispatch unverändert.
 
-## Phase 5 Lernen – Stand beta.14
+## Phase 5 Lernen – Stand beta.15
 
 Erledigt: **RC-Modell je Raum** (`core/rc_model.py`, Store `learning.py`,
 `_learning_pass` im Hub). dT/dt = a·(T_a − T) + b·Q + c mit RLS
@@ -175,19 +175,34 @@ ausschließt (Split Gang EG nachts an → Nachbarn lernen nicht). Falls ja:
 den Ausschluss fallen lassen, der Austausch-Term deckt den Wärmetransport
 über die Temperaturdifferenz teilweise ab.
 
-Bekannte Grenzen: Split-Zufuhr ist noch die Carnot-Schätzung (geht so in
-UA/C ein); Heizkörper ohne Ventil/Vorlauf-Daten = unbekannte Zufuhr → keine
+Bekannte Grenzen: Split-Zufuhr ist bis zum gelernten Raummodell die
+Carnot-Schätzung (geht so in UA/C ein); Heizkörper ohne Ventil/Vorlauf-Daten = unbekannte Zufuhr → keine
 Proben (außer Thermostat „Aus“ = 0 W).
 
+**COP-Kurve (beta.15)**: `core/cop_model.py`. Sobald das RC-Modell
+„learned“ ist, wird eine Halbstunden-Paarprobe mit eigenem Split
+(Ø Strom ≥ 100 W) nicht mehr ins RLS gegeben, sondern als COP-Probe
+ausgewertet: Q_split = (y − a·ΔT − c − d·o)/b − (Q − Q_split,geschätzt).
+Gelernt wird η = Σ Q_split / Σ P_el·COP_Carnot (energiegewichtet,
+Vergessensfaktor 0,995), dazu gemessener COP je 5-K-Außenband. „Gelernt“ ab
+12 Proben, ±15 % Streuung, η in 0,15…0,8; dann nutzt der Raum
+`HeatPumpModel.with_efficiency(η)` (COP, Wärmeleistung, Wärmepreis,
+Dispatch). Gespeichert getrennt (`learning.cop`), „Neu lernen“ des
+Raummodells behält es. Vor „learned“ geht Split-Wärme wie bisher mit
+geschätztem COP ins RC-Modell. Proben-Rauschen: ~0,15 K/h ≈ 100–200 W je
+Probe, daher nur η (1 Parameter) statt freier Kurve; die Bänder zeigen, ob
+die Kurve von Carnot abweicht.
+
+Live-Test (Dez. 2026): Splits Gang EG, Schlafzimmer, Gang OG für ~4 Nächte
+per „Umschalttemperatur außen“ = 20 °C gesperrt, damit die Raummodelle ohne
+Split-Schätzung lernen. Originalwerte: Gang EG −7, Schlafzimmer −7,
+Gang OG −2 °C. Danach zurückstellen; ab dann lernt der COP.
+
 Nächste Schritte (Vorschlag):
-1. **COP-Kurve** der Splits: in Nächten, in denen nur der Split heizt, aus
-   der Raumbilanz mit gelerntem UA/C die tatsächliche Wärmeleistung
-   schätzen → COP über (T_innen, T_außen) lernen; dafür Split-Proben vom
-   RC-Lernen trennen, sobald UA sicher ist.
-2. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
+1. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
    Einbrüche bei T_außen < ~5 °C.
-3. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
-4. Vorheizen/Prognose mit τ (Phase 8) und Kopplung je Verbindung (heat_share
+2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+3. Vorheizen/Prognose mit τ (Phase 8) und Kopplung je Verbindung (heat_share
    Schritt 3).
 
 ## Fahrplan (Rest)

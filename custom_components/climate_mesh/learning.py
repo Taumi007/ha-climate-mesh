@@ -1,6 +1,7 @@
-"""Learned room models (``core/rc_model.py``), kept in ``.storage``.
+"""Learned room models (``core/rc_model.py``) and split efficiencies
+(``core/cop_model.py``), kept in ``.storage``.
 
-One learner per room. Saved every few minutes and when Home Assistant
+One learner of each per room. Saved every few minutes and when Home Assistant
 stops; losing the last minutes only costs a few samples.
 """
 
@@ -12,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .core import cop_model
 from .core import rc_model as rc
 
 STORAGE_VERSION = 1
@@ -24,16 +26,32 @@ class LearningStore:
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.learning"
         )
         self.rooms: dict[str, dict[str, Any]] = {}
+        # The split's efficiency belongs to the device, not the room model:
+        # starting the room model again keeps it.
+        self.cop: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.rooms = dict(data.get("rooms") or {})
+        self.cop = dict(data.get("cop") or {})
+
+    def _data(self) -> dict[str, Any]:
+        return {"rooms": self.rooms, "cop": self.cop}
 
     async def async_flush(self) -> None:
-        await self._store.async_save({"rooms": self.rooms})
+        await self._store.async_save(self._data())
 
     def _save(self, delay: float = SAVE_DELAY) -> None:
-        self._store.async_delay_save(lambda: {"rooms": self.rooms}, delay)
+        self._store.async_delay_save(self._data, delay)
+
+    def add_cop_sample(self, room_id: str, sample: dict[str, Any], now: float) -> None:
+        state = self.cop.setdefault(room_id, cop_model.new(now))
+        cop_model.add(state, sample)
+
+    def reset_cop(self, room_id: str) -> None:
+        """Start the split's efficiency over (a new or serviced unit)."""
+        if self.cop.pop(room_id, None) is not None:
+            self._save(1.0)
 
     def learner(
         self, room_id: str, ua_prior: float | None, area: float | None, now: float
@@ -60,3 +78,4 @@ class LearningStore:
 
     def forget_room(self, room_id: str) -> None:
         self.reset(room_id)
+        self.reset_cop(room_id)
