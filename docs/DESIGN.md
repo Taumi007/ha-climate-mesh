@@ -94,7 +94,7 @@ arbeitet mit ±5 % Band.
 | 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | **Beta** Wärmebedarf der nächsten 24 h aus der stündlichen Vorhersage (Anzeige); Vorheizen, Sonne, Rest offen |
 | 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | **Beta** Co-Heating-Messung (Heizlüfter mit Hysterese); PID/Autotune offen |
 | 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | **Beta** Heizlast-Editor; Grundriss-Karte offen |
-| 11 | Hydraulik-Check: reicht die Vorlauftemperatur (zu hoch / passt / zu niedrig, aus Ventilöffnungen und Raumbilanz), welche Heizkörper sind unterdimensioniert (nötige Leistung bei Auslegung gegen EN-442-Leistung bei aktuellem Vorlauf) – Vorschlag für die Heizkurve | |
+| 11 | Hydraulik-Check: reicht die Vorlauftemperatur (zu hoch / passt / zu niedrig, aus Ventilöffnungen und Raumbilanz), welche Heizkörper sind unterdimensioniert (nötige Leistung bei Auslegung gegen EN-442-Leistung bei aktuellem Vorlauf) – Vorschlag für die Heizkurve | **Beta** (0.6.0-beta.18): Urteil, Engpass, unterdimensioniert, Heizkurve aus Raummodellen; Vorschlag an den ECL folgt mit Phase 6 |
 | 12 | Weitere Wärmeabgabe: Fußbodenheizung (träge, Estrich als Speicher, Vorlauf/Rücklauf je Kreis, Stellantriebe), Deckenheizung/-kühlung | |
 | 13 | Weitere Erzeuger: zentrale Wärmepumpe (Luft/Wasser, Sole/Wasser; COP über Vorlauf und Quelle, Sperrzeiten, Warmwasser-Vorrang), Pufferspeicher (Ladezustand aus Schichtfühlern, PV-Überschuss einspeichern), Solarthermie (Ertrag, Vorrang vor anderen Quellen) | |
 | UI | Panel in der Seitenleiste im Stil von ha-power-tree: Räume je Stockwerk, Raumblatt, Raumnetz; für die HA-App am iPhone | **Beta** (Grundriss-Karte folgt mit Phase 10) |
@@ -104,7 +104,7 @@ arbeitet mit ±5 % Band.
 * ~~**Personen im Raum verzerren die Heizlast.**~~ Umgesetzt in
   0.6.0-beta.17: Belegung aus Präsenzmelder oder CO₂-Anstieg, Personenwärme
   als fünfter Parameter im Raummodell, Co-Heating-Messung pausiert.
-* **Vorlauftemperatur und Heizkörper bewerten** (Phase 11). Aus Heizlast, Nennleistung,
+* ~~**Vorlauftemperatur und Heizkörper bewerten**~~ (Phase 11, umgesetzt in 0.6.0-beta.18). Aus Heizlast, Nennleistung,
   Exponent, Ventilöffnung und Raumtemperatur je Raum die nötige
   Übertemperatur bzw. Vorlauftemperatur rückrechnen. Daraus: Vorlauf
   ausreichend / zu hoch (alle Ventile weit zu) / zu niedrig (Räume mit

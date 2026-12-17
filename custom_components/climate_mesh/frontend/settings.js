@@ -396,7 +396,7 @@ export class SettingsView {
     if (sec === "energy") return [...out, ...this.energyPage(schema, data)];
     out.push(this.card(cat.icon, this.L(`options.step.init.sections.${sec}.name`, t[`st_cat_${cat.key}`]),
       schema.map((f) => this.field("hub", sec, f, data))));
-    if (sec === "district_heating") out.push(this.radiatorsCard(data));
+    if (sec === "district_heating") out.push(this.radiatorsCard(data), this.hydraulicsCard());
     return out;
   }
 
@@ -439,6 +439,97 @@ export class SettingsView {
       body.push(h("div", { class: "muted small" }, t.rl_meter(fmt(meter, 0, " W"), meter > 0 && total > 0 ? fmt((total / meter) * 100, 0, " %") : "–")));
     }
     return this.card("radiator", t.rl_title, body);
+  }
+
+  // Hydraulic check (core/hydraulics.py): is the flow temperature right,
+  // which radiator is too small; a heating curve from the room models.
+  hydraulicsCard() {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const ent = this.panel.desc?.hub?.required_flow_temperature;
+    if (!ent) return null;
+    const a = this.hass.states[ent]?.attributes ?? {};
+    const name = (rid) => (this.cfg.rooms ?? []).find((r) => r.id === rid)?.name ?? rid;
+    const link = (rid) => h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: rid }) }, name(rid));
+    const rooms = Object.entries(a.rooms ?? {});
+    const body = [h("div", { class: "hint" }, t.hy_hint)];
+    if (!rooms.length) {
+      body.push(h("div", { class: "hint" }, t.hy_no_rooms));
+      return this.card("water-thermometer", t.hy_title, body);
+    }
+    const temp = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " °C"));
+    const verdict = a.pump_off ? "pump_off" : a.verdict ?? "unknown";
+    const pillCls = { ok: "ok", too_low: "bad", too_high: "warn" }[verdict] ?? "";
+    const pill = h("span", { class: `pill ${pillCls}` }, t.hy_verdict[verdict]);
+    const say = {
+      ok: () => t.hy_ok(temp(a.flow), temp(a.required_flow), name(a.index_room)),
+      too_low: () => t.hy_low(temp(a.flow), temp(a.required_flow), name(a.index_room)),
+      too_high: () => t.hy_high(temp(a.flow), temp(a.required_flow), fmt(a.difference, 0, " K"), name(a.index_room)),
+      unknown: () => (a.required_flow !== null && a.required_flow !== undefined ? t.hy_need(temp(a.required_flow), name(a.index_room)) : t.hy_unknown),
+      pump_off: () => t.hy_pump_off,
+    }[verdict];
+    body.push(h("div", { class: "hy-verdict" }, pill, h("span", {}, say())));
+
+    // Radiators: now and at the design outdoor temperature.
+    const status = (r) => {
+      const out = [];
+      if (r.status) out.push(h("span", { class: `pill ${{ ok: "ok", tight: "warn", short: "bad" }[r.status]}` }, t.hy_status[r.status]));
+      if (r.undersized) out.push(h("span", { class: "pill bad" }, t.hy_undersized));
+      else if (r.bottleneck) out.push(h("span", { class: "pill warn" }, t.hy_bottleneck));
+      if (r.index) out.push(h("span", { class: "pill" }, t.hy_index));
+      return out;
+    };
+    const order = rooms.sort((x, y) => (y[1].flow_design ?? 999) - (x[1].flow_design ?? 999));
+    const td = (v, cls = "n") => h("td", { class: cls }, v);
+    const pct = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " %"));
+    const w = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " W"));
+    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov rad-list" },
+      h("thead", {},
+        h("tr", {}, h("th", {}), h("th", { class: "n", colspan: 4 }, t.hy_now(temp(a.flow), fmt(a.outdoor, 1, " °C"))),
+          h("th", { class: "n", colspan: 2 }, t.hy_design(fmt(a.design_outdoor, 0, " °C")))),
+        h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hy_demand), h("th", { class: "n" }, t.hy_full),
+          h("th", { class: "n" }, t.hy_valve), h("th", { class: "n" }, t.hy_flow), h("th", { class: "n" }, t.hy_demand),
+          h("th", { class: "n" }, t.hy_flow))),
+      h("tbody", {}, order.map(([rid, r]) => h("tr", {},
+        h("td", {}, link(rid), h("div", { class: "hy-tags" }, status(r))),
+        td(w(r.demand)), td(w(r.full_output)),
+        td(r.valve_needed === null ? "–" : `${pct(r.valve_needed)}${r.valve !== null ? ` / ${pct(r.valve)}` : ""}`),
+        td(temp(r.flow_needed)),
+        td(w(r.demand_design)), td(r.flow_design === null && r.demand_design > 0 ? "> 110 °C" : temp(r.flow_design)),
+      ))))));
+    body.push(h("div", { class: "muted small" }, t.hy_columns));
+
+    if (a.bottleneck) body.push(h("div", { class: "hint" }, t.hy_bottleneck_hint(name(a.bottleneck), a.bottleneck_gain === null ? "–" : fmt(a.bottleneck_gain, 0, " K"))));
+    if (a.undersized?.length) body.push(h("div", { class: "hint" }, t.hy_undersized_hint(a.undersized.map(name).join(", "), fmt(a.max_flow, 0, " °C"))));
+    if (a.missing?.length) body.push(h("div", { class: "muted small" }, t.hy_missing(a.missing.map(name).join(", "))));
+
+    // Heating curve: flow temperature the index room needs per outdoor temperature.
+    const pts = (a.curve ?? []).filter((p) => p.flow !== null);
+    if (pts.length >= 2) {
+      const W = 720, H = 170, L = 34, R = 10, T = 10, B = 24;
+      const xs = pts.map((p) => p.outdoor), ys = pts.map((p) => p.flow);
+      if (a.flow !== null && a.flow !== undefined) ys.push(a.flow);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs);
+      const y0 = Math.floor((Math.min(...ys) - 3) / 5) * 5, y1 = Math.ceil((Math.max(...ys) + 3) / 5) * 5;
+      const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
+      const Y = (v) => H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
+      let svg = "";
+      for (let v = y0; v <= y1; v += 10) {
+        svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--divider-color)" stroke-width="1"/>`;
+        svg += `<text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--secondary-text-color)">${v}</text>`;
+      }
+      for (const p of pts) svg += `<text x="${X(p.outdoor)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${fmt(p.outdoor, 0)}</text>`;
+      svg += `<polyline fill="none" stroke="var(--cm-heat)" stroke-width="2.5" points="${pts.map((p) => `${X(p.outdoor)},${Y(p.flow)}`).join(" ")}"/>`;
+      for (const p of pts) svg += `<circle cx="${X(p.outdoor)}" cy="${Y(p.flow)}" r="3" fill="var(--cm-heat)"><title>${fmt(p.outdoor, 0)} °C → ${fmt(p.flow, 1)} °C</title></circle>`;
+      if (a.flow !== null && a.flow !== undefined && a.outdoor !== null && a.outdoor !== undefined && a.outdoor >= x0 && a.outdoor <= x1) {
+        svg += `<circle cx="${X(a.outdoor)}" cy="${Y(a.flow)}" r="5" fill="var(--primary-color)"><title>${t.hy_measured}: ${fmt(a.outdoor, 1)} °C → ${fmt(a.flow, 1)} °C</title></circle>`;
+      }
+      const chart = h("div", { class: "fc-chart" });
+      chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="${H}">${svg}</svg>`;
+      body.push(h("h4", { class: "hy-sub" }, t.hy_curve), h("div", { class: "hint" }, t.hy_curve_hint(fmt(a.spread, 0, " K"))), chart,
+        h("div", { class: "muted small fc-legend" }, h("span", { class: "fc-key bar" }), t.hy_curve_line, h("span", { class: "fc-key dot" }), t.hy_measured));
+    }
+    return this.card("water-thermometer", t.hy_title, body);
   }
 
   energyPage(schema, data) {

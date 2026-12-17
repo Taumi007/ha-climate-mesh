@@ -378,3 +378,40 @@ async def test_prices_from_entities(hass: HomeAssistant) -> None:
     district = hass.states.get("sensor.climatemesh_district_heat_price")
     assert float(district.state) == 0.13
     assert district.attributes["source"] == "fixed"
+
+
+async def test_hydraulic_check(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    assert hub.snapshot.hydraulics["missing"] == [room_id]  # no heat loss known yet
+
+    hub.heat_load.set_house(
+        {
+            "design_outdoor": -12,
+            "constructions": [{"id": "wall", "name": "Wand", "kind": "wall", "u": 1.2}],
+        }
+    )
+    hub.heat_load.set_room(
+        room_id,
+        {"area": 14, "height": 2.5, "elements": [{"id": "w", "construction": "wall", "area": 25}]},
+    )
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    out = hub.snapshot.hydraulics
+    room = out["rooms"][room_id]
+    assert out["index_room"] == room_id
+    assert out["flow"] == 49.1 and out["spread"] == 6.0
+    assert out["verdict"] in ("ok", "too_low", "too_high")
+    assert room["valve"] == 72 and room["demand"] > 0 and room["full_output"] > 0
+
+    registry = er.async_get(hass)
+    entity_id = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.unique_id.endswith("required_flow_temperature")
+    )
+    state = hass.states.get(entity_id)
+    assert float(state.state) == out["required_flow"]
+    assert state.attributes["index_room"] == room_id

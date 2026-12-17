@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.17 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.18 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.17: 165 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.18: 171 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -212,16 +212,26 @@ Startwert, schadet nicht).
 Raum UA·(Soll − T_a) − Gewinne. Sensor `heat_demand_forecast` mit
 Stundenwerten. Noch ohne Sonne/Zeitpläne; Grundlage für Vorheizen (Phase 8).
 
+**Hydraulik-Check (beta.18)**: `core/hydraulics.py`. Je Raum mit
+Heizkörper-Nennleistung und Wärmeverlust (gelernt, sonst Hülle;
+`RoomController.heat_loss_coefficient`) Bedarf = UA·(Soll − T_a) − Gewinne;
+EN 442 umgekehrt (Bisektion) → nötiger Vorlauf bei ganz offenem Ventil,
+Rücklauf = Vorlauf − gemessene Spreizung (3–25 K, sonst 10 K). Index-Raum =
+höchster Bedarf; Urteil zu niedrig (< nötig − 2 K) / passt / zu hoch
+(> nötig + 5 K). Bei Norm-Außentemperatur: unterdimensioniert, wenn > 70 °C
+nötig; Engpass, wenn ≥ 5 K über dem nächsten Raum. Heizkurve −15…15 °C.
+Hub-Sensor `required_flow_temperature`, Karte unter Einstellungen →
+Fernwärme. Annahme: Heizkörper heizt allein (Split senkt den Bedarf).
+Ideen dazu: Heizkurve am ECL vorschlagen (Phase 6), Spreizung je
+Last lernen, Split-Anteil abziehen.
+
 Nächste Schritte (Vorschlag):
-1. **Hydraulik-Check** (Phase 11): je Heizkörper nötige Leistung (gelerntes
-   UA × ΔT) gegen EN-442-Leistung bei Ventil 100 % und aktuellem Vorlauf →
-   unterdimensioniert; Vorlauf zu hoch/niedrig aus Ventilöffnungen.
-2. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
+1. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
    Einbrüche bei T_außen < ~5 °C.
-3. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
-4. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
+2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
-5. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
+4. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
    zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
 
 ## Fahrplan (Rest)

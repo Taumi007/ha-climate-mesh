@@ -150,6 +150,11 @@ main { flex: 1; min-height: 0; position: relative; }
 .fc-key { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-left: 8px; }
 .fc-key.bar { background: var(--cm-heat); opacity: .75; }
 .fc-key.line { height: 2px; background: var(--primary-color); }
+.fc-key.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary-color); }
+.hy-verdict { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.hy-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.hy-tags .pill { height: 18px; font-size: 11px; padding: 0 6px; }
+.hy-sub { margin: 16px 0 4px; font-weight: 500; }
 .fc-rooms { width: auto; min-width: 50%; margin-top: 8px; }
 .fc-rooms th { text-align: left; }
 .fc-rooms th.n, .fc-rooms td.n { text-align: right; }

@@ -155,6 +155,7 @@ from .control import (
 from .core import actuation, air_quality, cop_model, occupancy, psychro
 from .core import calibration as cal
 from .core import forecast as fc
+from .core import hydraulics as hyd
 from .core import rc_model as rc
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
@@ -461,6 +462,8 @@ class HubSnapshot:
     price_sources: dict[str, str] = field(default_factory=dict)
     # Heat demand of the next 24 h from the weather forecast (core/forecast.py)
     forecast: dict[str, Any] | None = None
+    # Hydraulic check of the radiator circuit (core/hydraulics.py)
+    hydraulics: dict[str, Any] | None = None
 
 
 class ClimateMeshHub:
@@ -613,20 +616,13 @@ class ClimateMeshHub:
         hours = fc.parse(self.forecast_entries, now)
         loads = []
         for rid, room in self.rooms.items():
-            snap = room.snapshot
-            learned = snap.learned or {}
-            calc = snap.heat_loss_now or snap.heat_loss_design
-            if learned.get("status") == rc.LEARNED:
-                ua, gains, source = learned["ua"], max(learned.get("gains") or 0.0, 0.0), "learned"
-            elif calc:
-                ua, gains, source = calc["h_outside"] + calc["h_ventilation"], 0.0, "calculated"
-            else:
+            load = room.heat_loss_coefficient()
+            setpoint = room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
+            if load is None or setpoint is None:
                 continue  # no envelope entered and nothing learned yet
-            setpoint = snap.heat_setpoint or room.targets.effective_heat_setpoint
-            if setpoint is None:
-                continue
+            ua, gains, source = load
             loads.append(fc.RoomLoad(rid, ua, setpoint, gains))
-            snap.forecast_source = source
+            room.snapshot.forecast_source = source
         out = fc.demand(hours, loads)
         out["updated"] = self.forecast_fetched.isoformat() if self.forecast_fetched else None
         out["error"] = self.forecast_error
@@ -635,6 +631,49 @@ class ClimateMeshHub:
             rid: r.snapshot.forecast_source for rid, r in self.rooms.items() if rid in out["rooms"]
         }
         self.snapshot.forecast = out
+
+    @property
+    def has_hydraulics(self) -> bool:
+        return any(r.radiator is not None for r in self.rooms.values())
+
+    def _hydraulics_pass(self) -> None:
+        """Flow temperature and radiator sizes of the radiator circuit."""
+        if not self.has_hydraulics:
+            return
+        snap = self.snapshot
+        inputs = []
+        for rid, room in self.rooms.items():
+            load = room.heat_loss_coefficient()
+            setpoint = room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
+            if room.radiator is None or load is None or setpoint is None:
+                continue
+            design = room.snapshot.heat_loss_design or {}
+            inputs.append(
+                hyd.RoomInput(
+                    rid,
+                    room.radiator,
+                    load[0],
+                    setpoint,
+                    gains=load[1],
+                    valve=room.snapshot.radiator_valve,
+                    design_setpoint=design.get("inside"),
+                )
+            )
+        pump_off = snap.heating_pump_on is False
+        out = hyd.check(
+            inputs,
+            outdoor=snap.outdoor_temperature,
+            flow=None if pump_off else snap.flow_temperature,
+            ret=None if pump_off else snap.return_temperature,
+            design_outdoor=self.heat_load.house["design_outdoor"],
+        )
+        out["pump_off"] = pump_off
+        out["missing"] = [
+            rid
+            for rid, r in self.rooms.items()
+            if r.radiator is not None and rid not in out["rooms"]
+        ]
+        snap.hydraulics = out
 
     @callback
     def async_stop(self) -> None:
@@ -1153,6 +1192,7 @@ class ClimateMeshHub:
         self._measurement_pass(now)
         self._learning_pass(now)
         self._forecast_pass(now)
+        self._hydraulics_pass()
 
         for room in self.rooms.values():
             room.advise_radiator()
@@ -1641,6 +1681,17 @@ class RoomController:
                 cool_sp -= bonus
                 snap.pv_bonus_active = True
         snap.heat_setpoint, snap.cool_setpoint = heat_sp, cool_sp
+
+    def heat_loss_coefficient(self) -> tuple[float, float, str] | None:
+        """UA to outside (W/K), internal gains (W) and where they come from."""
+        snap = self.snapshot
+        learned = snap.learned or {}
+        if learned.get("status") == rc.LEARNED:
+            return learned["ua"], max(learned.get("gains") or 0.0, 0.0), "learned"
+        calc = snap.heat_loss_now or snap.heat_loss_design
+        if calc:
+            return calc["h_outside"] + calc["h_ventilation"], 0.0, "calculated"
+        return None
 
     def advise_radiator(self) -> None:
         """What to set a hand-operated valve or thermostatic head to."""

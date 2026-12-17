@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0-beta.18
+
+- **Hydraulik-Check** (Einstellungen → Fernwärme): aus dem Wärmeverlust jedes
+  Raums (gelernt, sonst aus der Gebäudehülle) und der Nennleistung seines
+  Heizkörpers rechnet ClimateMesh die Vorlauftemperatur, die der Raum bei
+  ganz offenem Ventil braucht (EN 442 umgekehrt, Rücklauf aus der gemessenen
+  Spreizung).
+  - Urteil für den Heizkreis: **Vorlauf passt / zu niedrig / zu hoch**
+    (mit „um etwa X K senkbar“), bestimmt vom Raum mit dem höchsten Bedarf.
+  - Je Raum: Bedarf, Leistung bei ganz offenem Ventil, nötige gegen
+    tatsächliche Ventilöffnung, nötiger Vorlauf – jetzt und bei
+    Norm-Außentemperatur; Bewertung reicht / knapp / zu wenig.
+  - **Unterdimensionierte Heizkörper** (brauchen bei Norm-Außentemperatur
+    mehr als 70 °C) und der **Engpass**, der den ganzen Heizkreis warm hält.
+  - **Heizkurve aus den Raummodellen** (−15 … 15 °C) mit dem gemessenen
+    Punkt von jetzt.
+  - Neuer Sensor „Nötige Vorlauftemperatur“ mit allen Werten als Attribute.
+
 ## 0.6.0-beta.17
 
 - **Belegung je Raum**: neuer Binärsensor „Belegt“ aus einem optionalen
