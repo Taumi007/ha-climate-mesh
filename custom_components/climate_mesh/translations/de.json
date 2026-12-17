@@ -588,6 +588,9 @@
       "district_heat_price": {
         "name": "Fernwärmepreis"
       },
+      "thermostat_offset": {
+        "name": "Thermostat-Abweichung"
+      },
       "defrosts": {
         "name": "Abtauungen (24 h)"
       },

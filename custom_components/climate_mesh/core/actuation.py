@@ -234,7 +234,9 @@ def plan_radiator(
     split_heating: bool,
     min_temp: float = 5.0,
     max_temp: float = 25.0,
+    offset: float = 0.0,
 ) -> RadiatorCommand:
+    """``offset``: the thermostat's learned reading against the room sensor."""
     if master_off:
         return RadiatorCommand("off", reason="master thermostat off")
     if window_open:
@@ -243,17 +245,20 @@ def plan_radiator(
         return RadiatorCommand("off", reason="cooling")
 
     def clamp(value: float) -> float:
-        return min(max(round(value * 2) / 2, min_temp), max_temp)
+        return min(max(round((value + offset) * 2) / 2, min_temp), max_temp)
 
+    note = f" (thermostat reads {offset:+.1f} K against the room)" if offset else ""
     if split_heating:
         return RadiatorCommand(
             "heat",
             clamp(heat_setpoint - BACKUP_OFFSET),
-            f"backup {BACKUP_OFFSET:.0f} K below setpoint while the split heats",
+            f"backup {BACKUP_OFFSET:.0f} K below setpoint while the split heats{note}",
         )
     if source is Source.RADIATOR:
-        return RadiatorCommand("heat", clamp(heat_setpoint), "district heating is the source")
-    return RadiatorCommand("heat", clamp(heat_setpoint), "standing by at the setpoint")
+        return RadiatorCommand(
+            "heat", clamp(heat_setpoint), f"district heating is the source{note}"
+        )
+    return RadiatorCommand("heat", clamp(heat_setpoint), f"standing by at the setpoint{note}")
 
 
 # --- Electric heater ----------------------------------------------------------

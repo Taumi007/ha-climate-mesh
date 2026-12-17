@@ -111,6 +111,11 @@ def test_radiator_backup_and_source() -> None:
     assert main.temperature == 21.0
     cooling = plan_radiator(demand=Demand.COOL, source=Source.HEAT_PUMP, split_heating=False, **kw)
     assert cooling.hvac_mode == "off"
+    # A head that reads 0.6 K high gets a setpoint that much higher.
+    shifted = plan_radiator(
+        demand=Demand.HEAT, source=Source.RADIATOR, split_heating=False, offset=0.6, **kw
+    )
+    assert shifted.temperature == 21.5 and "+0.6 K" in shifted.reason
 
 
 def test_humidifier_hysteresis_and_wall_limit() -> None:

@@ -218,6 +218,16 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         exists_fn=lambda r: bool(r.heat_pump_heats and r.heat_pump.get("power")),
     ),
     RoomSensorDescription(
+        key="thermostat_offset",
+        icon="mdi:thermometer-lines",
+        native_unit_of_measurement="K",  # a difference, not a temperature
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda s: s.thermostat_offset["offset"] if s.thermostat_offset else None,
+        attrs_fn=lambda s: s.thermostat_offset or {},
+        exists_fn=lambda r: bool(r.radiator_conf.get("climate")),
+    ),
+    RoomSensorDescription(
         key="heat_pump_heat_cost",
         native_unit_of_measurement=COST_UNIT,
         state_class=SensorStateClass.MEASUREMENT,

@@ -16,6 +16,7 @@ from .const import DOMAIN
 from .core import cop_model
 from .core import defrost as df
 from .core import rc_model as rc
+from .core import thermostat_offset as tof
 
 STORAGE_VERSION = 1
 SAVE_DELAY = 600.0  # s
@@ -32,15 +33,23 @@ class LearningStore:
         self.cop: dict[str, dict[str, Any]] = {}
         # Defrosts of each split (core/defrost.py), also kept with the device.
         self.defrost: dict[str, dict[str, Any]] = {}
+        # Offset of each radiator thermostat against the room sensor.
+        self.thermostat: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.rooms = dict(data.get("rooms") or {})
         self.cop = dict(data.get("cop") or {})
         self.defrost = dict(data.get("defrost") or {})
+        self.thermostat = dict(data.get("thermostat") or {})
 
     def _data(self) -> dict[str, Any]:
-        return {"rooms": self.rooms, "cop": self.cop, "defrost": self.defrost}
+        return {
+            "rooms": self.rooms,
+            "cop": self.cop,
+            "defrost": self.defrost,
+            "thermostat": self.thermostat,
+        }
 
     async def async_flush(self) -> None:
         await self._store.async_save(self._data())
@@ -57,6 +66,13 @@ class LearningStore:
 
     def reset_defrost(self, room_id: str) -> None:
         if self.defrost.pop(room_id, None) is not None:
+            self._save(1.0)
+
+    def thermostat_state(self, room_id: str, now: float) -> dict[str, Any]:
+        return self.thermostat.setdefault(room_id, tof.new(now))
+
+    def reset_thermostat(self, room_id: str) -> None:
+        if self.thermostat.pop(room_id, None) is not None:
             self._save(1.0)
 
     def reset_cop(self, room_id: str) -> None:
@@ -91,3 +107,4 @@ class LearningStore:
         self.reset(room_id)
         self.reset_cop(room_id)
         self.reset_defrost(room_id)
+        self.reset_thermostat(room_id)

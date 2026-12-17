@@ -588,6 +588,9 @@
       "district_heat_price": {
         "name": "District heat price"
       },
+      "thermostat_offset": {
+        "name": "Thermostat offset"
+      },
       "defrosts": {
         "name": "Defrosts (24 h)"
       },

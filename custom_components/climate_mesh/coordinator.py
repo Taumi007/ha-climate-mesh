@@ -161,6 +161,7 @@ from .core import defrost as df
 from .core import forecast as fc
 from .core import hydraulics as hyd
 from .core import rc_model as rc
+from .core import thermostat_offset as tof
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
@@ -301,6 +302,8 @@ class RoomSnapshot:
     defrosting: bool | None = None
     defrost: dict[str, Any] | None = None
     defrost_factor: float | None = None
+    # Radiator thermostat against the room sensor (core/thermostat_offset.py).
+    thermostat_offset: dict[str, Any] | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -347,6 +350,13 @@ def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float |
     try:
         return float(state.state)  # type: ignore[union-attr]
     except ValueError:
+        return None
+
+
+def _num_attr(state: State, name: str) -> float | None:
+    try:
+        return float(state.attributes[name])
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -1540,6 +1550,8 @@ class RoomController:
             snap.radiator_method = "off"
             snap.radiator_weight = 0.0
 
+        self._thermostat_pass(snap, rad_climate, now)
+
         # --- Electric heater ----------------------------------------------------
         snap.heater_power = _power_w(hass, self.heater_conf.get(CONF_HEATER_POWER), now)
         rated = self.heater_conf.get(CONF_HEATER_RATED)
@@ -1863,6 +1875,7 @@ class RoomController:
                 window_open=window,
                 heat_setpoint=targets.effective_heat_setpoint,
                 split_heating=split_heating or source is Source.NEIGHBOUR_SPLIT,
+                offset=tof.correction(self.hub.learning.thermostat.get(self.room_id)),
                 min_temp=float(attrs.get("min_temp", 5)),
                 max_temp=float(attrs.get("max_temp", 25)),
             )
@@ -1995,6 +2008,32 @@ class RoomController:
             # Only ever switched on: a fan heater needs its after-run.
             plan["heater_plug"] = ({"state": STATE_ON}, "power for the heater")
         return plan
+
+    def _thermostat_pass(
+        self, snap: RoomSnapshot, rad_climate: State | None, now: datetime
+    ) -> None:
+        """Learn the radiator thermostat's offset against the room sensor."""
+        if rad_climate is None:
+            snap.thermostat_offset = None
+            return
+        reading = _num_attr(rad_climate, "current_temperature")
+        state = self.hub.learning.thermostat_state(self.room_id, now.timestamp())
+        own = snap.temperature_source != self.sensors.get(CONF_TEMPERATURE)
+        skip = (
+            own  # the room reading is a fallback, possibly the head itself
+            or snap.window_open
+            or snap.exterior_door_open
+            or rad_climate.state in ("off", "unavailable", "unknown")
+        )
+        if tof.step(
+            state, now.timestamp(), reading, snap.temperature, snap.radiator_valve, skip=skip
+        ):
+            self.hub.learning.stepped()
+        out = tof.summary(state)
+        if out["since"] is not None:
+            out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
+        out["thermostat"] = reading
+        snap.thermostat_offset = out
 
     def _update_trim(self, cmd: actuation.SplitCommand, state: State | None, now: datetime) -> None:
         """Learn the split's setpoint offset while it runs under our control."""

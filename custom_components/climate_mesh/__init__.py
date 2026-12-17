@@ -78,6 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
 _CONDITIONAL = {
     "defrosting": lambda room: room.heat_pump_heats and room.heat_pump.get("power"),
     "defrosts": lambda room: room.heat_pump_heats and room.heat_pump.get("power"),
+    "thermostat_offset": lambda room: bool(room.radiator_conf.get("climate")),
 }
 
 

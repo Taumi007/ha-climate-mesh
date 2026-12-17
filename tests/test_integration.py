@@ -501,3 +501,25 @@ async def test_dropped_defrost_entities_are_removed(hass: HomeAssistant) -> None
         registry.async_get_entity_id("binary_sensor", "climate_mesh", f"{sub_id}_defrosting")
         is None
     )
+
+
+async def test_thermostat_offset_is_learned(hass: HomeAssistant, freezer) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    room = next(iter(entry.runtime_data.rooms.values()))
+    hub = entry.runtime_data
+    for _ in range(12 * 7):  # seven hours, a reading every five minutes
+        freezer.tick(300)
+        hass.states.async_set("climate.bedroom_radiator", "heat", {"current_temperature": 20.8})
+        hass.states.async_set("sensor.bedroom_temperature", "20.0")
+        await hass.async_block_till_done()
+    out = room.snapshot.thermostat_offset
+    assert out["status"] == "learned"
+    assert abs(out["offset"] - 0.8) < 0.05
+    assert hub.learning.thermostat[room.room_id]["hours"] > 6
+    sensor = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.unique_id.endswith("_thermostat_offset")
+    )
+    assert abs(float(hass.states.get(sensor).state) - 0.8) < 0.05
