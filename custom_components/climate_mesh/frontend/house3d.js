@@ -5,7 +5,7 @@
 import { box, heatFlows, LOSS_SPAN, openings, spaceOpenings, TEMP_SPAN } from "./plan.js";
 import { dots, paths } from "./particles.js";
 
-const SLAB = 0.25; // m between two floors
+export const SLAB = 0.25; // m between two floors
 const COLD = [0.137, 0.439, 0.804];
 const HOT = [0.925, 0.275, 0.278];
 const MID = [0.6, 0.6, 0.58];
@@ -159,8 +159,12 @@ function build(o) {
     }
     if (o.particles) {
       for (const fl of heatFlows(f, o.rooms)) {
-        if (fl.dir === "up") Object.assign(fl, { z0: l.z + l.room * 0.55, z1: l.z + l.room + SLAB + 0.35 });
-        else if (fl.dir === "down") Object.assign(fl, { z0: l.z + 0.45, z1: l.z - SLAB - 0.35 });
+        if (fl.dir === "up" || fl.dir === "down") {
+          // Through the ceiling or the floor (``at``), in the flow's direction.
+          const z = fl.at === "down" ? l.z - SLAB / 2 : l.z + l.room + SLAB / 2;
+          const [a, b] = [z - 0.6, z + 0.6];
+          Object.assign(fl, fl.dir === "up" ? { z0: a, z1: b } : { z0: b, z1: a });
+        }
         else fl.z = l.z + Math.min(H, l.room) * 0.5;
         flows.push(fl);
       }

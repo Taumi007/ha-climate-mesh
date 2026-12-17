@@ -170,7 +170,7 @@ function sharedEdge(ra, rb, gap = 0.5) {
   return best;
 }
 
-function arrow(x, y, side, watts, fmtW, extra = 0) {
+export function arrow(x, y, side, watts, fmtW, extra = 0) {
   // Points along ``side`` (the direction the heat flows), centred on x/y.
   const [dx, dy] = AXIS[side];
   const len = 0.55 + extra;
@@ -223,7 +223,11 @@ export function heatFlows(floor, rooms, focus = null) {
         x: hor ? pos + 0.35 : edge + AXIS[side][0] * off, y: hor ? edge + AXIS[side][1] * off : pos + 0.35 });
     }
     for (const [dir, w] of [["up", vertical.up], ["down", vertical.down]]) {
-      if (Math.abs(w) >= 5) out.push({ kind: w >= 0 ? dir : dir === "up" ? "down" : "up", room: r.id, dir: w >= 0 ? dir : dir === "up" ? "down" : "up", watts: w, x: cx, y: cy, outside: true });
+      if (Math.abs(w) >= 5) {
+        const d = w >= 0 ? dir : dir === "up" ? "down" : "up";
+        // ``at``: the room's ceiling ("up") or floor ("down") the heat passes.
+        out.push({ kind: d, room: r.id, dir: d, at: dir, watts: w, x: cx, y: cy, outside: true });
+      }
     }
     // Rooms: once per pair, net of what both sides list.
     const to = new Map();
@@ -251,8 +255,11 @@ export function heatFlows(floor, rooms, focus = null) {
         if (!edge) continue;
         out.push({ kind: "room", room: r.id, to: bid, dir: net >= 0 ? edge.side : OPPOSITE[edge.side], watts: net, x: edge.at[0], y: edge.at[1], len: 0.15 });
       } else if (vert && other.layout?.rects?.length) {
+        // Once per pair across floors: from the lower room (its ceiling),
+        // unless only the upper room lists the slab.
+        if (vert === "down" && back.length) continue;
         const dir = net >= 0 ? vert : vert === "up" ? "down" : "up";
-        out.push({ kind: dir, room: r.id, to: bid, dir, watts: net, x: cx, y: cy });
+        out.push({ kind: dir, room: r.id, to: bid, dir, at: vert, watts: net, x: cx, y: cy });
       }
     }
   }

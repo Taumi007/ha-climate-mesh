@@ -251,6 +251,20 @@ main { flex: 1; min-height: 0; position: relative; }
 .h3-tag { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 12px; line-height: 1.25; color: var(--cm-text);
   text-shadow: 0 0 3px var(--cm-card), 0 0 3px var(--cm-card), 0 0 6px var(--cm-card); white-space: nowrap; }
 .fp-foot { display: flex; flex-direction: column; gap: 6px; }
+.fp-cut { margin: 10px 0; }
+.sc-ctl { display: flex; gap: 12px; align-items: center; }
+.sc-mapbox { flex: none; width: 120px; }
+.sc-map { display: block; width: 100%; height: auto; max-height: 150px; cursor: crosshair; }
+.sc-map-r { fill: color-mix(in oklab, var(--cm-card) 75%, var(--cm-text) 25%); stroke: color-mix(in oklab, var(--cm-card) 75%, var(--cm-text) 25%); }
+.sc-map-l { stroke: #ec4647; stroke-width: 12; }
+.sc-slide { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sc-pos { font-variant-numeric: tabular-nums; color: var(--cm-sub); font-size: 13px; }
+.sc-range { width: 100%; height: 44px; margin: 0; accent-color: var(--cm-accent); }
+.sc-view .sc-svg { max-height: calc(100vh - 330px); min-height: 220px; }
+.sc-slab { fill: color-mix(in oklab, var(--cm-card) 60%, var(--cm-text) 40%); }
+.sc-roof { fill: #b8653f; stroke: #6b3a24; stroke-width: 3; }
+.sc-ground { stroke: var(--cm-sub); stroke-width: 4; stroke-dasharray: 18 10; }
 .fp-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .pl-view.room .pl-svg { max-height: 380px; }
 .pl-wall { fill: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); }

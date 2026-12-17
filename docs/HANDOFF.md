@@ -50,7 +50,9 @@ custom_components/climate_mesh/
   ws_heat_load.py  Heizlast-/Mess-API, Übersicht (_results)
   websocket.py     climate_mesh/get, Presets, Zeitpläne
   frontend/        Panel, ES-Module ohne Build-Schritt
-    climate-mesh-panel.js  Hauptansicht (Räume, Netz), Kopfzeile
+    climate-mesh-panel.js  Hauptansicht (Räume, Netz, Raumplan), Kopfzeile
+    floorplan.js, house3d.js, section.js, particles.js, plan.js
+                   Raumplan: 2D, 3D, Schnitt, Partikel
     sheet.js       Raumblatt
     settings.js    Einstellungen (Kategorien, Räume, Geräte, Verschieben,
                    Bereichs-Warnung, Seitenleiste/Tableiste)
@@ -280,9 +282,45 @@ beta.23:
   Seite + Art + Breite. Ohne Seite blieben die Treppenverkleidungen und die
   Wand „Abstellraum“ im Gang Dachboden.
 
+beta.24:
+- Haupt-Tab „Raumplan“ (`frontend/floorplan.js`): 2D (plan.js) oder 3D
+  (`frontend/house3d.js`, WebGL ohne Bibliothek, Ansatz wie `draw3D` im
+  privaten Raumplan: Wände als Rasterzellen innerhalb der um die
+  Wandstärke vergrößerten Rechtecke und außerhalb aller Räume, Fenster/
+  Türen schneiden die Zellen, Läufe über Zeilen zusammengefasst). Etagen
+  gestapelt mit Raumhöhe + 0,25 m Decke; `floor.height` = Wandhöhe in 3D
+  (Kniestock unter dem Dach). Raumnamen als HTML-Labels (projiziert),
+  keine Auswahl in 3D. Daten von `heat_load/get` (nicht Admin),
+  Auffrischung jede Minute; Zustandsänderungen bauen den Tab nicht neu
+  (`sync()`).
+- Wärmefluss als Partikel (`frontend/particles.js`): `plan.heatFlows()`
+  liefert die Flüsse einer Etage (out, room, up, down), 2D als
+  SVG-Kreise, 3D als GL_POINTS. Schalter in localStorage
+  `climate_mesh_pl_particles`, Standard aus bei prefers-reduced-motion.
+- Daten: `spaces[].openings[{kind window|door, side, width, height, at}]`,
+  `spaces[].height`, `floors[].height`, `house.roof {axis NS|EW, ridge,
+  top, pitch, overhang, rect?}` (Satteldach über der obersten Etage, nur
+  Darstellung). Die Hausdaten des Nutzers dazu liegen nur in seinem
+  Speicher (per WS geschrieben), nicht im Repo.
+
+beta.25:
+- Querschnitt (`frontend/section.js`, Ansicht „Schnitt“ im Raumplan-Tab):
+  Ebene y = pos (Blick von Süden, x nach rechts) oder x = pos (Blick von
+  Westen, Norden links). Je Etage (Stapel aus `house3d.stack`) die
+  geschnittenen Rechtecke als Intervalle; Wände = Umriss (um die
+  Wandstärke vergrößert) minus Räume, zwischen zwei Räumen so hoch wie der
+  höhere, außen `floor.height`. Fenster/Türen, deren Kasten die Ebene
+  schneidet. Dach: Giebelprofil, wenn der First quer zur Ebene liegt,
+  sonst eine Linie auf `rh(pos)`. Flüsse: seitliche aus `heatFlows`,
+  senkrechte je Raum und Decke/Boden zusammengefasst. „Durchlauf“ fährt
+  die Ebene in ~10 s durchs Haus. Position je Richtung in localStorage
+  `climate_mesh_fp_cut_{x,y}`.
+- `heatFlows` setzt bei senkrechten Flüssen `at` (Decke "up" / Boden
+  "down") und meldet ein Raumpaar über zwei Etagen nur einmal.
+
 Nächste Schritte (Vorschlag):
-1. **3D-Ansicht** aus dem Raumplan portieren (Dach, Etagen übereinander);
-   Raster/Ziehen der Rechtecke direkt im Plan.
+1. Raster/Ziehen der Rechtecke direkt im Plan; Fenster/Türen der
+   sonstigen Flächen im Editor (bisher nur per WS).
 2. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
    bei −7 °C, kleinste Leistung (Taktverluste bei kleiner Last). Für die
    Splits des Nutzers nicht veröffentlicht.

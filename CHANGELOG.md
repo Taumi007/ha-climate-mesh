@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.25
+
+- **Querschnitt wie beim MRT** (Raumplan → „Schnitt“): ein senkrechter
+  Schnitt durch alle Etagen, wahlweise Nord → Süd oder West → Ost. Der
+  Schieberegler, ein Tippen in den kleinen Lageplan oder „Durchlauf“
+  (fährt in etwa zehn Sekunden durchs ganze Haus) verschiebt die
+  Schnittebene. Räume als Bänder ihrer Höhe, eingefärbt nach Temperatur
+  oder Verlust, dazu Wände, Decken, die geschnittenen Fenster und Türen
+  und das Dachprofil. Wärmefluss seitlich durch die Wände und nach oben
+  oder unten durch Decken und Böden, als Pfeile und Partikel; Tippen auf
+  einen Raum öffnet ihn.
+- Wärmefluss zwischen Räumen übereinander erscheint nur noch einmal je
+  Raumpaar und sitzt an der richtigen Decke (auch in 3D).
+
 ## 0.6.0-beta.24
 
 - **Eigener Tab „Raumplan“** neben Räume und Netz, auch am Handy: der
