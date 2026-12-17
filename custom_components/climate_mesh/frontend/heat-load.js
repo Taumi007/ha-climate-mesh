@@ -1045,7 +1045,7 @@ export class HeatLoadView {
           h("div", { class: "hl-wall-b" }, rest.map((e) => rows[d.elements.indexOf(e)]))));
       }
     } else {
-      for (const k of KINDS) {
+      for (const k of ["wall", "door", "window", "ceiling", "floor", "roof"]) {
         const list = d.elements.filter((e) => kindOf(e) === k);
         if (!list.length) continue;
         groups.push(h("div", { class: "hl-wall open" },
