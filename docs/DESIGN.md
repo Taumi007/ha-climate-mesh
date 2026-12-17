@@ -101,22 +101,17 @@ arbeitet mit ±5 % Band.
 
 ## Ideen für später (vom Nutzer vorgemerkt)
 
-* **Personen im Raum verzerren die Heizlast.** Eine sitzende Person gibt
-  etwa 70–100 W fühlbare Wärme ab, dazu PC, Licht, Geräte. In einem
-  geschlossenen Raum fälscht das Heizlast-Vergleich, Abweichung,
-  Co-Heating-Messung und das gelernte Raummodell. Ideen: Anwesenheit aus
-  Präsenzmeldern, CO₂-Anstieg oder Geräteleistung erkennen und als interne
-  Gewinne (W) einrechnen; Co-Heating-Messung und Modell-Lernen pausieren
-  oder die Probe verwerfen, solange jemand im Raum ist; Hinweis in der
-  Messungs-Checkliste („Raum muss leer sein“).
-* **Vorlauftemperatur und Heizkörper bewerten.** Aus Heizlast, Nennleistung,
+* ~~**Personen im Raum verzerren die Heizlast.**~~ Umgesetzt in
+  0.6.0-beta.17: Belegung aus Präsenzmelder oder CO₂-Anstieg, Personenwärme
+  als fünfter Parameter im Raummodell, Co-Heating-Messung pausiert.
+* **Vorlauftemperatur und Heizkörper bewerten** (Phase 11). Aus Heizlast, Nennleistung,
   Exponent, Ventilöffnung und Raumtemperatur je Raum die nötige
   Übertemperatur bzw. Vorlauftemperatur rückrechnen. Daraus: Vorlauf
   ausreichend / zu hoch (alle Ventile weit zu) / zu niedrig (Räume mit
   offenem Ventil erreichen den Sollwert nicht); **unterdimensionierte
   Heizkörper** als die Räume, die beim nötigen Vorlauf auch voll offen zu
   wenig liefern; Vorschlag für die Heizkurve (passt zu Phase 6, ECL310).
-* **Weitere Wärmequellen** (für befreundete Nutzer mit anderen Anlagen):
+* **Weitere Wärmequellen** (Phasen 12–13; für befreundete Nutzer mit anderen Anlagen):
   * **Fußbodenheizung**: träge, niedriger Vorlauf, Selbstregeleffekt;
     Leistung je m² nach EN 1264 (q ≈ K·ΔT^1,1), Estrich als Speicher im
     Modell, Stellantriebe/Raumthermostate als Ventil.
