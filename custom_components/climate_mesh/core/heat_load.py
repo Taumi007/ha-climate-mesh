@@ -121,7 +121,10 @@ MAX_LAYERS = 12
 MAX_FLOORS = 8
 MAX_SPACES = 16
 MAX_RECTS = 16
+MAX_OPENINGS = 12  # windows and doors of a space (no room, so not in the load)
 SIDES = ("N", "E", "S", "W")
+OPENING_KINDS = ("window", "door")
+ROOF_AXES = ("NS", "EW")
 COORD = 100.0  # metres from the plan's origin, either way
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -181,6 +184,9 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
         "constructions": [],
         "floors": _parse_floors(data.get("floors")),
     }
+    roof = _parse_roof(data.get("roof"))
+    if roof:
+        out["roof"] = roof
     constructions = data.get("constructions") or []
     if not isinstance(constructions, list) or len(constructions) > MAX_CONSTRUCTIONS:
         raise HeatLoadError("too_many", "constructions")
@@ -245,21 +251,72 @@ def _parse_floors(value: Any) -> list[dict[str, Any]]:
         spaces = f.get("spaces") or []
         if not isinstance(spaces, list) or len(spaces) > MAX_SPACES:
             raise HeatLoadError("too_many", f"spaces of {fid}")
-        out.append(
-            {
-                "id": fid,
-                "name": _name(f.get("name")) or fid,
-                "wall": _num(f.get("wall"), 0, 1, f"wall of {fid}", 0.3),
-                "spaces": [
-                    {
-                        "name": _name(sp.get("name")),
-                        "rects": _rects(sp.get("rects"), f"space of {fid}"),
-                    }
-                    for sp in spaces
-                    if isinstance(sp, Mapping)
-                ],
-            }
-        )
+        floor: dict[str, Any] = {
+            "id": fid,
+            "name": _name(f.get("name")) or fid,
+            "wall": _num(f.get("wall"), 0, 1, f"wall of {fid}", 0.3),
+            "spaces": [_parse_space(sp, fid) for sp in spaces if isinstance(sp, Mapping)],
+        }
+        # Height of the walls in the 3D view when it differs from the rooms'
+        # (knee walls under a roof); the rooms' own height otherwise.
+        height = _opt(f.get("height"), 0.3, 8, f"height of {fid}")
+        if height is not None:
+            floor["height"] = height
+        out.append(floor)
+    return out
+
+
+def _parse_space(sp: Mapping[str, Any], fid: str) -> dict[str, Any]:
+    """A part of the floor that is no room: drawn, never calculated."""
+    out: dict[str, Any] = {
+        "name": _name(sp.get("name")),
+        "rects": _rects(sp.get("rects"), f"space of {fid}"),
+    }
+    height = _opt(sp.get("height"), 0.3, 8, f"space height of {fid}")
+    if height is not None:
+        out["height"] = height
+    openings = sp.get("openings") or []
+    if not isinstance(openings, list) or len(openings) > MAX_OPENINGS:
+        raise HeatLoadError("too_many", f"openings of a space of {fid}")
+    parsed = []
+    for o in openings:
+        if not isinstance(o, Mapping) or o.get("kind") not in OPENING_KINDS:
+            raise HeatLoadError("bad_layout", f"opening of a space of {fid}")
+        if o.get("side") not in SIDES:
+            raise HeatLoadError("bad_side", f"opening of a space of {fid}")
+        op: dict[str, Any] = {
+            "kind": o["kind"],
+            "side": o["side"],
+            "width": _num(o.get("width"), 0.1, 20, f"opening width in {fid}"),
+            "height": _num(o.get("height"), 0.1, 8, f"opening height in {fid}"),
+        }
+        at = _opt(o.get("at"), 0, 50, f"opening position in {fid}")
+        if at is not None:
+            op["at"] = at
+        parsed.append(op)
+    if parsed:
+        out["openings"] = parsed
+    return out
+
+
+def _parse_roof(value: Any) -> dict[str, Any] | None:
+    """Gable roof over the top floor, for the 3D view only: the ridge runs
+    along ``axis`` at ``ridge`` (x for NS, y for EW) ``top`` metres above the
+    top floor; ``rect`` is the covered area, the plan's extent when absent."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, Mapping) or value.get("axis") not in ROOF_AXES:
+        raise HeatLoadError("bad_layout", "roof")
+    out: dict[str, Any] = {
+        "axis": value["axis"],
+        "ridge": _num(value.get("ridge"), -COORD, COORD, "roof ridge"),
+        "top": _num(value.get("top"), 0.3, 20, "roof top"),
+        "pitch": _num(value.get("pitch"), 0, 75, "roof pitch"),
+        "overhang": _num(value.get("overhang"), 0, 3, "roof overhang", 0.5),
+    }
+    if value.get("rect") not in (None, ""):
+        rects = _rects([value.get("rect")], "roof")
+        out["rect"] = rects[0]
     return out
 
 

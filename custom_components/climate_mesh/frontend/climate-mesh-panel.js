@@ -1,6 +1,7 @@
 // ClimateMesh panel: rooms by floor, the room network, and a sheet per room.
 import { texts } from "./i18n.js";
 import { formatter, powerText, roomInfo } from "./model.js";
+import { FloorPlanView } from "./floorplan.js";
 import { renderNet } from "./net.js";
 import { PresetsView } from "./presets.js";
 import { SchedulesView } from "./schedules.js";
@@ -27,6 +28,7 @@ class ClimateMeshPanel extends HTMLElement {
     this.presets = new PresetsView(this);
     this.schedules = new SchedulesView(this);
     this.settings = new SettingsView(this);
+    this.floorplan = new FloorPlanView(this);
     this.overlay = null; // an editor shown in the sheet instead of a room
     this.flowOn = localStorage.getItem("climate_mesh_flow") === "1";
     this.tick = debounce(() => this.update(), 250);
@@ -164,7 +166,7 @@ class ClimateMeshPanel extends HTMLElement {
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
-      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network)),
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network), tab("floorplan", t.fp_tab)),
       h("span", { class: "grow" }),
       (this.outdoorEl = h("button", { class: "outdoor", title: t.outdoor, onclick: () => moreInfo(this, this.desc?.outdoor?.temperature) })),
       this.gear);
@@ -237,6 +239,16 @@ class ClimateMeshPanel extends HTMLElement {
       return;
     }
     if (!this.desc) return;
+    if (this.view === "floorplan") {
+      // The plan keeps its own data and 3D view; state changes do not rebuild it.
+      if (this.floorplan.root?.isConnected) this.floorplan.sync();
+      else {
+        const view = h("div", { class: "view fp-view" }, this.floorplan.render());
+        this.main.replaceChildren(view);
+      }
+      if (!this.overlay?.static) this.renderSheet();
+      return;
+    }
     const scroller = this.main.firstElementChild;
     const scroll = scroller?.classList.contains("view") ? scroller.scrollTop : 0;
     // A tap on empty space closes the room sheet.

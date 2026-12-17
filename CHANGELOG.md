@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0-beta.24
+
+- **Eigener Tab „Raumplan“** neben Räume und Netz, auch am Handy: der
+  Grundriss je Etage in 2D (Tippen öffnet den Raum) oder **in 3D** – eine
+  Etage oder das ganze Haus mit gestapelten Etagen, Wänden, Fenstern,
+  Türen und optional dem Dach. Ziehen dreht, zwei Finger oder Mausrad
+  zoomen. Räume eingefärbt nach Temperatur oder Verlust je m².
+- **Wärmefluss als Partikel**: Punkte wandern durch die Wände nach außen,
+  zwischen den Räumen und durch Decken und Böden, mehr Watt, mehr Punkte.
+  Abschaltbar („Partikel“) für schwächere Geräte; aus, wenn das Gerät
+  „Bewegung reduzieren“ eingestellt hat.
+- Sonstige Flächen (Garage, Abstellraum …) können Fenster und Türen
+  haben; je Etage eine eigene Wandhöhe für 3D (Kniestock unter dem Dach);
+  optional ein Satteldach (First, Höhe, Neigung) im Heizlast-Editor unter
+  „Etagen“. Alles nur für die Darstellung, die Heizlast bleibt gleich.
+- Schmale Bildschirme: die Kopfzeile rückt enger zusammen, damit alle drei
+  Tabs Platz haben.
+
 ## 0.6.0-beta.23
 
 - **Grundriss mit Wärmekarte und Wärmefluss** (Heizlast → Haus): jede Etage

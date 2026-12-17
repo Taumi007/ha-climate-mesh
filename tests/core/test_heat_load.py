@@ -258,3 +258,100 @@ def test_layout_validation(data, code) -> None:
     with pytest.raises(HeatLoadError) as err:
         parse_room({"area": 10, "height": 2.5, **data}, _house())
     assert err.value.code == code
+
+
+def test_space_openings_and_roof() -> None:
+    house = parse_house(
+        {
+            "floors": [
+                {
+                    "id": "DG",
+                    "wall": 0.3,
+                    "height": 1.5,
+                    "spaces": [
+                        {
+                            "name": "Store",
+                            "rects": [[0, 0, 2, 2]],
+                            "height": 2.0,
+                            "openings": [
+                                {
+                                    "kind": "window",
+                                    "side": "N",
+                                    "width": 0.5,
+                                    "height": 0.8,
+                                    "at": 1.5,
+                                }
+                            ],
+                        },
+                        {"name": "Stairs", "rects": [[2, 0, 1, 2]]},
+                    ],
+                }
+            ],
+            "roof": {"axis": "NS", "ridge": 1.5, "top": 3, "pitch": 30, "rect": [-1, -1, 5, 4]},
+        }
+    )
+    floor = house["floors"][0]
+    assert floor["height"] == 1.5
+    assert floor["spaces"][0]["openings"] == [
+        {"kind": "window", "side": "N", "width": 0.5, "height": 0.8, "at": 1.5}
+    ]
+    assert floor["spaces"][0]["height"] == 2.0
+    assert "openings" not in floor["spaces"][1]
+    assert house["roof"] == {
+        "axis": "NS",
+        "ridge": 1.5,
+        "top": 3.0,
+        "pitch": 30.0,
+        "overhang": 0.5,
+        "rect": [-1.0, -1.0, 5.0, 4.0],
+    }
+    assert "roof" not in parse_house({})
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        ({"roof": {"axis": "X", "ridge": 1, "top": 2, "pitch": 25}}, "bad_layout"),
+        ({"roof": {"axis": "NS", "ridge": 1, "top": 2, "pitch": 80}}, "out_of_range"),
+        (
+            {
+                "floors": [
+                    {
+                        "id": "A",
+                        "spaces": [
+                            {
+                                "rects": [[0, 0, 1, 1]],
+                                "openings": [
+                                    {"kind": "hatch", "side": "N", "width": 1, "height": 1}
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            },
+            "bad_layout",
+        ),
+        (
+            {
+                "floors": [
+                    {
+                        "id": "A",
+                        "spaces": [
+                            {
+                                "rects": [[0, 0, 1, 1]],
+                                "openings": [
+                                    {"kind": "door", "side": "Q", "width": 1, "height": 2}
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            },
+            "bad_side",
+        ),
+    ],
+)
+def test_space_and_roof_validation(data, code) -> None:
+    with pytest.raises(HeatLoadError) as err:
+        parse_house(data)
+    assert err.value.code == code

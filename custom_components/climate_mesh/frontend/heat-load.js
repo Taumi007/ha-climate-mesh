@@ -2,7 +2,7 @@
 // envelope, calculated by core/heat_load.py through
 // `climate_mesh/heat_load/*`. Saved in .storage, no reload.
 import { h, icon } from "./util.js";
-import { drawFloor, roomArea, SIDE_KEYS, LOSS_SPAN, TEMP_SPAN } from "./plan.js";
+import { drawFloor, planRooms, roomArea, SIDE_KEYS, LOSS_SPAN, TEMP_SPAN } from "./plan.js";
 
 const KINDS = ["wall", "window", "door", "ceiling", "floor", "roof"];
 const KIND_ICON = {
@@ -146,7 +146,11 @@ export class HeatLoadView {
         const i = house.constructions.findIndex((x) => x.id === c.id);
         if (i >= 0) house.constructions[i] = c;
         else house.constructions.push(c);
-      } else Object.assign(house, this.draft);
+      } else {
+        // Values removed in the draft (the roof) go away on save too.
+        for (const k of Object.keys(house)) if (k !== "constructions" && !(k in this.draft)) delete house[k];
+        Object.assign(house, this.draft);
+      }
       msg = { type: "climate_mesh/heat_load/house", house };
     }
     await this.send(msg, sel.kind === "construction" ? { kind: "construction", id: this.draft.id } : sel);
@@ -1099,23 +1103,7 @@ export class HeatLoadView {
 
   // Every room with plan data; ``draft`` replaces the stored data of one room.
   planRooms(draft = null) {
-    const kinds = new Map(this.data.house.constructions.map((c) => [c.id, c.kind]));
-    const rooms = { ...this.data.rooms };
-    if (draft) rooms[draft.id] = draft.data;
-    return Object.entries(rooms).map(([id, r]) => {
-      const res = draft?.id === id ? draft.result : this.data.results[id];
-      return {
-        id,
-        name: this.s.roomName(id),
-        layout: r.layout,
-        area: r.area,
-        elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction) })),
-        temp: this.data.temperatures?.[id] ?? null,
-        design: r.design_temp ?? this.data.design_inside?.[id] ?? null,
-        // Losses at the actual temperatures; at design without an outdoor reading.
-        result: res?.now ?? res?.design ?? null,
-      };
-    });
+    return planRooms(this.data, (id) => this.s.roomName(id), draft);
   }
 
   planOpts(extra) {
@@ -1167,6 +1155,9 @@ export class HeatLoadView {
       h("span", { class: "muted small pl-fid" }, f.id),
       h("input", { class: "text", value: f.name ?? "", placeholder: t.pl_floor_name, dataset: { k: `fn${i}` }, onchange: (ev) => set(f, "name")(ev.target.value.trim() || f.id) }),
       this.num(f.wall, set(f, "wall"), { step: 0.01, min: 0, max: 1, unit: t.pl_wall_unit, width: "short", k: `fw${i}` }),
+      h("span", { class: "muted small" }, t.pl_wall_height),
+      this.num(f.height, (v) => { if (v === null) delete f.height; else f.height = v; this.change(); },
+        { step: 0.01, min: 0.3, max: 8, unit: "m", width: "short", placeholder: t.pl_auto, k: `fh${i}` }),
       h("span", { class: "muted small grow" }, f.spaces?.length ? t.pl_spaces_n(f.spaces.length) : ""),
       h("button", { class: "icon-btn", title: t.st_remove, onclick: () => { floors.splice(i, 1); this.change(); } }, icon("close"))));
     const addFloor = () => {
@@ -1187,8 +1178,32 @@ export class HeatLoadView {
       h("details", { class: "pl-floors", open: !floors.length },
         h("summary", {}, t.pl_floors),
         floorRows,
-        h("button", { class: "chip", onclick: addFloor }, icon("plus"), t.pl_add_floor)),
+        h("button", { class: "chip", onclick: addFloor }, icon("plus"), t.pl_add_floor),
+        floors.length ? this.roofRows(d) : null),
     ]);
+  }
+
+  // Gable roof over the top floor (3D view only).
+  roofRows(d) {
+    const t = this.t;
+    const r = d.roof;
+    const set = (key) => (v) => { if (v !== null) { r[key] = v; this.change(); } };
+    const axis = h("select", { class: "text", dataset: { k: "ra" }, onchange: (ev) => {
+      const v = ev.target.value;
+      if (!v) delete d.roof;
+      else d.roof = { ridge: 0, top: 2.5, pitch: 30, overhang: 0.5, ...r, axis: v };
+      this.change();
+    } }, Object.entries(t.pl_roof_axis).map(([v, label]) => h("option", { value: v, selected: (r?.axis ?? "") === v }, label)));
+    return h("div", { class: "pl-roof" },
+      h("h4", { class: "pl-sub" }, t.pl_roof),
+      h("div", { class: "hint" }, t.pl_roof_hint),
+      h("div", { class: "pl-floor" }, axis,
+        r ? [
+          h("span", { class: "muted small" }, t.pl_roof_ridge), this.num(r.ridge, set("ridge"), { step: 0.01, min: -100, max: 100, unit: "m", width: "short", k: "rr" }),
+          h("span", { class: "muted small" }, t.pl_roof_top), this.num(r.top, set("top"), { step: 0.01, min: 0.3, max: 20, unit: "m", width: "short", k: "rt" }),
+          h("span", { class: "muted small" }, t.pl_roof_pitch), this.num(r.pitch, set("pitch"), { step: 1, min: 0, max: 75, unit: "°", width: "short", k: "rp" }),
+          h("span", { class: "muted small" }, t.pl_roof_overhang), this.num(r.overhang, set("overhang"), { step: 0.05, min: 0, max: 3, unit: "m", width: "short", k: "ro" }),
+        ] : null));
   }
 
   // Live drawing of the room being edited (draft and its preview).

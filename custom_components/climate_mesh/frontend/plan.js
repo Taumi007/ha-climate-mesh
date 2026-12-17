@@ -14,7 +14,7 @@ export const LOSS_SPAN = 80; // W/m² for the full colour
 
 export const SIDE_KEYS = ["N", "E", "S", "W"];
 
-const box = (rects) => {
+export const box = (rects) => {
   const x = Math.min(...rects.map((r) => r[0]));
   const y = Math.min(...rects.map((r) => r[1]));
   return [x, y, Math.max(...rects.map((r) => r[0] + r[2])) - x, Math.max(...rects.map((r) => r[1] + r[3])) - y];
@@ -26,6 +26,29 @@ const text = (x, y, size, str, attrs = {}) => {
   return el;
 };
 const mix = (color, share) => `color-mix(in oklab, ${color} ${Math.round(Math.min(1, Math.abs(share)) * 100)}%, var(--hm-mid))`;
+
+// Every room of the heat-load payload with what the drawings need;
+// ``draft`` ({id, data, result}) replaces the stored data of one room.
+export function planRooms(data, nameOf, draft = null) {
+  const kinds = new Map(data.house.constructions.map((c) => [c.id, c.kind]));
+  const rooms = { ...data.rooms };
+  if (draft) rooms[draft.id] = draft.data;
+  return Object.entries(rooms).map(([id, r]) => {
+    const res = draft?.id === id ? draft.result : data.results[id];
+    return {
+      id,
+      name: nameOf(id),
+      layout: r.layout,
+      area: r.area,
+      height: r.height,
+      elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction) })),
+      temp: data.temperatures?.[id] ?? null,
+      design: r.design_temp ?? data.design_inside?.[id] ?? null,
+      // Losses at the actual temperatures; at design without an outdoor reading.
+      result: res?.now ?? res?.design ?? null,
+    };
+  });
+}
 
 export function roomArea(layout) {
   return (layout?.rects ?? []).reduce((a, r) => a + r[2] * r[3], 0);
@@ -167,6 +190,82 @@ function arrow(x, y, side, watts, fmtW, extra = 0) {
   return g;
 }
 
+// Heat moving on one floor, from the warmer side to the colder one:
+// out through the walls (kind "out", at the wall's middle), between two
+// rooms of the floor (kind "room", at their shared wall) and up or down
+// (kind "up"/"down", at the room's middle: ceiling, roof, floor and rooms
+// on other floors). ``x``/``y`` in metres, ``dir`` the way the heat goes.
+export function heatFlows(floor, rooms, focus = null) {
+  const wall = floor.wall ?? 0.3;
+  const on = rooms.filter((r) => r.layout?.floor === floor.id && r.layout.rects?.length);
+  const byId = new Map(rooms.map((r) => [r.id, r]));
+  const out = [];
+  const lossOf = (r) => new Map((r.result?.elements ?? []).map((e) => [e.id, e.loss]));
+  // What ``b`` says it loses to ``a`` (the same wall seen from the other side).
+  const backOf = (a, b) => (b.result?.elements ?? []).filter((e) => b.elements.find((x) => x.id === e.id)?.room === a.id);
+  const done = new Set();
+  for (const r of on) {
+    if (!r.result || (focus && r.id !== focus)) continue;
+    const losses = lossOf(r);
+    const { sides, vertical } = outwardBySide(r, losses);
+    const b = box(r.layout.rects);
+    const room = (q) => Math.min(q[2], q[3] * 2.5);
+    const big = r.layout.rects.reduce((a, q) => (room(q) > room(a) ? q : a));
+    const cx = big[0] + big[2] / 2;
+    const cy = big[1] + big[3] / 2;
+    for (const [side, w] of Object.entries(sides)) {
+      if (Math.abs(w) < 5) continue;
+      const hor = side === "N" || side === "S";
+      const pos = hor ? b[0] + b[2] / 2 : b[1] + b[3] / 2;
+      const edge = edgeAt(r.layout.rects, side, pos);
+      const off = wall / 2;
+      out.push({ kind: "out", room: r.id, side, dir: w >= 0 ? side : OPPOSITE[side], watts: w, len: wall,
+        x: hor ? pos + 0.35 : edge + AXIS[side][0] * off, y: hor ? edge + AXIS[side][1] * off : pos + 0.35 });
+    }
+    for (const [dir, w] of [["up", vertical.up], ["down", vertical.down]]) {
+      if (Math.abs(w) >= 5) out.push({ kind: w >= 0 ? dir : dir === "up" ? "down" : "up", room: r.id, dir: w >= 0 ? dir : dir === "up" ? "down" : "up", watts: w, x: cx, y: cy, outside: true });
+    }
+    // Rooms: once per pair, net of what both sides list.
+    const to = new Map();
+    for (const e of r.result.elements ?? []) {
+      const el = r.elements.find((x) => x.id === e.id);
+      if (el?.adjacent === "room" && el.room) {
+        const t = to.get(el.room) ?? { w: 0, vert: null };
+        t.w += e.loss;
+        if (el.kind === "ceiling" || el.kind === "roof") t.vert = "up";
+        else if (el.kind === "floor") t.vert = "down";
+        to.set(el.room, t);
+      }
+    }
+    for (const [bid, { w, vert }] of to) {
+      const key = [r.id, bid].sort().join("|");
+      if (done.has(key)) continue;
+      const other = byId.get(bid);
+      if (!other) continue;
+      done.add(key);
+      const back = backOf(r, other);
+      const net = back.length ? (w - back.reduce((s, e) => s + e.loss, 0)) / 2 : w;
+      if (Math.abs(net) < 5) continue;
+      if (other.layout?.floor === floor.id) {
+        const edge = sharedEdge(r.layout.rects, other.layout.rects);
+        if (!edge) continue;
+        out.push({ kind: "room", room: r.id, to: bid, dir: net >= 0 ? edge.side : OPPOSITE[edge.side], watts: net, x: edge.at[0], y: edge.at[1], len: 0.15 });
+      } else if (vert && other.layout?.rects?.length) {
+        const dir = net >= 0 ? vert : vert === "up" ? "down" : "up";
+        out.push({ kind: dir, room: r.id, to: bid, dir, watts: net, x: cx, y: cy });
+      }
+    }
+  }
+  return out;
+}
+
+// Windows and doors of a space (no room, no losses) like a room's.
+export function spaceOpenings(sp, wall) {
+  if (!sp.openings?.length) return [];
+  const elements = sp.openings.map((o) => ({ ...o, adjacent: o.kind === "window" ? "outside" : "room" }));
+  return openings({ layout: { rects: sp.rects }, elements }, wall);
+}
+
 /**
  * Draws one floor.
  * opts: { floor, rooms: [{id, name, layout, elements (with kind), area,
@@ -194,6 +293,7 @@ export function drawFloor(opts) {
     for (const q of sp.rects) layer.append(rect(q, { class: "pl-space" }));
     const big = sp.rects.reduce((a, q) => (q[2] * q[3] > a[2] * a[3] ? q : a));
     if (sp.name) layer.append(text(big[0] + big[2] / 2, big[1] + big[3] / 2 + 0.07, Math.min(20, (big[2] * S) / (sp.name.length * 0.6)), sp.name, { class: "pl-space-t" }));
+    for (const o of spaceOpenings(sp, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.kind}` }));
   }
   const labels = [];
   for (const r of on) {
@@ -225,49 +325,18 @@ export function drawFloor(opts) {
     const value = mode === "loss" ? (lossM2 !== null ? `${Math.round(lossM2)} W/m²` : "") : r.temp !== null && r.temp !== undefined ? fmtT(r.temp) : "";
     if (value) labels.push(text(cx, cy + 0.2, Math.min(20, size), value, { class: "pl-t" }));
     if (flow && r.result) {
-      const { sides, vertical } = outwardBySide(r, losses);
-      const b = box(r.layout.rects);
-      for (const [side, w] of Object.entries(sides)) {
-        if (Math.abs(w) < 5) continue;
-        const hor = side === "N" || side === "S";
-        const pos = hor ? b[0] + b[2] / 2 : b[1] + b[3] / 2;
-        const edge = edgeAt(r.layout.rects, side, pos);
-        const dir = w >= 0 ? side : OPPOSITE[side];
-        const off = wall / 2;
-        const x = hor ? pos + 0.35 : edge + AXIS[side][0] * off;
-        const y = hor ? edge + AXIS[side][1] * off : pos + 0.35;
-        labels.push(arrow(x, y, dir, w, fmtW, wall));
-      }
+      const { vertical } = outwardBySide(r, losses);
       const vert = [vertical.up ? `↑ ${fmtW(vertical.up)}` : "", vertical.down ? `↓ ${fmtW(vertical.down)}` : ""].filter(Boolean).join("  ");
       if (vert && big[3] > 1.1) labels.push(text(cx, cy + 0.44, Math.min(17, size), vert, { class: "pl-t sub" }));
     }
   }
-  // Between rooms: once per pair, from the warmer to the colder one.
-  if (flow) {
-    const done = new Set();
-    for (const a of on) {
-      if (focusRoom && a.id !== focus) continue;
-      const from = new Map();
-      for (const e of a.result?.elements ?? []) {
-        const el = a.elements.find((x) => x.id === e.id);
-        if (el?.adjacent === "room" && el.room) from.set(el.room, (from.get(el.room) ?? 0) + e.loss);
-      }
-      for (const [bid, w] of from) {
-        const key = [a.id, bid].sort().join("|");
-        if (done.has(key)) continue;
-        const b = on.find((x) => x.id === bid);
-        if (!b) continue;
-        done.add(key);
-        // The other room's own figure, if it lists the wall too.
-        const back = (b.result?.elements ?? []).filter((e) => b.elements.find((x) => x.id === e.id)?.room === a.id);
-        const net = back.length ? (w - back.reduce((s, e) => s + e.loss, 0)) / 2 : w;
-        if (Math.abs(net) < 5) continue;
-        const edge = sharedEdge(a.layout.rects, b.layout.rects);
-        if (!edge) continue;
-        labels.push(arrow(edge.at[0], edge.at[1], net >= 0 ? edge.side : OPPOSITE[edge.side], net, fmtW));
-      }
-    }
+  // Arrows: out through the walls and between the rooms of this floor.
+  const flows = flow ? heatFlows(floor, rooms, focusRoom ? focus : null) : [];
+  for (const f of flows) {
+    if (f.kind === "out") labels.push(arrow(f.x, f.y, f.dir, f.watts, fmtW, wall));
+    else if (f.kind === "room") labels.push(arrow(f.x, f.y, f.dir, f.watts, fmtW));
   }
+  root.flows = flows;
   for (const l of labels) layer.append(l);
   if (!focusRoom) {
     const nx = vb[0] + vb[2] - 0.35;

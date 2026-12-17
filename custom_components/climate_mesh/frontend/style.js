@@ -55,6 +55,11 @@ header { flex: none; display: flex; align-items: center; gap: 8px; height: var(-
 .tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; min-width: 56px; color: inherit; opacity: .7; font-weight: 500; }
 .tab.active { opacity: 1; border-bottom-color: currentColor; }
 :host([narrow]) .brand .name { display: none; }
+:host([narrow]) header { gap: 4px; }
+:host([narrow]) .brand { display: none; }
+:host([narrow]) .tabs { margin-left: 0; }
+:host([narrow]) .tab { padding: 0 8px; min-width: 44px; }
+:host([narrow]) .outdoor { padding: 0 4px; }
 
 main { flex: 1; min-height: 0; position: relative; }
 .view { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -228,6 +233,25 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-view { --hm-cold: #2370cd; --hm-hot: #ec4647; --hm-mid: color-mix(in oklab, var(--cm-card) 86%, var(--cm-text) 14%);
   border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); margin: 10px 0; overflow: hidden; }
 .pl-view .pl-svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.pl-dots circle { fill: #ff8a2e; pointer-events: none; }
+/* Main tab "Floor plan" (floorplan.js, house3d.js) */
+.fp { max-width: 1100px; margin: 0 auto; padding-bottom: 24px; }
+.fp-ctl { display: flex; flex-direction: column; gap: 8px; }
+.fp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fp-row .segment { flex: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.fp-row .segment button { flex: none; padding: 0 12px; white-space: nowrap; }
+.fp-chip { min-height: 44px; border-radius: 22px; color: var(--cm-sub); }
+.fp-chip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
+.fp-stage.pl-view .pl-svg { max-height: calc(100vh - 260px); min-height: 240px; }
+.fp-3d { position: relative; height: min(68vh, 680px); min-height: 300px; margin: 10px 0; border: 1px solid var(--cm-div); border-radius: 12px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--cm-card) 85%, var(--cm-text) 15%), var(--cm-card)); }
+.h3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.h3-canvas:active { cursor: grabbing; }
+.h3-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.h3-tag { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 12px; line-height: 1.25; color: var(--cm-text);
+  text-shadow: 0 0 3px var(--cm-card), 0 0 3px var(--cm-card), 0 0 6px var(--cm-card); white-space: nowrap; }
+.fp-foot { display: flex; flex-direction: column; gap: 6px; }
+.fp-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .pl-view.room .pl-svg { max-height: 380px; }
 .pl-wall { fill: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); }
 .pl-space { fill: color-mix(in oklab, var(--cm-card) 94%, var(--cm-text) 6%); }
@@ -258,6 +282,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-floors summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .pl-floor { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--cm-div); }
 .pl-floor input.text { max-width: 220px; }
+.pl-roof .pl-floor { flex-wrap: wrap; }
 .pl-fid { width: 40px; }
 .pl-rects { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .pl-rect { display: grid; grid-template-columns: repeat(4, 124px) 32px; gap: 8px; align-items: center; }
