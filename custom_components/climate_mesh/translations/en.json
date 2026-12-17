@@ -202,11 +202,13 @@
                 "climate": "Split unit",
                 "power": "Electrical power",
                 "min_outdoor_temperature": "Changeover outdoor temperature",
-                "capacity": "Maximum heating output"
+                "capacity": "Maximum heating output",
+                "kind": "Device"
               },
               "data_description": {
                 "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over.",
-                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel."
+                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel.",
+                "kind": "Split: heats and cools. Portable: only cools – it is never used for heating, even if its climate entity offers a heat mode."
               }
             },
             "radiator": {
@@ -316,11 +318,13 @@
                 "climate": "Split unit",
                 "power": "Electrical power",
                 "min_outdoor_temperature": "Changeover outdoor temperature",
-                "capacity": "Maximum heating output"
+                "capacity": "Maximum heating output",
+                "kind": "Device"
               },
               "data_description": {
                 "min_outdoor_temperature": "Below this outdoor temperature the split does not heat and district heating takes over.",
-                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel."
+                "capacity": "Maximum heating output of the split (data sheet, thermal W). Used for the utilisation shown in the panel.",
+                "kind": "Split: heats and cools. Portable: only cools – it is never used for heating, even if its climate entity offers a heat mode."
               }
             },
             "radiator": {
@@ -664,6 +668,12 @@
         "33": "Type 33",
         "sections": "Sectional radiator",
         "towel": "Towel radiator"
+      }
+    },
+    "heat_pump_kind": {
+      "options": {
+        "split": "Split unit (heats and cools)",
+        "cool_only": "Portable (cools only)"
       }
     }
   }

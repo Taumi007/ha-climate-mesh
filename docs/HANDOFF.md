@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.19 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.20 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.19: 177 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.20: 179 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -238,11 +238,22 @@ Abtauungen und 2 h Laufzeit senkt der Zeitanteil den geschätzten COP
 (nicht, wenn η gelernt ist). Entitäten: `binary_sensor.*_taut_ab`,
 `sensor.*_abtauungen_24_h`; Karte im Heizlast-Raumblatt.
 
+**Gerätetyp (beta.20)**: `heat_pump.kind` = `split` (Standard) oder
+`cool_only`. Live: Gang EG, Gang OG, Schlafzimmer = Split; Dachboden und
+Keller Papa = mobile Geräte, nur kühlen (Dachboden-Entität bietet trotzdem
+„heat“ an; Keller Papa meist ausgesteckt). `RoomController.heat_pump_heats`
+sperrt Heizen in Dispatch, Assist, PV-Bonus, Befehlen, Abtauung und COP.
+`__init__._remove_dropped_entities` räumt bedingte Entitäten weg.
+
 Nächste Schritte (Vorschlag):
-1. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
-2. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
+1. **Datenblattwerte für den COP** (Nutzerfrage): Nenn-COP bei A7/20 und
+   ggf. bei −7 °C sowie Heizleistung bei −7 °C und kleinste Leistung als
+   optionale Felder; daraus η-Startwert statt Standard 0,45 und
+   Taktverluste bei kleiner Last. Kältemittel nicht nötig (steckt im COP).
+2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
-3. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
+4. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
    zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
 
 ## Fahrplan (Rest)

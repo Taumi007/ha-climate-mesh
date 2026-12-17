@@ -43,6 +43,7 @@ from .const import (
     CONF_HEATER_START,
     CONF_HP_CAPACITY,
     CONF_HP_CLIMATE,
+    CONF_HP_KIND,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
     CONF_HUMIDIFIER,
@@ -104,6 +105,8 @@ from .const import (
     DEFAULT_REMINDER_LEVEL,
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
+    HP_KIND_SPLIT,
+    HP_KINDS,
     MANUAL_HEAD,
     MANUAL_VALVE,
     NAME,
@@ -406,6 +409,15 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
         vol.Schema(
             {
                 _opt(CONF_HP_CLIMATE, hp): _entity("climate"),
+                vol.Optional(
+                    CONF_HP_KIND, default=hp.get(CONF_HP_KIND, HP_KIND_SPLIT)
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=HP_KINDS,
+                        translation_key="heat_pump_kind",
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
                 _opt(CONF_HP_POWER, hp): _sensor("power"),
                 _opt(CONF_HP_CAPACITY, hp): _number(500, 20000, 50, "W"),
                 _opt(CONF_HP_MIN_OUTDOOR, hp): selector.NumberSelector(

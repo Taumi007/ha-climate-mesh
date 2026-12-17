@@ -34,7 +34,7 @@ const PARTS = [
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
   { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "nominal_power", "exponent", "manual_valve"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
-  { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "power", "capacity", "min_outdoor_temperature"],
+  { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "kind", "power", "capacity", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
   { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below"],
     present: (d) => !!d.heater },

@@ -215,7 +215,7 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.defrost["count_24h"] if s.defrost else None,
         attrs_fn=lambda s: _defrost_attrs(s.defrost),
-        exists_fn=lambda r: bool(r.has_heat_pump and r.heat_pump.get("power")),
+        exists_fn=lambda r: bool(r.heat_pump_heats and r.heat_pump.get("power")),
     ),
     RoomSensorDescription(
         key="heat_pump_heat_cost",

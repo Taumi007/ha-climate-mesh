@@ -202,11 +202,13 @@
                 "climate": "Split-Klima",
                 "power": "Elektrische Leistung",
                 "min_outdoor_temperature": "Umschalttemperatur außen",
-                "capacity": "Max. Heizleistung"
+                "capacity": "Max. Heizleistung",
+                "kind": "Gerät"
               },
               "data_description": {
                 "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
-                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel."
+                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel.",
+                "kind": "Split: heizt und kühlt. Mobil: kühlt nur – wird nie zum Heizen eingesetzt, auch wenn die Klima-Entität einen Heizmodus anbietet."
               }
             },
             "radiator": {
@@ -316,11 +318,13 @@
                 "climate": "Split-Klima",
                 "power": "Elektrische Leistung",
                 "min_outdoor_temperature": "Umschalttemperatur außen",
-                "capacity": "Max. Heizleistung"
+                "capacity": "Max. Heizleistung",
+                "kind": "Gerät"
               },
               "data_description": {
                 "min_outdoor_temperature": "Unter dieser Außentemperatur heizt die Klimaanlage nicht, die Fernwärme übernimmt.",
-                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel."
+                "capacity": "Maximale Heizleistung der Split-Klima laut Datenblatt (thermisch, W). Für die Auslastung im Panel.",
+                "kind": "Split: heizt und kühlt. Mobil: kühlt nur – wird nie zum Heizen eingesetzt, auch wenn die Klima-Entität einen Heizmodus anbietet."
               }
             },
             "radiator": {
@@ -664,6 +668,12 @@
         "33": "Typ 33",
         "sections": "Gliederheizkörper",
         "towel": "Badheizkörper"
+      }
+    },
+    "heat_pump_kind": {
+      "options": {
+        "split": "Split-Klima (heizt und kühlt)",
+        "cool_only": "Mobiles Klimagerät (nur kühlen)"
       }
     }
   }

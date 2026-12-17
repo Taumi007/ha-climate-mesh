@@ -457,3 +457,46 @@ async def test_defrost_detection(hass: HomeAssistant, freezer) -> None:
     assert hass.states.get(count).attributes["last"].endswith("+00:00")
     flag = next(v for k, v in ids.items() if k.endswith("defrosting"))
     assert hass.states.get(flag).state == "off"
+
+
+async def test_cooling_only_unit_never_heats(hass: HomeAssistant) -> None:
+    _set_house(hass, **{"climate.bedroom_split": "heat"})
+    hass.states.async_set(
+        "climate.bedroom_split", "heat", {"hvac_modes": ["off", "cool", "heat", "dry"]}
+    )
+    portable = {**BEDROOM["heat_pump"], "kind": "cool_only"}
+    entry = await _setup(hass, extra={"heat_pump": portable})
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+    assert room.heat_pump_heats is False
+    assert room.snapshot.decision.demand.value == "heat"
+    assert room.snapshot.dispatch.source.value != "heat_pump"
+    assert room.can_assist(room.snapshot.decision.demand) is False
+    assert room.snapshot.heat_pump_thermal_power == 0.0  # "heat" on a portable gives none
+    assert room.snapshot.cop_learned is None
+    keys = {
+        e.unique_id.partition("_")[2]
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    }
+    assert "defrosts" not in keys and "defrosting" not in keys
+    assert "heat_pump_cop" in keys  # still a cooling unit
+
+
+async def test_dropped_defrost_entities_are_removed(hass: HomeAssistant) -> None:
+    _set_house(hass)
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    sub_id = next(iter(entry.runtime_data.rooms))
+    assert registry.async_get_entity_id("sensor", "climate_mesh", f"{sub_id}_defrosts")
+    sub = entry.subentries[sub_id]
+    hass.config_entries.async_update_subentry(
+        entry,
+        sub,
+        data={**sub.data, "heat_pump": {**sub.data["heat_pump"], "kind": "cool_only"}},
+    )
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("sensor", "climate_mesh", f"{sub_id}_defrosts") is None
+    assert (
+        registry.async_get_entity_id("binary_sensor", "climate_mesh", f"{sub_id}_defrosting")
+        is None
+    )

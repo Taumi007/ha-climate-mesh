@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0-beta.20
+
+- **Gerätetyp beim Klimagerät**: „Split-Klima (heizt und kühlt)“ oder
+  „Mobiles Klimagerät (nur kühlen)“ (Einstellungen → Raum → Split-Klima →
+  Gerät). Manche mobilen Geräte melden in Home Assistant trotzdem einen
+  Heizmodus; ein Gerät „nur kühlen“ wird jetzt nie zum Heizen empfohlen,
+  hilft Nachbarräumen nicht beim Heizen, bekommt keinen PV-Heizbonus, keine
+  Heizbefehle im aktiven Modus, liefert im Modus „Heizen“ keine Wärme und
+  hat keine Abtau-Entitäten und keine gelernte Heiz-Effizienz.
+- Entitäten, die eine Raumkonfiguration nicht mehr braucht (Abtau-Sensoren),
+  werden entfernt statt als „nicht verfügbar“ stehen zu bleiben.
+
 ## 0.6.0-beta.19
 
 - **Abtauerkennung der Split-Klimas** aus dem Stromverlauf (Shelly): unter

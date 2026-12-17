@@ -7,6 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_AREA, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
@@ -62,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     await hub.learning.async_load()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _remove_dropped_entities(hass, entry)
     _assign_areas(hass, entry)
     hub.async_start()
     entry.async_on_unload(hub.async_stop)
@@ -69,6 +71,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
     await async_register_panel(hass)
     return True
+
+
+# Room entities that only exist for some configurations: when a room no longer
+# has what they need, the registry entry is removed instead of left unavailable.
+_CONDITIONAL = {
+    "defrosting": lambda room: room.heat_pump_heats and room.heat_pump.get("power"),
+    "defrosts": lambda room: room.heat_pump_heats and room.heat_pump.get("power"),
+}
+
+
+def _remove_dropped_entities(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
+    registry = er.async_get(hass)
+    rooms = entry.runtime_data.rooms
+    for ent in er.async_entries_for_config_entry(registry, entry.entry_id):
+        sub_id, _, key = ent.unique_id.partition("_")
+        room = rooms.get(sub_id)
+        keep = _CONDITIONAL.get(key)
+        if room is not None and keep is not None and not keep(room):
+            registry.async_remove(ent.entity_id)
 
 
 def _assign_areas(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:

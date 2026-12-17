@@ -64,6 +64,7 @@ from .const import (
     CONF_HEATER_START,
     CONF_HP_CAPACITY,
     CONF_HP_CLIMATE,
+    CONF_HP_KIND,
     CONF_HP_MIN_OUTDOOR,
     CONF_HP_POWER,
     CONF_HUMIDIFIER,
@@ -126,6 +127,7 @@ from .const import (
     DEFAULT_TARGET_HUMIDITY,
     DOMAIN,
     EVENT_VENTILATION_REMINDER,
+    HP_KIND_COOL_ONLY,
     HUMIDIFIER_DROPLET_SECONDS,
     MANUAL_HEAD,
     MANUAL_VALVE,
@@ -930,7 +932,7 @@ class ClimateMeshHub:
             if out["since"] is not None:
                 out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
             snap.learned = out
-            snap.cop_learned = self.cop_summary(rid) if room.has_heat_pump else None
+            snap.cop_learned = self.cop_summary(rid) if room.heat_pump_heats else None
         store.stepped()
 
     def stop_measurement(self, room: RoomController, reason: str) -> None:
@@ -1310,6 +1312,11 @@ class RoomController:
         return bool(self.heat_pump.get(CONF_HP_CLIMATE) or self.heat_pump.get(CONF_HP_POWER))
 
     @property
+    def heat_pump_heats(self) -> bool:
+        """A unit that can heat: not a cooling-only portable."""
+        return self.has_heat_pump and self.heat_pump.get(CONF_HP_KIND) != HP_KIND_COOL_ONLY
+
+    @property
     def manual_kind(self) -> str | None:
         """How a radiator without a valve sensor is set: by hand or by its head."""
         if self.radiator is None or self.radiator_conf.get(CONF_RAD_VALVE):
@@ -1420,9 +1427,9 @@ class RoomController:
         if hp_climate and (state := hass.states.get(hp_climate)) is not None:
             snap.heat_pump_state = state.state
         snap.heat_pump_electric_power = _power_w(hass, self.heat_pump.get(CONF_HP_POWER), now)
-        heating = snap.heat_pump_state in ("heat", "heat_cool", "auto")
+        heating = self.heat_pump_heats and snap.heat_pump_state in ("heat", "heat_cool", "auto")
         defrost_stats = None
-        if self.has_heat_pump and self.heat_pump.get(CONF_HP_POWER):
+        if self.heat_pump_heats and self.heat_pump.get(CONF_HP_POWER):
             defrost_stats = self.hub.learning.defrost_stats(self.room_id)
             if df.step(
                 self.defrost_state,
@@ -1602,7 +1609,8 @@ class RoomController:
         own = snap.decision.demand if snap.decision else Demand.IDLE
         if demand is Demand.HEAT:
             return (
-                mode != MasterMode.COOL
+                self.heat_pump_heats
+                and mode != MasterMode.COOL
                 and own is not Demand.COOL
                 and snap.heat_pump_allowed
                 and snap.temperature
@@ -1630,7 +1638,12 @@ class RoomController:
         snap.dispatch = dispatch(
             snap.decision.demand,
             window_open=snap.window_open or snap.exterior_door_open,
-            heat_pump_cost=snap.heat_pump_heat_cost if self.has_heat_pump else None,
+            heat_pump_cost=(
+                snap.heat_pump_heat_cost
+                if self.heat_pump_heats
+                or (self.has_heat_pump and snap.decision.demand is not Demand.HEAT)
+                else None
+            ),
             heat_pump_cop=snap.heat_pump_cop,
             radiator_cost=(
                 hub.tariffs.district_heat_price
@@ -1699,7 +1712,11 @@ class RoomController:
         bonus = hub.pv_bonus
         min_outdoor = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
         if self._pv_export and bonus > 0 and self.has_heat_pump and outdoor is not None:
-            if outdoor < heat_sp and (min_outdoor is None or outdoor >= float(min_outdoor)):
+            if (
+                outdoor < heat_sp
+                and self.heat_pump_heats
+                and (min_outdoor is None or outdoor >= float(min_outdoor))
+            ):
                 heat_sp += bonus
                 snap.pv_bonus_active = True
             elif outdoor > cool_sp - 2.0:
@@ -1772,7 +1789,11 @@ class RoomController:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
             caps = actuation.SplitCapabilities(
-                hvac_modes=tuple(attrs.get("hvac_modes", ())),
+                hvac_modes=tuple(
+                    m
+                    for m in attrs.get("hvac_modes", ())
+                    if self.heat_pump_heats or m not in ("heat", "heat_cool", "auto")
+                ),
                 fan_modes=tuple(attrs.get("fan_modes", ())),
                 min_temp=float(attrs.get("min_temp", 16)),
                 max_temp=float(attrs.get("max_temp", 31)),
