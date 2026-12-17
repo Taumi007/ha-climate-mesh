@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.21 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.22 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.21: 180 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.22: 181 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -255,8 +255,9 @@ Coolmaster 75 (keine Daten gefunden); beide nur kühlen. Live eingestellt
 (17.12.): Splits capacity 3420 W + scop 4.0 (COP-Quelle „datasheet“);
 Dachboden + Keller Papa kind cool_only. Keller Papa hatte die Klima-Steckdose
 als Elektroheizung eingetragen – jetzt als heat_pump (nur power) geführt.
-Offen: Kühl-COP der Mobilgeräte ist Carnot-geschätzt und zu hoch (~4 statt
-~2,5 bei Einschlauch-Geräten); ggf. eigenes η fürs Kühlen je Gerätetyp.
+beta.22: cool_only → `PORTABLE_EFFICIENCY` 0,28 (EER ≈ 2,6 bei 35/27 °C),
+COP-Sensor zeigt bei ihnen immer den Kühlwert; `cop_cooling` nimmt die
+wärmere von Raum- und Außenluft als Kondensatorseite.
 
 Nächste Schritte (Vorschlag):
 1. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung

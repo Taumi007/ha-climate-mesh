@@ -18,6 +18,11 @@ KELVIN = 273.15
 # Where a data-sheet SCOP is read on the curve (average climate, EN 14825).
 SCOP_ROOM, SCOP_OUTDOOR = 20.0, 5.0
 ETA_PRIOR_MIN, ETA_PRIOR_MAX = 0.25, 0.7
+# A portable (single-hose) unit cools far worse than a split: its condenser
+# sits in the room and the air it blows out is replaced by warm outside air
+# through gaps. Typical data sheets give EER ≈ 2.5–2.7 at 35 °C / 27 °C,
+# which is this Carnot fraction.
+PORTABLE_EFFICIENCY = 0.28
 
 
 @dataclass(slots=True, frozen=True)
@@ -59,9 +64,14 @@ class HeatPumpModel:
         return self if efficiency is None else replace(self, carnot_efficiency=efficiency)
 
     def cop_cooling(self, room: float, outdoor: float) -> float:
-        """Cooling COP (EER): heat removed per electrical energy."""
+        """Cooling COP (EER): heat removed per electrical energy.
+
+        The condenser rejects heat to the warmer of room and outdoor air (a
+        cool night outside does not make it colder than the room it sits in
+        or next to).
+        """
         cold = room - self.evaporator_drop + KELVIN
-        hot = outdoor + self.condenser_lift + KELVIN
+        hot = max(room, outdoor) + self.condenser_lift + KELVIN
         return self._clamp(self.carnot_efficiency * cold / max(hot - cold, 1.0))
 
     def _clamp(self, cop: float) -> float:

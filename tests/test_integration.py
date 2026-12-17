@@ -474,6 +474,7 @@ async def test_cooling_only_unit_never_heats(hass: HomeAssistant) -> None:
     assert room.can_assist(room.snapshot.decision.demand) is False
     assert room.snapshot.heat_pump_thermal_power == 0.0  # "heat" on a portable gives none
     assert room.snapshot.cop_learned is None
+    assert room.snapshot.heat_pump_cop < 4  # a portable's cooling EER, not a heating COP
     keys = {
         e.unique_id.partition("_")[2]
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)

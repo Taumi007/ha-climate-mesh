@@ -165,7 +165,7 @@ from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
 from .core.heat_load import calculate, design_load
-from .core.heat_pump import HeatPumpModel, thermal_power
+from .core.heat_pump import PORTABLE_EFFICIENCY, HeatPumpModel, thermal_power
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
 from .core.radiator import (
     Advice,
@@ -1320,8 +1320,14 @@ class RoomController:
 
     @property
     def heat_pump_prior(self) -> HeatPumpModel:
-        """The COP model before anything is learned: data-sheet SCOP or typical."""
-        return self.hub.heat_pump_model.with_scop(self.heat_pump.get(CONF_HP_SCOP))
+        """The COP model before anything is learned: data-sheet SCOP or typical.
+
+        A cooling-only unit is a portable one, which cools much worse.
+        """
+        model = self.hub.heat_pump_model
+        if not self.heat_pump_heats:
+            return model.with_efficiency(PORTABLE_EFFICIENCY)
+        return model.with_scop(self.heat_pump.get(CONF_HP_SCOP))
 
     @property
     def manual_kind(self) -> str | None:
@@ -1459,7 +1465,7 @@ class RoomController:
                 if self.heat_pump.get(CONF_HP_SCOP)
                 else "estimated"
             )
-            if snap.heat_pump_state == "cool":
+            if snap.heat_pump_state == "cool" or not self.heat_pump_heats:
                 snap.heat_pump_cop = model.cop_cooling(snap.temperature, outdoor)
             else:
                 snap.heat_pump_cop = model.cop_heating(snap.temperature, outdoor)

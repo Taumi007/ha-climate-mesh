@@ -1,6 +1,10 @@
 import pytest
 
-from custom_components.climate_mesh.core.heat_pump import HeatPumpModel, thermal_power
+from custom_components.climate_mesh.core.heat_pump import (
+    PORTABLE_EFFICIENCY,
+    HeatPumpModel,
+    thermal_power,
+)
 
 
 def test_cop_falls_with_outdoor_temperature():
@@ -26,3 +30,13 @@ def test_scop_sets_the_starting_efficiency():
     assert model.with_scop(5.0).cop_heating(20, -7) > model.with_scop(4.0).cop_heating(20, -7)
     # Nonsense stays in a plausible range.
     assert model.with_scop(20).carnot_efficiency == 0.7
+
+
+def test_portable_units_cool_worse_than_splits():
+    split = HeatPumpModel()
+    portable = split.with_efficiency(PORTABLE_EFFICIENCY)
+    # Data-sheet point of a portable unit: EER about 2.6 at 35 °C / 27 °C.
+    assert portable.cop_cooling(27, 35) == pytest.approx(2.6, abs=0.15)
+    assert split.cop_cooling(27, 35) > 4
+    # A cool night does not make cooling unrealistically cheap.
+    assert portable.cop_cooling(24, 10) < 4

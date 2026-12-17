@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0-beta.22
+
+- **Realistischer Kühl-COP für mobile Klimageräte** („nur kühlen“): mobile
+  Einschlauch-Geräte kühlen deutlich schlechter als Splits (Kondensator im
+  Raum, nachströmende warme Außenluft). ClimateMesh rechnet für sie mit
+  EER ≈ 2,6 bei 35 °C außen / 27 °C innen statt wie ein Split mit über 4, und
+  der COP-Sensor zeigt bei ihnen immer den Kühlwert, nie einen Heiz-COP.
+- Kühl-COP allgemein: der Kondensator gibt Wärme an die wärmere von Raum- und
+  Außenluft ab – kühle Nächte machen das Kühlen nicht mehr unrealistisch
+  billig.
+
 ## 0.6.0-beta.21
 
 - **SCOP laut Datenblatt** als optionales Feld beim Split-Klima
