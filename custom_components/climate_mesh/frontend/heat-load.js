@@ -1232,7 +1232,7 @@ export class HeatLoadView {
       const differs = d.area && Math.abs(planArea - d.area) > 0.05;
       body.push(h("div", { class: "pl-rects" }, head, rows),
         h("div", { class: "chips" },
-          h("button", { class: "chip", disabled: lay.rects.length >= 8, onclick: () => { const b = lay.rects.at(-1); lay.rects.push([b[0] + b[2], b[1], 1, 1]); this.change(); } }, icon("plus"), t.pl_add_rect),
+          h("button", { class: "chip", disabled: lay.rects.length >= 16, onclick: () => { const b = lay.rects.at(-1); lay.rects.push([b[0] + b[2], b[1], 1, 1]); this.change(); } }, icon("plus"), t.pl_add_rect),
           differs ? h("button", { class: "chip", onclick: () => { d.area = Math.round(planArea * 100) / 100; this.change(); } }, icon("ruler-square"), t.pl_take_area(this.fmt(planArea, 2, " m²"))) : null));
       const ops = d.elements.filter((e) => {
         const kind = this.construction(e.construction)?.kind;
