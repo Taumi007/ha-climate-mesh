@@ -224,6 +224,47 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-addopen select.hl-addsel { min-height: 36px; font-size: 13px; max-width: 320px; }
 .hl-view { margin: 4px 0 8px; }
 .hl-view .chip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
+/* Floor plan (plan.js) */
+.pl-view { --hm-cold: #2370cd; --hm-hot: #ec4647; --hm-mid: color-mix(in oklab, var(--cm-card) 86%, var(--cm-text) 14%);
+  border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); margin: 10px 0; overflow: hidden; }
+.pl-view .pl-svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.pl-view.room .pl-svg { max-height: 380px; }
+.pl-wall { fill: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); }
+.pl-space { fill: color-mix(in oklab, var(--cm-card) 94%, var(--cm-text) 6%); }
+.pl-space-t { fill: var(--cm-sub); text-anchor: middle; pointer-events: none; }
+.pl-room[role=button] { cursor: pointer; }
+.pl-room[role=button]:hover rect, .pl-room:focus-visible rect { filter: brightness(.92); }
+.pl-room:focus { outline: none; }
+.pl-room.on rect { stroke: var(--cm-accent) !important; stroke-width: 5; }
+.pl-op { stroke: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); stroke-width: 2; }
+.pl-op.window { fill: #4b9ccc; }
+.pl-op.door { fill: #b57a45; }
+.pl-t { fill: var(--cm-text); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--hm-mid); stroke-width: 5px; stroke-linejoin: round; }
+.pl-t.b { font-weight: 600; }
+.pl-t.sub { fill: var(--cm-sub); }
+.pl-flow { pointer-events: none; }
+.pl-flow line { stroke: var(--cm-text); stroke-linecap: round; opacity: .8; }
+.pl-flow path { fill: var(--cm-text); opacity: .8; }
+.pl-flow-t { fill: var(--cm-text); font-weight: 600; paint-order: stroke; stroke: var(--cm-card); stroke-width: 6px; stroke-linejoin: round; }
+.pl-north { fill: var(--cm-text); }
+.pl-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.pl-ctl .chip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
+.pl-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap; }
+.pl-legend i { --hm-cold: #2370cd; --hm-hot: #ec4647; --hm-mid: color-mix(in oklab, var(--cm-card) 86%, var(--cm-text) 14%);
+  display: block; width: 160px; height: 10px; border-radius: 5px; }
+.pl-legend i.temp { background: linear-gradient(90deg, var(--hm-cold), var(--hm-mid), var(--hm-hot)); }
+.pl-legend i.loss { background: linear-gradient(90deg, var(--hm-mid), var(--hm-hot)); }
+.pl-floors { margin-top: 12px; }
+.pl-floors summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.pl-floor { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--cm-div); }
+.pl-floor input.text { max-width: 220px; }
+.pl-fid { width: 40px; }
+.pl-rects { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.pl-rect { display: grid; grid-template-columns: repeat(4, 124px) 32px; gap: 8px; align-items: center; }
+.pl-rect.head { font-size: 12px; color: var(--cm-sub); }
+.pl-rect .num input.text.short { width: 84px; }
+.pl-sub { margin: 14px 0 2px; }
+.hl-side { width: auto; min-height: 36px; font-size: 13px; }
 .hl-wall { border: 1px solid var(--cm-div); border-radius: 12px; margin: 0 0 14px; background: var(--cm-raised); }
 .hl-wall-h { display: flex; align-items: center; gap: 8px; padding: 2px 12px 2px 4px; }
 .hl-wall-t { display: flex; align-items: center; gap: 8px; flex: 1; min-height: 44px; border: 0; background: none; color: inherit;

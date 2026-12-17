@@ -195,3 +195,66 @@ def test_wall_without_height_is_room_high() -> None:
             },
             house,
         )
+
+
+def test_layout_round_trip() -> None:
+    house = parse_house(
+        {
+            "floors": [
+                {
+                    "id": "EG",
+                    "name": "Ground",
+                    "wall": 0.34,
+                    "spaces": [{"name": "Garage", "rects": [[-7, 4, 4.5, 5.75]]}],
+                }
+            ]
+        }
+    )
+    assert house["floors"][0]["spaces"][0]["rects"] == [[-7.0, 4.0, 4.5, 5.75]]
+    room = parse_room(
+        {
+            "area": 16,
+            "height": 2.5,
+            "layout": {"floor": "EG", "rects": [[0, 0, 4, 4]]},
+            "elements": [
+                {"id": "w", "construction": "ext_wall_brick_wwb", "width": 4, "side": "S"},
+                {
+                    "id": "f",
+                    "construction": "window_double_glazing",
+                    "width": 1,
+                    "height": 1,
+                    "within": "w",
+                    "at": 2,
+                },
+            ],
+        },
+        _house(),
+    )
+    assert room["layout"] == {"floor": "EG", "rects": [[0.0, 0.0, 4.0, 4.0]]}
+    assert room["elements"][0]["side"] == "S"
+    assert room["elements"][1]["at"] == 2.0
+    # Without layout data nothing is added.
+    assert "layout" not in parse_room({"area": 10, "height": 2.5}, _house())
+    assert parse_house(None)["floors"] == []
+
+
+@pytest.mark.parametrize(
+    ("data", "code"),
+    [
+        ({"layout": {"floor": "EG", "rects": []}}, "bad_layout"),
+        ({"layout": {"floor": "EG", "rects": [[0, 0, 1]]}}, "bad_layout"),
+        ({"layout": {"floor": "EG", "rects": [[0, 0, 0, 1]]}}, "out_of_range"),
+        (
+            {
+                "elements": [
+                    {"id": "w", "construction": "ext_wall_brick_wwb", "width": 1, "side": "X"}
+                ]
+            },
+            "bad_side",
+        ),
+    ],
+)
+def test_layout_validation(data, code) -> None:
+    with pytest.raises(HeatLoadError) as err:
+        parse_room({"area": 10, "height": 2.5, **data}, _house())
+    assert err.value.code == code

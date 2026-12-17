@@ -118,6 +118,11 @@ TEMPLATES: dict[str, dict[str, Any]] = {
 MAX_CONSTRUCTIONS = 64
 MAX_ELEMENTS = 80
 MAX_LAYERS = 12
+MAX_FLOORS = 8
+MAX_SPACES = 16
+MAX_RECTS = 8
+SIDES = ("N", "E", "S", "W")
+COORD = 100.0  # metres from the plan's origin, either way
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
@@ -174,6 +179,7 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
         "bridge": _num(data.get("bridge"), 0, 0.5, "bridge", DEFAULT_HOUSE["bridge"]),
         "unheated": _num(data.get("unheated"), 0, 1, "unheated", DEFAULT_HOUSE["unheated"]),
         "constructions": [],
+        "floors": _parse_floors(data.get("floors")),
     }
     constructions = data.get("constructions") or []
     if not isinstance(constructions, list) or len(constructions) > MAX_CONSTRUCTIONS:
@@ -208,6 +214,67 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def _rects(value: Any, what: str) -> list[list[float]]:
+    """Rectangles ``[x, y, width, depth]`` in metres (x east, y south)."""
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_RECTS:
+        raise HeatLoadError("bad_layout", what)
+    out = []
+    for r in value:
+        if not isinstance(r, list | tuple) or len(r) != 4:
+            raise HeatLoadError("bad_layout", what)
+        x = _num(r[0], -COORD, COORD, what)
+        y = _num(r[1], -COORD, COORD, what)
+        out.append([x, y, _num(r[2], 0.05, 50, what), _num(r[3], 0.05, 50, what)])
+    return out
+
+
+def _parse_floors(value: Any) -> list[dict[str, Any]]:
+    """Floors of the plan: order (bottom first), outer wall thickness and the
+    spaces that are no ClimateMesh room (garage, boiler room, stairs)."""
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list) or len(value) > MAX_FLOORS:
+        raise HeatLoadError("too_many", "floors")
+    out: list[dict[str, Any]] = []
+    for i, f in enumerate(value):
+        if not isinstance(f, Mapping):
+            raise HeatLoadError("invalid", f"floor {i}")
+        fid = _id(f.get("id"), f"floor {i}")
+        if any(o["id"] == fid for o in out):
+            raise HeatLoadError("duplicate_id", fid)
+        spaces = f.get("spaces") or []
+        if not isinstance(spaces, list) or len(spaces) > MAX_SPACES:
+            raise HeatLoadError("too_many", f"spaces of {fid}")
+        out.append(
+            {
+                "id": fid,
+                "name": _name(f.get("name")) or fid,
+                "wall": _num(f.get("wall"), 0, 1, f"wall of {fid}", 0.3),
+                "spaces": [
+                    {
+                        "name": _name(sp.get("name")),
+                        "rects": _rects(sp.get("rects"), f"space of {fid}"),
+                    }
+                    for sp in spaces
+                    if isinstance(sp, Mapping)
+                ],
+            }
+        )
+    return out
+
+
+def _parse_layout(value: Any) -> dict[str, Any] | None:
+    """Where the room lies on the plan; a floor that is gone hides it."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, Mapping):
+        raise HeatLoadError("bad_layout", "layout")
+    return {
+        "floor": _id(value.get("floor"), "layout floor"),
+        "rects": _rects(value.get("rects"), "layout"),
+    }
+
+
 def _parse_layer(layer: Any, cid: str) -> dict[str, Any]:
     if not isinstance(layer, Mapping):
         raise HeatLoadError("invalid", f"layer of {cid}")
@@ -236,6 +303,8 @@ def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict
         "air_change": _num(data.get("air_change"), 0, 5, "air_change", DEFAULT_AIR_CHANGE),
         "elements": [],
     }
+    if (layout := _parse_layout(data.get("layout"))) is not None:
+        out["layout"] = layout
     elements = data.get("elements") or []
     if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
         raise HeatLoadError("too_many", "elements")
@@ -286,6 +355,14 @@ def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict
             el["factor"] = _num(e.get("factor"), 0, 1, f"factor of {eid}")
         if e.get("within"):
             el["within"] = str(e["within"])
+        # Position on the plan: the wall's side and the centre along it, in
+        # metres from the room's west (north) edge.
+        if e.get("side") not in (None, ""):
+            if e["side"] not in SIDES:
+                raise HeatLoadError("bad_side", eid)
+            el["side"] = e["side"]
+        if (at := _opt(e.get("at"), 0, 50, f"position of {eid}")) is not None:
+            el["at"] = at
         out["elements"].append(el)
     for el in out["elements"]:
         if "within" in el and (el["within"] not in ids or el["within"] == el["id"]):

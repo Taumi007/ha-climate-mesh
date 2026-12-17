@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.22 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.23 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.22: 181 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.23: 190 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -259,11 +259,33 @@ beta.22: cool_only → `PORTABLE_EFFICIENCY` 0,28 (EER ≈ 2,6 bei 35/27 °C),
 COP-Sensor zeigt bei ihnen immer den Kühlwert; `cop_cooling` nimmt die
 wärmere von Raum- und Außenluft als Kondensatorseite.
 
+beta.23:
+- Thermostat-Offset (`core/thermostat_offset.py`, gespeichert in learning
+  unter „thermostat“): nur wenn der Raumsensor die Temperaturquelle ist,
+  kein Fenster offen, Thermostat an. `plan_radiator(offset=…)` verschiebt
+  den Sollwert. Live-Abweichungen am 17.12.: Gang EG +0,4, Klo EG +0,5,
+  Bad OG −0,8 K.
+- Grundriss (`frontend/plan.js`, gezeichnet nach dem privaten Raumplan des
+  Nutzers): Daten in der Heizlast – `house.floors[]` (id, name, wall,
+  spaces[]), `room.layout` (floor, rects [x, y, b, t], x Ost, y Süd),
+  Element `side` (N/E/S/W) und `at` (Mitte ab West-/Nordkante der
+  Raum-Bounding-Box). Pfeile aus `results.now.elements[].loss`; Raum↔Raum
+  einmal je Paar (Mittel aus beiden Seiten, ab 5 W). Der Name „plan“ ist
+  schon für Wochenpläne vergeben, daher „layout“.
+- Import der Hausgeometrie: einmalig aus `raumplan.html` (privates Repo,
+  Objekt `F`) per WS `heat_load/house` + `heat_load/room` in den Speicher
+  des Nutzers – die Maße gehören NICHT ins öffentliche Repo. Zuordnung
+  über Raumnamen, Treppe → Gang, nicht zugeordnete Räume → spaces; Wand-
+  seiten aus den Wandnamen (Nord/Ost/Süd/West), Fenster/Türen über
+  Seite + Art + Breite. Ohne Seite blieben die Treppenverkleidungen und die
+  Wand „Abstellraum“ im Gang Dachboden.
+
 Nächste Schritte (Vorschlag):
-1. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
+1. **3D-Ansicht** aus dem Raumplan portieren (Dach, Etagen übereinander);
+   Raster/Ziehen der Rechtecke direkt im Plan.
+2. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
    bei −7 °C, kleinste Leistung (Taktverluste bei kleiner Last). Für die
    Splits des Nutzers nicht veröffentlicht.
-2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
 3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
 4. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,

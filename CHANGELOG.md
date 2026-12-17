@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0-beta.23
+
+- **Grundriss mit Wärmekarte und Wärmefluss** (Heizlast → Haus): jede Etage
+  als Plan, Räume eingefärbt nach Temperatur (gegenüber der
+  Auslegungstemperatur) oder Wärmeverlust je m². Pfeile zeigen, wie viel
+  Wärme gerade durch die Wände nach außen und zwischen den Räumen fließt,
+  ↑/↓ durch Decke und Boden. Die Werte sind die aktuellen Heizlastwerte und
+  werden jede Minute aufgefrischt; ein Klick öffnet den Raum.
+- Die Geometrie gehört zur Heizlast: Etagen mit Außenwandstärke und
+  sonstigen Flächen (Garage, Heizraum …), je Raum „Lage im Grundriss“
+  (ein oder mehrere Rechtecke), je Wand ihre Himmelsrichtung, Fenster und
+  Türen optional mit ihrer Lage entlang der Wand. Ändern sich Bauteile,
+  passt sich der Plan sofort an.
+- Im Raum zeigt die Bauteilliste den Raum live mit seinen Fenstern, Türen
+  und Wärmeflüssen, während du bearbeitest.
+- **Bauteilliste übersichtlicher**: je Wand ein aufklappbarer Block mit
+  ihren Fenstern und Türen und einer Auswahl „Fenster oder Tür in diese
+  Wand …“; alternativ „Nach Art“ (Wände, Türen, Fenster, Decken …).
+- **Thermostat-Abweichung**: ClimateMesh lernt, wie viel wärmer oder kälter
+  das Heizkörperthermostat (z. B. Tado) misst als der Raumsensor (gleitend
+  über ~12 h, getrennt beim Heizen), zeigt das als Sensor und verschiebt den
+  Thermostat-Sollwert im aktiven Modus entsprechend (ab 0,2 K, höchstens
+  3 K). Die Begründung nennt die Korrektur.
+
 ## 0.6.0-beta.22
 
 - **Realistischer Kühl-COP für mobile Klimageräte** („nur kühlen“): mobile
