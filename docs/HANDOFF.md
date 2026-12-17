@@ -231,3 +231,7 @@ Abtauen, Bivalenzpunkt, Tado-Offsets), 6 Fernwärme ECL310 per Modbus
 (braucht erst Modbus-Zugang), 7 Lüftung/Radon/Luftreiniger nach Feinstaub
 außen, 8 Free Cooling/Markise/Wetterprognose, 9 PID + Autotune für Heizlüfter,
 10 Grundriss-Karte. Phase 5 läuft (siehe oben).
+
+Vom Nutzer vorgemerkte Ideen (Personen als Wärmequelle, Vorlauf- und
+Heizkörperbewertung, Fußboden-/Deckenheizung, zentrale Wärmepumpe,
+Pufferspeicher, Solarthermie): `docs/DESIGN.md` → *Ideen für später*.
