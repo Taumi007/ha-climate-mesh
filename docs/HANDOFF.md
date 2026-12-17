@@ -251,7 +251,12 @@ Carnot bei 20 °C/+5 °C, begrenzt 0,25–0,7) als Startwert,
 Splits = BE COOL T-PRO 12.000 BTU (BCP12SK2401QW, Schuss Home; Midea-
 Protokoll über ESPHome): SCOP 4,0, max. 3.420 W Heizen, 1,5–10 A. Dachboden =
 Comfee Smart Cool 7000-1 (~2 kW Kühlen), Keller Papa = Enviracaire
-Coolmaster 75 (keine Daten gefunden); beide nur kühlen.
+Coolmaster 75 (keine Daten gefunden); beide nur kühlen. Live eingestellt
+(17.12.): Splits capacity 3420 W + scop 4.0 (COP-Quelle „datasheet“);
+Dachboden + Keller Papa kind cool_only. Keller Papa hatte die Klima-Steckdose
+als Elektroheizung eingetragen – jetzt als heat_pump (nur power) geführt.
+Offen: Kühl-COP der Mobilgeräte ist Carnot-geschätzt und zu hoch (~4 statt
+~2,5 bei Einschlauch-Geräten); ggf. eigenes η fürs Kühlen je Gerätetyp.
 
 Nächste Schritte (Vorschlag):
 1. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
