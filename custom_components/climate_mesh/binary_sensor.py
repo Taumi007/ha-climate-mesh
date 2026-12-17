@@ -54,6 +54,12 @@ ROOM_BINARY_SENSORS: tuple[RoomBinaryDescription, ...] = (
         exists_fn=lambda r: bool(r.sensors.get("co2") or r.sensors.get("presence")),
     ),
     RoomBinaryDescription(
+        key="defrosting",
+        icon="mdi:snowflake-melt",
+        value_fn=lambda s: s.defrosting,
+        exists_fn=lambda r: bool(r.has_heat_pump and r.heat_pump.get("power")),
+    ),
+    RoomBinaryDescription(
         key="mould_risk",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda s: s.mould_risk,

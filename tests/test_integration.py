@@ -415,3 +415,44 @@ async def test_hydraulic_check(hass: HomeAssistant) -> None:
     state = hass.states.get(entity_id)
     assert float(state.state) == out["required_flow"]
     assert state.attributes["index_room"] == room_id
+
+
+async def test_defrost_detection(hass: HomeAssistant, freezer) -> None:
+    _set_house(hass, **{"climate.bedroom_split": "heat"})
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+
+    def power(watts: float, seconds: float) -> None:
+        for _ in range(int(seconds // 6)):
+            hass.states.async_set(
+                "sensor.bedroom_split_power", str(watts), {"unit_of_measurement": "W"}
+            )
+            freezer.tick(6)
+            # a new value each time so the state machine sees an update
+            watts += 0.1
+
+    power(1300, 900)  # running and warm
+    power(80, 60)  # valve switches over
+    power(600, 120)  # reversed cycle
+    await hass.async_block_till_done()
+    assert room.snapshot.defrosting is True
+    assert room.snapshot.heat_pump_thermal_power == 0.0
+    power(6, 60)  # switches back
+    power(1200, 120)
+    await hass.async_block_till_done()
+    assert room.snapshot.defrosting is False
+    assert room.snapshot.heat_pump_thermal_power > 1200
+    assert room.snapshot.defrost["count_24h"] == 1
+    assert hub.learning.defrost[room.room_id]["events"]
+
+    registry = er.async_get(hass)
+    ids = {
+        e.unique_id: e.entity_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    }
+    count = next(v for k, v in ids.items() if k.endswith("defrosts"))
+    assert hass.states.get(count).state == "1"
+    assert hass.states.get(count).attributes["last"].endswith("+00:00")
+    flag = next(v for k, v in ids.items() if k.endswith("defrosting"))
+    assert hass.states.get(flag).state == "off"

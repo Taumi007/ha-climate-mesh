@@ -480,6 +480,9 @@
       "draught": {
         "name": "Durchzug"
       },
+      "defrosting": {
+        "name": "Taut ab"
+      },
       "occupied": {
         "name": "Belegt"
       }
@@ -576,6 +579,9 @@
       },
       "district_heat_price": {
         "name": "Fernwärmepreis"
+      },
+      "defrosts": {
+        "name": "Abtauungen (24 h)"
       },
       "heat_demand_forecast": {
         "name": "Wärmebedarf nächste 24 h"

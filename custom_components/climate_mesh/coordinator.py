@@ -154,6 +154,7 @@ from .control import (
 )
 from .core import actuation, air_quality, cop_model, occupancy, psychro
 from .core import calibration as cal
+from .core import defrost as df
 from .core import forecast as fc
 from .core import hydraulics as hyd
 from .core import rc_model as rc
@@ -293,6 +294,10 @@ class RoomSnapshot:
     occupancy_source: str | None = None
     co2_slope: float | None = None
     heat_pump_cop_source: str | None = None
+    # Defrost of the split (core/defrost.py): now, and what was seen so far.
+    defrosting: bool | None = None
+    defrost: dict[str, Any] | None = None
+    defrost_factor: float | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -1230,6 +1235,7 @@ class RoomController:
         # Heater command of a running heat-loss measurement; overrides the plan.
         self.measurement_cmd: cal.Command | None = None
         self.occupancy_state = occupancy.new()
+        self.defrost_state = df.new_machine()
         self.split_trim = 0.0
         self.split_assist = False
         self._pv_export = False
@@ -1414,6 +1420,21 @@ class RoomController:
         if hp_climate and (state := hass.states.get(hp_climate)) is not None:
             snap.heat_pump_state = state.state
         snap.heat_pump_electric_power = _power_w(hass, self.heat_pump.get(CONF_HP_POWER), now)
+        heating = snap.heat_pump_state in ("heat", "heat_cool", "auto")
+        defrost_stats = None
+        if self.has_heat_pump and self.heat_pump.get(CONF_HP_POWER):
+            defrost_stats = self.hub.learning.defrost_stats(self.room_id)
+            if df.step(
+                self.defrost_state,
+                defrost_stats,
+                now.timestamp(),
+                snap.heat_pump_electric_power,
+                heating,
+                outdoor,
+            ):
+                self.hub.learning.stepped()
+            snap.defrosting = df.defrosting(self.defrost_state)
+            snap.defrost = df.summary(defrost_stats, now.timestamp())
         if self.has_heat_pump and snap.temperature is not None and outdoor is not None:
             eta = cop_model.efficiency(self.hub.learning.cop.get(self.room_id))
             model = self.hub.heat_pump_model.with_efficiency(eta)
@@ -1422,12 +1443,16 @@ class RoomController:
                 snap.heat_pump_cop = model.cop_cooling(snap.temperature, outdoor)
             else:
                 snap.heat_pump_cop = model.cop_heating(snap.temperature, outdoor)
+                # A learned efficiency has the defrosts in it already.
+                if eta is None and defrost_stats is not None:
+                    snap.defrost_factor = df.cop_factor(defrost_stats, outdoor)
+                    snap.heat_pump_cop *= snap.defrost_factor
             if snap.heat_pump_electric_power is not None:
                 thermal = thermal_power(snap.heat_pump_electric_power, snap.heat_pump_cop)
                 if snap.heat_pump_state == "cool":
                     thermal = -thermal
-                elif snap.heat_pump_state not in ("heat", "heat_cool", "auto"):
-                    thermal = 0.0  # fan, dry or off: no useful heat
+                elif not heating or snap.defrosting:
+                    thermal = 0.0  # fan, dry, off or melting the ice: no useful heat
                 snap.heat_pump_thermal_power = thermal
                 capacity = self.heat_pump.get(CONF_HP_CAPACITY)
                 if capacity:

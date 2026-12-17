@@ -20,6 +20,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import ClimateMeshConfigEntry
 from .coordinator import ClimateMeshHub, HubSnapshot, RoomController, RoomSnapshot
@@ -37,6 +38,21 @@ class RoomSensorDescription(SensorEntityDescription):
     value_fn: Callable[[RoomSnapshot], Any]
     attrs_fn: Callable[[RoomSnapshot], dict[str, Any]] | None = None
     exists_fn: Callable[[RoomController], bool] = lambda room: True
+
+
+def _defrost_attrs(summary: dict[str, Any] | None) -> dict[str, Any]:
+    """Defrost summary with times as ISO strings."""
+    if not summary:
+        return {}
+
+    def iso(ts: float | None) -> str | None:
+        return dt_util.utc_from_timestamp(ts).isoformat() if ts else None
+
+    return {
+        **summary,
+        "last": iso(summary["last"]),
+        "events": [{**e, "start": iso(e["start"])} for e in summary["events"]],
+    }
 
 
 def _round(value: float | None, digits: int = 1) -> float | None:
@@ -186,8 +202,20 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         suggested_display_precision=2,
         value_fn=lambda s: _round(s.heat_pump_cop, 2),
         # "learned" once the split's efficiency is sure (core/cop_model.py)
-        attrs_fn=lambda s: {"source": s.heat_pump_cop_source, "learned": s.cop_learned},
+        attrs_fn=lambda s: {
+            "source": s.heat_pump_cop_source,
+            "learned": s.cop_learned,
+            "defrost_factor": s.defrost_factor,
+        },
         exists_fn=lambda r: r.has_heat_pump,
+    ),
+    RoomSensorDescription(
+        key="defrosts",
+        icon="mdi:snowflake-melt",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: s.defrost["count_24h"] if s.defrost else None,
+        attrs_fn=lambda s: _defrost_attrs(s.defrost),
+        exists_fn=lambda r: bool(r.has_heat_pump and r.heat_pump.get("power")),
     ),
     RoomSensorDescription(
         key="heat_pump_heat_cost",

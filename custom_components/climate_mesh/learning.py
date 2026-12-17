@@ -1,5 +1,5 @@
-"""Learned room models (``core/rc_model.py``) and split efficiencies
-(``core/cop_model.py``), kept in ``.storage``.
+"""Learned room models (``core/rc_model.py``), split efficiencies
+(``core/cop_model.py``) and defrosts (``core/defrost.py``), kept in ``.storage``.
 
 One learner of each per room. Saved every few minutes and when Home Assistant
 stops; losing the last minutes only costs a few samples.
@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .core import cop_model
+from .core import defrost as df
 from .core import rc_model as rc
 
 STORAGE_VERSION = 1
@@ -29,14 +30,17 @@ class LearningStore:
         # The split's efficiency belongs to the device, not the room model:
         # starting the room model again keeps it.
         self.cop: dict[str, dict[str, Any]] = {}
+        # Defrosts of each split (core/defrost.py), also kept with the device.
+        self.defrost: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.rooms = dict(data.get("rooms") or {})
         self.cop = dict(data.get("cop") or {})
+        self.defrost = dict(data.get("defrost") or {})
 
     def _data(self) -> dict[str, Any]:
-        return {"rooms": self.rooms, "cop": self.cop}
+        return {"rooms": self.rooms, "cop": self.cop, "defrost": self.defrost}
 
     async def async_flush(self) -> None:
         await self._store.async_save(self._data())
@@ -47,6 +51,13 @@ class LearningStore:
     def add_cop_sample(self, room_id: str, sample: dict[str, Any], now: float) -> None:
         state = self.cop.setdefault(room_id, cop_model.new(now))
         cop_model.add(state, sample)
+
+    def defrost_stats(self, room_id: str) -> dict[str, Any]:
+        return self.defrost.setdefault(room_id, df.new_stats())
+
+    def reset_defrost(self, room_id: str) -> None:
+        if self.defrost.pop(room_id, None) is not None:
+            self._save(1.0)
 
     def reset_cop(self, room_id: str) -> None:
         """Start the split's efficiency over (a new or serviced unit)."""
@@ -79,3 +90,4 @@ class LearningStore:
     def forget_room(self, room_id: str) -> None:
         self.reset(room_id)
         self.reset_cop(room_id)
+        self.reset_defrost(room_id)

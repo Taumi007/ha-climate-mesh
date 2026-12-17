@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.18 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.19 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.18: 171 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.19: 177 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -225,19 +225,30 @@ Fernwärme. Annahme: Heizkörper heizt allein (Split senkt den Bedarf).
 Ideen dazu: Heizkurve am ECL vorschlagen (Phase 6), Spreizung je
 Last lernen, Split-Anteil abziehen.
 
+**Abtauerkennung (beta.19)**: `core/defrost.py`, Zustandsautomat auf jedem
+Leistungswert des Splits (Shelly, ~6 s). Muster aus echten Messungen
+(Gang EG, 11.12.2026, 1,6 °C; `tests/core/data/split_defrost_trace.csv`):
+Stopp ~1 min (<100 W) → umgekehrter Kreislauf 2–4 min bei ~50 % Leistung →
+Stopp ~1 min (~5 W) → Hochlauf; Dauer ~5,6 min, alle ~70–90 min. Nur das
+Paar mit kurzer, gemäßigter Mitte (≤ 300 s, ≤ 85 % der Laufleistung) und
+schnellem Wiederanlauf zählt; Thermostat-Stopps und kurze Takte nicht
+(geprüft am 14.12. 17–20 Uhr). Während des Abtauens Wärmeleistung = 0.
+Statistik je 2-K-Außenband im Lernspeicher (`learning.defrost`); ab 3
+Abtauungen und 2 h Laufzeit senkt der Zeitanteil den geschätzten COP
+(nicht, wenn η gelernt ist). Entitäten: `binary_sensor.*_taut_ab`,
+`sensor.*_abtauungen_24_h`; Karte im Heizlast-Raumblatt.
+
 Nächste Schritte (Vorschlag):
-1. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
-   Einbrüche bei T_außen < ~5 °C.
-2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
-3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
+1. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+2. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
-4. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
+3. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
    zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
 
 ## Fahrplan (Rest)
 
-Siehe `docs/DESIGN.md` → Fahrplan. Offen: Phase 5 Lernen (RC-Modell, COP-Kurve,
-Abtauen, Bivalenzpunkt, Tado-Offsets), 6 Fernwärme ECL310 per Modbus
+Siehe `docs/DESIGN.md` → Fahrplan. Offen: Phase 5 Lernen (Bivalenzpunkt,
+Tado-Offsets), 6 Fernwärme ECL310 per Modbus
 (braucht erst Modbus-Zugang), 7 Lüftung/Radon/Luftreiniger nach Feinstaub
 außen, 8 Free Cooling/Markise/Wetterprognose, 9 PID + Autotune für Heizlüfter,
 10 Grundriss-Karte. Phase 5 läuft (siehe oben).

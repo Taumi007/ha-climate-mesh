@@ -480,6 +480,9 @@
       "draught": {
         "name": "Draught"
       },
+      "defrosting": {
+        "name": "Defrosting"
+      },
       "occupied": {
         "name": "Occupied"
       }
@@ -576,6 +579,9 @@
       },
       "district_heat_price": {
         "name": "District heat price"
+      },
+      "defrosts": {
+        "name": "Defrosts (24 h)"
       },
       "heat_demand_forecast": {
         "name": "Heat demand next 24 h"

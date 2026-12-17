@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0-beta.19
+
+- **Abtauerkennung der Split-Klimas** aus dem Stromverlauf (Shelly): unter
+  ~7 °C außen erkennt ClimateMesh das typische Muster – kurzer Stopp,
+  2–4 Minuten umgekehrter Kreislauf bei etwa halber Leistung, zweiter kurzer
+  Stopp, Wiederanlauf. Thermostat-Stopps und kurze Heiztakte zählen nicht.
+  Abgestimmt an echten Messungen eines Splits.
+  - Während des Abtauens zählt die Wärmeleistung des Splits als 0 – das
+    Raummodell lernt nicht mehr mit Wärme, die gar nicht kam.
+  - Statistik je Außentemperaturband (2 K): Heizzeit, Abtauungen, Abstand,
+    Dauer, Zeitanteil; bleibt über Neustarts erhalten.
+  - Ab 3 Abtauungen im Band senkt deren Zeitanteil den geschätzten COP
+    (und damit den Wärmepreis), solange die Effizienz noch nicht gelernt ist.
+  - Neu je Raum mit Split und Leistungsmessung: „Taut ab“ (an/aus) und
+    „Abtauungen (24 h)“ mit allen Werten als Attribute; Karte „Abtauen
+    Split-Klima“ im Raumblatt der Heizlast.
+
 ## 0.6.0-beta.18
 
 - **Hydraulik-Check** (Einstellungen → Fernwärme): aus dem Wärmeverlust jedes

@@ -633,6 +633,7 @@ export class HeatLoadView {
     out.push(this.measureCard(id, d));
     out.push(this.learnCard(id));
     out.push(this.copCard(id));
+    out.push(this.defrostCard(id));
     // Geometry
     const comfort = this.data.design_inside[id];
     const set = (key) => (v) => { d[key] = v; this.change(); };
@@ -743,6 +744,50 @@ export class HeatLoadView {
         h("span", { class: "muted small" }, t.cop_reset_help)));
     }
     return s.card("heat-pump-outline", t.cop_title, body);
+  }
+
+  // Defrosts of the split, from its electric power (core/defrost.py).
+  defrostCard(roomId) {
+    const t = this.t;
+    const s = this.s;
+    const ents = s.panel.desc?.rooms.find((x) => x.id === roomId)?.entities ?? {};
+    const st = ents.defrosts && s.hass.states[ents.defrosts];
+    if (!st) return null;
+    const a = st.attributes ?? {};
+    const now = ents.defrosting && s.hass.states[ents.defrosting]?.state === "on";
+    const factor = ents.heat_pump_cop && s.hass.states[ents.heat_pump_cop]?.attributes?.defrost_factor;
+    const val = (label, value, help = "") => h("div", { class: "lr-val" }, h("span", { class: "muted small" }, label), h("b", {}, value), help ? h("span", { class: "muted small" }, help) : null);
+    const min = (sec) => (sec === null || sec === undefined ? "–" : `${this.fmt(sec / 60, 1)} min`);
+    const when = (iso) => (iso ? new Date(iso).toLocaleString(s.hass.language, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "–");
+    const body = [h("div", { class: "hint" }, t.df_intro)];
+    body.push(h("div", { class: `ms-check ${now ? "warn" : "ok"}` }, icon(now ? "snowflake-melt" : "check-circle-outline"),
+      h("span", {}, now ? t.df_now : a.count ? t.df_seen(a.count) : t.df_none)));
+    if (a.count) {
+      body.push(h("div", { class: "lr-grid" },
+        val(t.df_24h, String(a.count_24h ?? 0), a.last ? `${t.df_last} ${when(a.last)}` : ""),
+        val(t.df_duration, min(a.mean_duration_s)),
+        val(t.df_share, a.time_share === null || a.time_share === undefined ? "–" : `${this.fmt(a.time_share, 1)} %`, t.df_share_help),
+        val(t.df_factor, factor !== null && factor !== undefined && factor < 1 ? `− ${this.fmt((1 - factor) * 100, 0)} %` : "–", t.df_factor_help)));
+    }
+    const bands = (a.bands ?? []).filter((b) => b.count || b.run_h >= 1);
+    if (bands.length) {
+      body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov cop-bands" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.cop_c_outdoor), h("th", { class: "n" }, t.df_c_run), h("th", { class: "n" }, t.df_c_count),
+          h("th", { class: "n" }, t.df_c_every), h("th", { class: "n" }, t.df_c_duration), h("th", { class: "n" }, t.df_c_share))),
+        h("tbody", {}, bands.map((b) => h("tr", {},
+          h("td", {}, `${this.fmt(b.from, 0)} … ${this.fmt(b.to, 0)} °C`),
+          h("td", { class: "n" }, `${this.fmt(b.run_h, 1)} h`),
+          h("td", { class: "n" }, String(b.count)),
+          h("td", { class: "n" }, b.interval_min ? `${this.fmt(b.interval_min, 0)} min` : "–"),
+          h("td", { class: "n" }, min(b.duration_s)),
+          h("td", { class: "n" }, `${this.fmt(b.time_share, 1)} %`)))))));
+    }
+    if (a.events?.length) {
+      body.push(h("div", { class: "muted small" }, t.df_recent),
+        h("div", { class: "df-events" }, a.events.slice(0, 6).map((e) =>
+          h("span", { class: "pill" }, `${when(e.start)} · ${min(e.duration)} · ${this.fmt(e.outdoor, 1)} °C`))));
+    }
+    return s.card("snowflake-melt", t.df_title, body);
   }
 
   async resetLearning(roomId, what = "model") {
