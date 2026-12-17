@@ -286,6 +286,7 @@ export class HeatLoadView {
     const set = (key) => (v) => { d[key] = v; this.change(); };
     const out = this.head(t.hl_house, t.hl_house_sub);
     out.push(this.overview());
+    out.push(this.forecastCard());
     out.push(this.s.card("home-thermometer-outline", t.hl_basics, [
       this.s.row(t.hl_design_outdoor, this.num(d.design_outdoor, set("design_outdoor"), { step: 1, min: -40, max: 10, unit: "°C", k: "do" }), t.hl_design_outdoor_help),
       this.s.row(t.hl_bridge, h("div", { class: "hl-inline" },
@@ -426,6 +427,56 @@ export class HeatLoadView {
 
   // Rooms joined through open connections compared as a whole: no
   // assumption on how the heat spreads inside the zone.
+  // ── Heat demand of the next 24 h (core/forecast.py, hub sensor) ────────
+  forecastCard() {
+    const t = this.t;
+    const s = this.s;
+    const ent = s.panel.desc?.hub?.heat_demand_forecast;
+    const st = ent && s.hass.states[ent];
+    if (!ent) return null;
+    const f = st?.attributes ?? {};
+    const hours = f.hours ?? [];
+    if (!hours.length) {
+      return s.card("weather-snowy-heavy", t.fc_title, [h("div", { class: "hint" }, f.error ? t.fc_error(f.error) : t.fc_waiting)]);
+    }
+    // Bars: demand per hour; line: outdoor temperature.
+    const W = 720, H = 150, top = 14, bottom = 22, left = 4;
+    const bw = (W - left) / hours.length;
+    const peak = Math.max(...hours.map((x) => x.power), 1);
+    const temps = hours.map((x) => x.outdoor);
+    const tmin = Math.min(...temps) - 1, tmax = Math.max(...temps) + 1;
+    const yP = (p) => H - bottom - (p / peak) * (H - top - bottom);
+    const yT = (v) => H - bottom - ((v - tmin) / (tmax - tmin)) * (H - top - bottom);
+    let svg = "";
+    hours.forEach((x, i) => {
+      const y = yP(x.power);
+      svg += `<rect x="${left + i * bw + 1}" y="${y}" width="${bw - 2}" height="${H - bottom - y}" rx="2" fill="var(--cm-heat)" opacity=".75"><title>${this.hour(x.time)} · ${this.fmt(x.power, 0)} W · ${this.fmt(x.outdoor, 1)} °C</title></rect>`;
+      if (i % 3 === 0) svg += `<text x="${left + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${this.hour(x.time)}</text>`;
+    });
+    svg += `<polyline fill="none" stroke="var(--primary-color)" stroke-width="2" points="${hours.map((x, i) => `${left + i * bw + bw / 2},${yT(x.outdoor)}`).join(" ")}"/>`;
+    const chart = h("div", { class: "fc-chart" });
+    chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="${H}">${svg}</svg>`;
+    const val = (label, value) => h("div", { class: "lr-val" }, h("span", { class: "muted small" }, label), h("b", {}, value));
+    const rooms = Object.entries(f.rooms ?? {}).sort((a, b) => b[1] - a[1]);
+    return s.card("weather-snowy-heavy", t.fc_title, [
+      h("div", { class: "hint" }, t.fc_hint),
+      h("div", { class: "lr-grid" },
+        val(t.fc_total, `${this.fmt(f.total_kwh, 1)} kWh`),
+        val(t.fc_peak, `${this.fmt(f.peak_w, 0)} W`),
+        val(t.fc_outdoor, `${this.fmt(f.min_outdoor, 1)} … ${this.fmt(f.max_outdoor, 1)} °C`)),
+      chart,
+      h("div", { class: "muted small fc-legend" }, h("span", { class: "fc-key bar" }), t.fc_bars, h("span", { class: "fc-key line" }), t.fc_line),
+      h("table", { class: "hl-ov fc-rooms" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, "kWh"), h("th", {}, t.fc_ua))),
+        h("tbody", {}, rooms.map(([rid, kwh]) => h("tr", {}, h("td", {}, s.roomName(rid)), h("td", { class: "n" }, this.fmt(kwh, 1)),
+          h("td", { class: "muted" }, t.fc_sources[f.sources?.[rid]] ?? ""))))),
+    ]);
+  }
+
+  hour(iso) {
+    return new Date(iso).toLocaleTimeString(this.s.hass.language, { hour: "2-digit", minute: "2-digit" });
+  }
+
   zones() {
     const t = this.t;
     const zones = (this._share?.zones ?? []).filter((z) => z.rooms.length > 1);
@@ -643,7 +694,8 @@ export class HeatLoadView {
         val(t.lr_capacity, `${this.fmt(l.capacity, 2)} kWh/K`),
         val(t.lr_tau, `${this.fmt(l.tau, 0)} h`, t.lr_tau_help),
         val(t.lr_gains, `${this.fmt(l.gains, 0)} W`, t.lr_gains_help),
-        l.open !== null && l.open !== undefined ? val(t.lr_open, `${this.fmt(l.open, 0)} W/K`, t.lr_open_help) : null));
+        l.open !== null && l.open !== undefined ? val(t.lr_open, `${this.fmt(l.open, 0)} W/K`, t.lr_open_help) : null,
+        l.person !== null && l.person !== undefined && l.occupied_h > 0 ? val(t.lr_person, `${this.fmt(l.person, 0)} W`, t.lr_person_help(this.fmt(l.occupied_h, 0))) : null));
       if (!sure) body.push(h("div", { class: "muted small" }, t.lr_prior(this.fmt(l.prior_ua, 1))));
     }
     body.push(h("div", { class: "hl-inline" }, h("button", { class: "chip", onclick: () => this.resetLearning(roomId) }, icon("restart"), t.lr_reset),

@@ -81,6 +81,7 @@ from .const import (
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
+    CONF_PRESENCE,
     CONF_PURIFIER,
     CONF_PV_BONUS,
     CONF_PV_EXPORT_THRESHOLD,
@@ -103,6 +104,7 @@ from .const import (
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
     CONF_VOC,
+    CONF_WEATHER,
     CONF_WINDOWS,
     CONTROL_ACTIVE,
     CONTROL_SHADOW,
@@ -122,6 +124,7 @@ from .const import (
     DEFAULT_REMINDER_LEVEL,
     DEFAULT_SETBACK_PRESET,
     DEFAULT_TARGET_HUMIDITY,
+    DOMAIN,
     EVENT_VENTILATION_REMINDER,
     HUMIDIFIER_DROPLET_SECONDS,
     MANUAL_HEAD,
@@ -149,8 +152,9 @@ from .control import (
     humidifier_calls,
     switch_calls,
 )
-from .core import actuation, air_quality, cop_model, psychro
+from .core import actuation, air_quality, cop_model, occupancy, psychro
 from .core import calibration as cal
+from .core import forecast as fc
 from .core import rc_model as rc
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
@@ -176,6 +180,8 @@ from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
+
+FORECAST_INTERVAL = timedelta(minutes=30)
 
 # Device keys that bring heat of their own into a room.
 HEAT_SOURCES = ("split", "radiator", "heater")
@@ -280,6 +286,11 @@ class RoomSnapshot:
     # Learned efficiency of the split (core/cop_model.py) and where the COP
     # in use comes from: "learned" or "estimated".
     cop_learned: dict[str, Any] | None = None
+    # Someone in the room (core/occupancy.py): None when there is no signal.
+    occupied: bool | None = None
+    forecast_source: str | None = None  # "learned" or "calculated" UA in the forecast
+    occupancy_source: str | None = None
+    co2_slope: float | None = None
     heat_pump_cop_source: str | None = None
 
     air_quality: air_quality.AirQualityResult | None = None
@@ -448,6 +459,8 @@ class HubSnapshot:
     radiator_model_coverage: float | None = None
     tariffs: Tariffs | None = None
     price_sources: dict[str, str] = field(default_factory=dict)
+    # Heat demand of the next 24 h from the weather forecast (core/forecast.py)
+    forecast: dict[str, Any] | None = None
 
 
 class ClimateMeshHub:
@@ -469,6 +482,9 @@ class ClimateMeshHub:
         self.flows: list[dict[str, Any]] = []
         self.snapshot = HubSnapshot()
         self.heat_pump_model = HeatPumpModel()
+        self.forecast_entries: list[dict[str, Any]] = []
+        self.forecast_fetched: datetime | None = None
+        self.forecast_error: str | None = None
         self.configuration: tuple = ()
         self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
@@ -554,7 +570,71 @@ class ClimateMeshHub:
                 timedelta(seconds=UPDATE_INTERVAL_SECONDS),
             )
         )
+        if self.outdoor.get(CONF_WEATHER):
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._async_refresh_forecast, FORECAST_INTERVAL
+                )
+            )
+            self.hass.async_create_background_task(
+                self._async_refresh_forecast(), f"{DOMAIN} forecast"
+            )
         self.async_evaluate()
+
+    async def _async_refresh_forecast(self, _now: datetime | None = None) -> None:
+        """Fetch the hourly forecast of the configured weather entity (read only)."""
+        entity = self.outdoor.get(CONF_WEATHER)
+        if not entity:
+            return
+        try:
+            response = await self.hass.services.async_call(
+                "weather",
+                "get_forecasts",
+                {"type": "hourly"},
+                target={"entity_id": entity},
+                blocking=True,
+                return_response=True,
+            )
+        except HomeAssistantError as err:
+            # Not every weather integration offers hourly forecasts.
+            self.forecast_error = str(err) or type(err).__name__
+            _LOGGER.debug("No hourly forecast from %s: %s", entity, err)
+            return
+        entries = ((response or {}).get(entity) or {}).get("forecast") or []
+        self.forecast_entries = list(entries)
+        self.forecast_fetched = dt_util.utcnow()
+        self.forecast_error = None if entries else "empty"
+        self.async_evaluate()
+
+    def _forecast_pass(self, now: datetime) -> None:
+        """Heat demand of the next hours, room by room, from the forecast."""
+        if not self.outdoor.get(CONF_WEATHER):
+            return
+        hours = fc.parse(self.forecast_entries, now)
+        loads = []
+        for rid, room in self.rooms.items():
+            snap = room.snapshot
+            learned = snap.learned or {}
+            calc = snap.heat_loss_now or snap.heat_loss_design
+            if learned.get("status") == rc.LEARNED:
+                ua, gains, source = learned["ua"], max(learned.get("gains") or 0.0, 0.0), "learned"
+            elif calc:
+                ua, gains, source = calc["h_outside"] + calc["h_ventilation"], 0.0, "calculated"
+            else:
+                continue  # no envelope entered and nothing learned yet
+            setpoint = snap.heat_setpoint or room.targets.effective_heat_setpoint
+            if setpoint is None:
+                continue
+            loads.append(fc.RoomLoad(rid, ua, setpoint, gains))
+            snap.forecast_source = source
+        out = fc.demand(hours, loads)
+        out["updated"] = self.forecast_fetched.isoformat() if self.forecast_fetched else None
+        out["error"] = self.forecast_error
+        out["weather"] = self.outdoor.get(CONF_WEATHER)
+        out["sources"] = {
+            rid: r.snapshot.forecast_source for rid, r in self.rooms.items() if rid in out["rooms"]
+        }
+        self.snapshot.forecast = out
 
     @callback
     def async_stop(self) -> None:
@@ -664,6 +744,7 @@ class ClimateMeshHub:
             window_open=snap.window_open or snap.exterior_door_open,
             door_open=self._open_doors(room.room_id),
             sun_up=sun is not None and sun.state == "above_horizon",
+            occupied=bool(snap.occupied),
             heater_available=heater_state is not None
             and heater_state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN),
             h_rooms=h_rooms,
@@ -754,6 +835,7 @@ class ClimateMeshHub:
             heat=heat,
             neighbours=neighbours,
             open_drive=open_drive,
+            occupied=1.0 if snap.occupied else 0.0,
             split_electric=split_electric,
             split_heat=split_heat,
             split_ideal=split_ideal,
@@ -1070,6 +1152,7 @@ class ClimateMeshHub:
         self._heat_load_pass()
         self._measurement_pass(now)
         self._learning_pass(now)
+        self._forecast_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()
@@ -1106,6 +1189,7 @@ class RoomController:
         self.control_mode = CONTROL_SHADOW
         # Heater command of a running heat-loss measurement; overrides the plan.
         self.measurement_cmd: cal.Command | None = None
+        self.occupancy_state = occupancy.new()
         self.split_trim = 0.0
         self.split_assist = False
         self._pv_export = False
@@ -1379,8 +1463,14 @@ class RoomController:
             snap.pm25_raw_level = int(air_quality.PM25.level(pm25))
             snap.pm25_ignored = True
             pm25 = None
+        co2 = _float(hass, self.sensors.get(CONF_CO2), now)
+        pst = hass.states.get(self.sensors.get(CONF_PRESENCE) or "")
+        presence = pst.state == STATE_ON if pst and pst.state in (STATE_ON, STATE_OFF) else None
+        occ = occupancy.step(self.occupancy_state, now.timestamp(), co2, presence)
+        snap.occupied, snap.occupancy_source = occ.occupied, occ.source
+        snap.co2_slope = None if occ.slope is None else round(occ.slope)
         snap.air_quality = air_quality.assess(
-            co2=_float(hass, self.sensors.get(CONF_CO2), now),
+            co2=co2,
             pm25=pm25,
             voc=_float(hass, self.sensors.get(CONF_VOC), now),
             radon=_float(hass, self.sensors.get(CONF_RADON), now),

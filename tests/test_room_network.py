@@ -474,3 +474,46 @@ async def test_learned_split_efficiency_replaces_the_default(
     hub.reset_cop(hub.rooms["gang"])
     assert "gang" not in hub.learning.cop
     assert hub.rooms["gang"].snapshot.cop_learned["samples"] == 0
+
+
+async def test_heat_demand_forecast(hass: HomeAssistant) -> None:
+    from homeassistant.core import ServiceCall, SupportsResponse
+    from homeassistant.util import dt as dt_util
+
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    calls = []
+
+    async def forecasts(call: ServiceCall):
+        calls.append(call)
+        hours = [
+            {"datetime": (start + timedelta(hours=i)).isoformat(), "temperature": -5.0 + i * 0.5}
+            for i in range(48)
+        ]
+        ids = call.data["entity_id"]
+        return {eid: {"forecast": hours} for eid in ([ids] if isinstance(ids, str) else ids)}
+
+    hass.services.async_register(
+        "weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY
+    )
+    _states(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    hub.heat_load.set_house(
+        {
+            "design_outdoor": -12,
+            "constructions": [{"id": "wall", "name": "Wand", "kind": "wall", "u": 1.2}],
+        }
+    )
+    hub.heat_load.set_room(
+        "bad",
+        {"area": 10, "height": 2.5, "elements": [{"id": "w", "construction": "wall", "area": 20}]},
+    )
+    hub.outdoor = {**hub.outdoor, "weather": "weather.home"}
+    await hub._async_refresh_forecast()
+    await hass.async_block_till_done()
+    assert calls and calls[0].data["type"] == "hourly"
+    out = hub.snapshot.forecast
+    assert len(out["hours"]) == 24
+    assert out["rooms"]["bad"] > 0 and "gang" not in out["rooms"]  # gang: no envelope
+    assert out["sources"]["bad"] == "calculated"
+    assert out["hours"][0]["power"] > out["hours"][-1]["power"]  # warming up

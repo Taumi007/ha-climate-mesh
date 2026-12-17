@@ -47,6 +47,13 @@ ROOM_BINARY_SENSORS: tuple[RoomBinaryDescription, ...] = (
         exists_fn=lambda r: r.hub.has_network,
     ),
     RoomBinaryDescription(
+        key="occupied",
+        device_class=BinarySensorDeviceClass.OCCUPANCY,
+        value_fn=lambda s: s.occupied,
+        attrs_fn=lambda s: {"source": s.occupancy_source, "co2_slope": s.co2_slope},
+        exists_fn=lambda r: bool(r.sensors.get("co2") or r.sensors.get("presence")),
+    ),
+    RoomBinaryDescription(
         key="mould_risk",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda s: s.mould_risk,

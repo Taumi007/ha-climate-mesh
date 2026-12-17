@@ -88,12 +88,15 @@ arbeitet mit ±5 % Band.
 | 2 | Aktive Steuerung Schlafzimmer: Split (Modus, Sollwert, Lüfterstufe, Nacht leise), Tado-Sollwert, Levoit, Dyson; Schalter Schatten/Aktiv pro Raum; Mindestlaufzeiten | **Beta** |
 | 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | **Beta** |
 | 4 | Raum-Netz: Kanten (Tür, offen, Treppe), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | **Beta** (Decke als Wärmekopplung folgt mit dem RC-Modell in Phase 5) |
-| 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | **Beta** RC-Modell je Raum (nur Anzeige), COP-Kurve (gelerntes η der Splits); Rest offen |
+| 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; Personenwärme (Belegung aus CO₂/Präsenzmelder); COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | **Beta** RC-Modell je Raum mit Personenwärme (nur Anzeige), COP-Kurve (gelerntes η der Splits); Rest offen |
 | 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | |
 | 7 | Lüftung & Luft: Einzellüfter (Zu-/Abluft, Paare), Radon im Keller (keine reine Abluft!), Luftreiniger bei Feinstaub außen, Differenzdruck | |
-| 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | |
+| 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | **Beta** Wärmebedarf der nächsten 24 h aus der stündlichen Vorhersage (Anzeige); Vorheizen, Sonne, Rest offen |
 | 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | **Beta** Co-Heating-Messung (Heizlüfter mit Hysterese); PID/Autotune offen |
 | 10 | Heizlast nach EN 12831 aus Hüllflächen als Startwert; Grundriss-Karte | **Beta** Heizlast-Editor; Grundriss-Karte offen |
+| 11 | Hydraulik-Check: reicht die Vorlauftemperatur (zu hoch / passt / zu niedrig, aus Ventilöffnungen und Raumbilanz), welche Heizkörper sind unterdimensioniert (nötige Leistung bei Auslegung gegen EN-442-Leistung bei aktuellem Vorlauf) – Vorschlag für die Heizkurve | |
+| 12 | Weitere Wärmeabgabe: Fußbodenheizung (träge, Estrich als Speicher, Vorlauf/Rücklauf je Kreis, Stellantriebe), Deckenheizung/-kühlung | |
+| 13 | Weitere Erzeuger: zentrale Wärmepumpe (Luft/Wasser, Sole/Wasser; COP über Vorlauf und Quelle, Sperrzeiten, Warmwasser-Vorrang), Pufferspeicher (Ladezustand aus Schichtfühlern, PV-Überschuss einspeichern), Solarthermie (Ertrag, Vorrang vor anderen Quellen) | |
 | UI | Panel in der Seitenleiste im Stil von ha-power-tree: Räume je Stockwerk, Raumblatt, Raumnetz; für die HA-App am iPhone | **Beta** (Grundriss-Karte folgt mit Phase 10) |
 
 ## Bekannte Konflikte im bestehenden Setup

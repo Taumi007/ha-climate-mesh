@@ -106,3 +106,44 @@ def test_learns_exchange_through_an_open_door() -> None:
     assert out["ua"] == pytest.approx(ua, rel=0.15)
     assert out["capacity"] == pytest.approx(capacity, rel=0.2)
     assert out["open"] == pytest.approx(h_open, rel=0.25)
+
+
+def test_learns_the_heat_of_a_person() -> None:
+    """Someone sleeps in the room on some nights: UA stays right, person ~90 W."""
+    rng = random.Random(7)
+    state = rc.new(ua_prior=40.0, area=14.0, now=0.0)
+    ua, capacity, person = 45.0, 1.4, 90.0
+    temp, now = 20.0, 0.0
+    for night in range(21):
+        for minute in range(10 * 60):
+            hours = minute / 60
+            outdoor = -1.0 + 2 * math.cos(hours / 10 * math.pi) - night % 4
+            heat = 900.0 if (minute // 90) % 2 == 0 else 0.0
+            there = 1.0 if night % 2 == 0 and 60 <= minute < 540 else 0.0
+            flow = ua * (outdoor - temp) + heat + person * there
+            temp += flow / (capacity * 1000.0) * STEP / 3600
+            now += STEP
+            x = rc.Inputs(round(temp + rng.gauss(0, 0.03), 1), outdoor, heat, occupied=there)
+            rc.step(state, now, x)
+        now += 14 * 3600
+    out = rc.summary(state)
+    assert out["status"] == rc.LEARNED
+    assert out["ua"] == pytest.approx(ua, rel=0.15)
+    assert out["person"] == pytest.approx(person, abs=45)
+    assert out["occupied_h"] > 40
+
+
+def test_upgrade_keeps_what_a_four_parameter_model_learned() -> None:
+    state = rc.new(ua_prior=40.0, area=15.0, now=0.0)
+    state["theta"] = state["theta"][:4]
+    state["P"] = [row[:4] for row in state["P"][:4]]
+    state["theta"][0] *= 1.3  # "learned" something
+    state["n"] = 30
+    state.pop("occupied_h")
+    learned_a = state["theta"][0]
+    assert rc.upgrade(state)
+    assert len(state["theta"]) == rc.PARAMS and len(state["P"]) == rc.PARAMS
+    assert all(len(row) == rc.PARAMS for row in state["P"])
+    assert state["theta"][0] == learned_a and state["n"] == 30
+    assert rc.summary(state)["person"] == pytest.approx(rc.PERSON_PRIOR, rel=0.01)
+    rc.step(state, 100.0, rc.Inputs(20.0, 0.0, 0.0))  # steps fine afterwards

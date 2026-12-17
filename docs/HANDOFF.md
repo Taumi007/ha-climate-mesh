@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.16 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.17 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf
@@ -82,7 +82,7 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.15: 154 Tests grün (+1 übersprungen: UI-Dump).
+Stand beta.17: 165 Tests grün (+1 übersprungen: UI-Dump).
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -198,12 +198,31 @@ per „Umschalttemperatur außen“ = 20 °C gesperrt, damit die Raummodelle ohn
 Split-Schätzung lernen. Originalwerte: Gang EG −7, Schlafzimmer −7,
 Gang OG −2 °C. Danach zurückstellen; ab dann lernt der COP.
 
+**Belegung (beta.17)**: `core/occupancy.py` – Präsenzmelder (Feld
+`sensors.presence`) oder CO₂: Steigung (EMA, τ 15 min) ≥ 25 ppm/h, oder
+≥ 670 ppm und nicht < −40 ppm/h. RC-Modell hat jetzt 5 Parameter
+(e = Personenwärme/C, Regressor Belegungsanteil, Startwert 90 W);
+`rc.upgrade` erweitert 4-Parameter-Zustände ohne Verlust. Messung pausiert
+bei Belegung (`pause: occupied`). Live haben nur Schlafzimmer und
+Gang Keller CO₂ – andere Räume ohne Signal lernen e nicht (bleibt beim
+Startwert, schadet nicht).
+
+**Wettervorhersage (beta.17)**: `core/forecast.py`, Hub holt
+`weather.get_forecasts` (hourly) alle 30 min, `_forecast_pass` rechnet je
+Raum UA·(Soll − T_a) − Gewinne. Sensor `heat_demand_forecast` mit
+Stundenwerten. Noch ohne Sonne/Zeitpläne; Grundlage für Vorheizen (Phase 8).
+
 Nächste Schritte (Vorschlag):
-1. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
+1. **Hydraulik-Check** (Phase 11): je Heizkörper nötige Leistung (gelerntes
+   UA × ΔT) gegen EN-442-Leistung bei Ventil 100 % und aktuellem Vorlauf →
+   unterdimensioniert; Vorlauf zu hoch/niedrig aus Ventilöffnungen.
+2. **Abtauerkennung** aus dem Leistungsverlauf (Shelly): periodische
    Einbrüche bei T_außen < ~5 °C.
-2. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
-3. Vorheizen/Prognose mit τ (Phase 8) und Kopplung je Verbindung (heat_share
-   Schritt 3).
+3. **Tado-Offset**: Tado-Innentemperatur gegen Raumsensor, gleitend.
+4. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
+   Kopplung je Verbindung (heat_share Schritt 3).
+5. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
+   zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
 
 ## Fahrplan (Rest)
 

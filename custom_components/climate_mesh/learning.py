@@ -61,7 +61,7 @@ class LearningStore:
         # Nothing learned yet: follow the prior (the envelope may come later).
         if (
             state is None
-            or len(state["theta"]) != rc.PARAMS  # an older model layout
+            or not rc.upgrade(state)  # an older model layout that cannot be kept
             or (state["n"] == 0 and state["prior"] != fresh["prior"])
         ):
             state = self.rooms[room_id] = fresh

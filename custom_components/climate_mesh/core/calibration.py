@@ -42,6 +42,7 @@ class Inputs:
     window_open: bool = False
     door_open: bool = False
     sun_up: bool = False
+    occupied: bool = False  # someone in the room: their heat would count as the heater's
     heater_available: bool = True
     # Calculated W/K to each neighbour room (heat-load editor), for the result.
     h_rooms: dict[str, float] = field(default_factory=dict)
@@ -147,6 +148,9 @@ def step(state: dict, now: float, x: Inputs) -> Command:
     if state["night_only"] and x.sun_up:
         state["pause"] = "sun"
         return Command(on, "measurement: waiting for the night (no sun)")
+    if x.occupied:
+        state["pause"] = "occupied"
+        return Command(on, "measurement paused: someone in the room")
     state["pause"] = None
     if dt:
         s = state["sums"]

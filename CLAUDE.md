@@ -7,7 +7,8 @@
   Entities are added with `config_subentry_id`.
 - Every decision must carry a human-readable reason (entity attribute).
 - A room in shadow mode (the default) never calls a device service; only the
-  ventilation reminder (a notification the user configured) is sent in any mode
+  ventilation reminder (a notification the user configured) is sent in any mode,
+  and the hub reads the hourly forecast (`weather.get_forecasts`, read only)
   (`tests/test_integration.py::test_no_service_calls_in_shadow_mode`). Device
   plans are pure functions in `core/actuation.py`; `control.py` executes them
   only for rooms in active mode.

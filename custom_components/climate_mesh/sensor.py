@@ -327,6 +327,15 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
             hub.radiator_temperatures_known and bool(hub.district.get("district_heating_power"))
         ),
     ),
+    HubSensorDescription(
+        key="heat_demand_forecast",
+        icon="mdi:weather-snowy-heavy",
+        native_unit_of_measurement="kWh",
+        suggested_display_precision=1,
+        value_fn=lambda s: s.forecast["total_kwh"] if s.forecast and s.forecast["hours"] else None,
+        attrs_fn=lambda s: s.forecast or {},
+        exists_fn=lambda hub: bool(hub.outdoor.get("weather")),
+    ),
     _price_sensor("electricity_price", "mdi:transmission-tower-import"),
     _price_sensor("feed_in_tariff", "mdi:transmission-tower-export"),
     _price_sensor("district_heat_price", "mdi:radiator"),

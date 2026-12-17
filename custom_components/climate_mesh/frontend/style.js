@@ -145,6 +145,14 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-ov th, .hl-ov td { padding-left: 6px; padding-right: 6px; }
 .hl-zones .hl-ov { width: auto; min-width: 60%; }
 .cop-bands { width: auto; min-width: 50%; margin-top: 8px; }
+.fc-chart { margin: 8px 0 4px; }
+.fc-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fc-key { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-left: 8px; }
+.fc-key.bar { background: var(--cm-heat); opacity: .75; }
+.fc-key.line { height: 2px; background: var(--primary-color); }
+.fc-rooms { width: auto; min-width: 50%; margin-top: 8px; }
+.fc-rooms th { text-align: left; }
+.fc-rooms th.n, .fc-rooms td.n { text-align: right; }
 .rad-list { width: 100%; }
 .rad-list th { text-align: left; }
 .rad-list th.n, .rad-list td.n { text-align: right; white-space: nowrap; }

@@ -1,12 +1,16 @@
 """Learned thermal model of a room (first-order RC model).
 
-    dT/dt = a · (T_out − T) + b · Q + c + d · Σ_open (T_n − T)
+    dT/dt = a · (T_out − T) + b · Q + c + d · Σ_open (T_n − T) + e · occupied
 
 * ``a`` (1/h) = UA / C: how fast the room follows the outside,
 * ``b`` (K/kWh) = 1 / C: how much a kWh of heat warms it,
 * ``c`` (K/h) = gains / C: what people and appliances add on average,
 * ``d`` (1/h) = H_open / C: air exchange with the neighbours through open
   connections (open doors, passages, stairs), per kelvin of difference.
+* ``e`` (K/h) = P_person / C: what someone in the room adds (``occupied``
+  is the share of the time the room was occupied, from presence or CO₂,
+  see ``core/occupancy.py``). Without it a person in a closed room would
+  look like a smaller heat loss.
 
 So UA = a / b (heat-loss coefficient, W/K), C = 1 / b (heat capacity,
 kWh/K), τ = 1 / a (time constant, h), H_open = d / b (W/K per open
@@ -50,7 +54,8 @@ MAX_SPREAD = 0.3  # relative standard deviation of UA for "learned"
 MIN_DELTA = 3.0  # K inside–outside: too little drive tells nothing about UA
 GAIN_PRIOR = 0.3  # K/h: spread of the gains term in the prior
 OPEN_PRIOR = 30.0  # W/K exchanged through one open connection, a start value
-PARAMS = 4
+PERSON_PRIOR = 90.0  # W a person gives off at rest, a start value
+PARAMS = 5
 DEFAULT_CAPACITY_M2 = 0.06  # kWh/(K·m²) effective heat capacity, a start value
 DEFAULT_UA = 30.0  # W/K when the room has no envelope entered
 SPLIT_RUNNING = 100.0  # W electric, mean over a half-hour: the split heated
@@ -66,6 +71,8 @@ class Inputs:
     neighbours: float = 0.0  # W through inner walls (+: into the room)
     # Σ (T_neighbour − T) over the open connections to other rooms, K.
     open_drive: float = 0.0
+    # 1 while someone is in the room, 0 when empty or unknown.
+    occupied: float = 0.0
     # The room's own split while heating (0 otherwise): electrical power, the
     # heat assumed from it (part of ``heat``), and electrical power × the
     # ideal (Carnot) COP, all W.
@@ -82,12 +89,13 @@ def new(ua_prior: float | None, area: float | None, now: float) -> dict:
     capacity = max((area or 0.0) * DEFAULT_CAPACITY_M2, 0.3)  # kWh/K
     a, b = ua / 1000.0 / capacity, 1.0 / capacity
     d = OPEN_PRIOR / 1000.0 / capacity
+    e = PERSON_PRIOR / 1000.0 / capacity
     # Prior spread: a factor of about two either way on UA and C, wide on
     # the air exchange (anything from a crack to a wide stairwell).
-    var = [(a * 0.8) ** 2, (b * 0.8) ** 2, GAIN_PRIOR**2, (d * 1.5) ** 2]
+    var = [(a * 0.8) ** 2, (b * 0.8) ** 2, GAIN_PRIOR**2, (d * 1.5) ** 2, (e * 1.0) ** 2]
     k = range(PARAMS)
     return {
-        "theta": [a, b, 0.0, d],
+        "theta": [a, b, 0.0, d, e],
         "P": [[var[i] / NOISE**2 if i == j else 0.0 for j in k] for i in k],
         "n": 0,
         "since": now,
@@ -97,7 +105,30 @@ def new(ua_prior: float | None, area: float | None, now: float) -> dict:
         "last": None,
         "skip": None,
         "resid": NOISE**2,
+        "occupied_h": 0.0,
     }
+
+
+def upgrade(state: dict) -> bool:
+    """Bring a learner saved with four parameters (no person term) up to date.
+
+    The fifth parameter starts at its prior and uncorrelated with the rest,
+    so what the room learned so far is kept. False when it cannot be.
+    """
+    if len(state["theta"]) == PARAMS:
+        return True
+    if len(state["theta"]) != 4:
+        return False
+    capacity = state["prior"]["capacity"]
+    e = PERSON_PRIOR / 1000.0 / capacity
+    state["theta"].append(e)
+    for row in state["P"]:
+        row.append(0.0)
+    state["P"].append([0.0] * 4 + [e**2 / NOISE**2])
+    state.setdefault("occupied_h", 0.0)
+    if state.get("acc") is not None and "oc" not in state["acc"]:
+        state["acc"] = state["prev"] = None
+    return True
 
 
 def step(state: dict, now: float, x: Inputs) -> bool:
@@ -112,7 +143,7 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         state["acc"] = state["prev"] = None
         return False
     acc = state["acc"]
-    if acc is None or "se" not in acc:  # "se" missing: saved by an older version
+    if acc is None or "oc" not in acc:  # missing keys: saved by an older version
         acc = state["acc"] = _acc(last)
     dt = now - last
     acc["span"] += dt
@@ -120,17 +151,18 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     acc["out"] += x.outdoor * dt  # type: ignore[operator]
     acc["q"] += (x.heat + x.neighbours) * dt  # type: ignore[operator]
     acc["o"] += x.open_drive * dt
+    acc["oc"] += x.occupied * dt
     acc["se"] += x.split_electric * dt
     acc["sh"] += x.split_heat * dt
     acc["si"] += x.split_ideal * dt
     if acc["span"] < INTERVAL:
         return False
     span = acc["span"]
-    mean = {k: acc[k] / span for k in ("in", "out", "q", "o", "se", "sh", "si")}
+    mean = {k: acc[k] / span for k in KEYS}
     mean["h"] = span / 3600.0
     state["acc"] = _acc(now)
     prev, state["prev"] = state.get("prev"), mean
-    if prev is None or "se" not in prev:  # "se": a chain from an older layout
+    if prev is None or "oc" not in prev:  # a chain from an older layout
         return False
     pair = {k: (prev[k] + mean[k]) / 2 for k in mean}
     hours = pair["h"]
@@ -141,14 +173,15 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         return False
     if abs(drive) < MIN_DELTA:
         return False
-    _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"]], y)
+    _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"], pair["oc"]], y)
+    state["occupied_h"] = state.get("occupied_h", 0.0) + pair["oc"] * hours
     return True
 
 
 def _cop_sample(state: dict, pair: dict, y: float, drive: float) -> dict:
     """What the split delivered over a half-hour pair, from the learned model."""
-    a, b, c, d = state["theta"]
-    total = (y - a * drive - c - d * pair["o"]) / b * 1000.0  # W the room took in
+    a, b, c, d, e = state["theta"]
+    total = (y - a * drive - c - d * pair["o"] - e * pair["oc"]) / b * 1000.0  # W taken in
     other = pair["q"] - pair["sh"]  # radiator, heater, neighbours through walls
     return {
         "heat": total - other,
@@ -165,9 +198,11 @@ def take_cop_sample(state: dict) -> dict | None:
     return state.pop("cop_sample", None)
 
 
+KEYS = ("in", "out", "q", "o", "oc", "se", "sh", "si")
+
+
 def _acc(start: float) -> dict:
-    keys = ("in", "out", "q", "o", "se", "sh", "si")
-    return {"start": start, "span": 0.0, **dict.fromkeys(keys, 0.0)}
+    return {"start": start, "span": 0.0, **dict.fromkeys(KEYS, 0.0)}
 
 
 def _skip(x: Inputs) -> str | None:
@@ -196,7 +231,7 @@ def _update(state: dict, phi: list[float], y: float) -> None:
 
 def summary(state: dict) -> dict:
     """UA, heat capacity, time constant and gains with their spread."""
-    a, b, c, d = state["theta"]
+    a, b, c, d, e = state["theta"]
     p, n = state["P"], state["n"]
     sigma2 = max(state.get("resid", NOISE**2), (NOISE / 3) ** 2)
     out: dict = {
@@ -211,6 +246,8 @@ def summary(state: dict) -> dict:
         "tau": None,
         "gains": None,
         "open": None,
+        "person": None,
+        "occupied_h": round(state.get("occupied_h", 0.0), 1),
     }
     if a <= 0 or b <= 0:
         return out
@@ -226,6 +263,7 @@ def summary(state: dict) -> dict:
         tau=round(1.0 / a, 1),
         gains=round(c / b * 1000.0),
         open=round(d / b * 1000.0, 1),
+        person=round(e / b * 1000.0),
     )
     if n >= MIN_SAMPLES and spread <= MAX_SPREAD:
         out["status"] = LEARNED

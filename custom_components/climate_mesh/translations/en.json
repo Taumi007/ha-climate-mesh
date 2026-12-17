@@ -175,12 +175,14 @@
                 "co2": "CO₂",
                 "pm25": "PM2.5",
                 "voc": "VOC index",
-                "radon": "Radon"
+                "radon": "Radon",
+                "presence": "Presence sensor"
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
-                "voc": "Thresholds follow Dyson's 0–10 index."
+                "voc": "Thresholds follow Dyson's 0–10 index.",
+                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used."
               }
             },
             "openings": {
@@ -287,12 +289,14 @@
                 "co2": "CO₂",
                 "pm25": "PM2.5",
                 "voc": "VOC index",
-                "radon": "Radon"
+                "radon": "Radon",
+                "presence": "Presence sensor"
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
-                "voc": "Thresholds follow Dyson's 0–10 index."
+                "voc": "Thresholds follow Dyson's 0–10 index.",
+                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used."
               }
             },
             "openings": {
@@ -475,6 +479,9 @@
       },
       "draught": {
         "name": "Draught"
+      },
+      "occupied": {
+        "name": "Occupied"
       }
     },
     "sensor": {
@@ -569,6 +576,9 @@
       },
       "district_heat_price": {
         "name": "District heat price"
+      },
+      "heat_demand_forecast": {
+        "name": "Heat demand next 24 h"
       }
     },
     "select": {

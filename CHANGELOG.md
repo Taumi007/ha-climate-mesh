@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0-beta.17
+
+- **Belegung je Raum**: neuer Binärsensor „Belegt“ aus einem optionalen
+  Präsenzmelder (neues Feld bei den Sensoren) oder dem CO₂-Verlauf (steigt
+  deutlich, oder hoch und fällt nicht). Gibt es weder noch, bleibt er
+  unbekannt.
+- **Personenwärme im Raummodell**: eine Person im geschlossenen Raum gibt
+  ~80–100 W ab und sah bisher wie ein kleinerer Wärmeverlust aus. Das Modell
+  lernt sie jetzt als fünften Wert („Wärme einer Person“, Startwert 90 W),
+  sobald ein Belegungssignal da ist; UA und C bleiben dadurch unverzerrt.
+  Bereits Gelerntes wird übernommen. Die COP-Schätzung zieht sie ebenfalls ab.
+- Die **Wärmeverlust-Messung pausiert**, solange jemand im Raum ist.
+- **Wettervorhersage**: der Hub holt alle 30 Minuten die stündliche
+  Vorhersage der Wetter-Entität (nur lesend) und rechnet den Wärmebedarf der
+  nächsten 24 Stunden je Raum und fürs Haus (gelernter Wärmeverlust, sonst
+  berechneter; abzüglich gelernter Gewinne; ohne Sonne). Neuer Sensor
+  „Wärmebedarf nächste 24 h“ (kWh, stündliche Werte als Attribute), Karte in
+  der Heizlast-Übersicht mit Verlauf und kWh je Raum.
+- Fahrplan ergänzt: Hydraulik-Check (Vorlauf, unterdimensionierte
+  Heizkörper), Fußboden- und Deckenheizung, zentrale Wärmepumpe,
+  Pufferspeicher, Solarthermie.
+
 ## 0.6.0-beta.16
 
 - Einstellungen → Fernwärme: **Liste aller Heizkörper** mit Typ, Baulänge ×

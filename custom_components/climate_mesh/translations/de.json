@@ -175,12 +175,14 @@
                 "co2": "CO₂",
                 "pm25": "PM2.5",
                 "voc": "VOC-Index",
-                "radon": "Radon"
+                "radon": "Radon",
+                "presence": "Präsenzmelder"
               },
               "data_description": {
                 "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "humidity_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
-                "voc": "Schwellen nach dem Dyson-Index 0–10."
+                "voc": "Schwellen nach dem Dyson-Index 0–10.",
+                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt."
               }
             },
             "openings": {
@@ -287,12 +289,14 @@
                 "co2": "CO₂",
                 "pm25": "PM2.5",
                 "voc": "VOC-Index",
-                "radon": "Radon"
+                "radon": "Radon",
+                "presence": "Präsenzmelder"
               },
               "data_description": {
                 "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "humidity_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
-                "voc": "Schwellen nach dem Dyson-Index 0–10."
+                "voc": "Schwellen nach dem Dyson-Index 0–10.",
+                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt."
               }
             },
             "openings": {
@@ -475,6 +479,9 @@
       },
       "draught": {
         "name": "Durchzug"
+      },
+      "occupied": {
+        "name": "Belegt"
       }
     },
     "sensor": {
@@ -569,6 +576,9 @@
       },
       "district_heat_price": {
         "name": "Fernwärmepreis"
+      },
+      "heat_demand_forecast": {
+        "name": "Wärmebedarf nächste 24 h"
       }
     },
     "select": {

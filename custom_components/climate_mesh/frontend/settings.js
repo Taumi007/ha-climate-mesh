@@ -30,7 +30,7 @@ const LAYOUT_ICON = { auto: "view-dashboard-variant-outline", side: "page-layout
 const PARTS = [
   { key: "sensors", icon: "thermometer", sec: "sensors", fixed: true,
     fields: ["temperature", "humidity"],
-    extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon"] },
+    extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon", "presence"] },
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
   { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "nominal_power", "exponent", "manual_valve"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },

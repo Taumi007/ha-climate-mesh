@@ -93,3 +93,17 @@ def test_weak_heater_aborts() -> None:
     _run(state, 12)
     assert state["phase"] == cal.ABORTED
     assert state["reason"] == "target_not_reached"
+
+
+def test_someone_in_the_room_pauses_the_measurement() -> None:
+    state = cal.new(20.0, 0.0, settle_h=1, measure_h=4, night_only=False)
+    now, t_in = _run(state, 7)
+    assert state["phase"] == cal.MEASURE
+    before = state["sums"]["seconds"]
+
+    def person(at, x):
+        x.occupied = True
+
+    _run(state, 1, start=now, t_in=t_in, extra=person)
+    assert state["sums"]["seconds"] == before
+    assert state["pause"] == "occupied"
