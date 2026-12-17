@@ -994,7 +994,7 @@ export class HeatLoadView {
           this.change();
         } }, icon("close")));
     });
-    // Walls first, each followed by its windows and doors and a row to add more.
+    // Windows and doors that sit in one of the room's walls.
     const openings = cons.filter((c) => c.kind === "window" || c.kind === "door");
     const addOpening = (wall, c) => {
       const el = { id: newId("e"), construction: c.id, within: wall.id, adjacent: wall.adjacent ?? "outside" };
@@ -1002,16 +1002,61 @@ export class HeatLoadView {
       d.elements.splice(d.elements.indexOf(wall) + 1 + d.elements.filter((o) => o.within === wall.id).length, 0, el);
       this.change();
     };
-    const ordered = [];
-    d.elements.forEach((e, i) => {
-      if (e.within && byId.has(e.within)) return;
-      ordered.push(rows[i]);
-      d.elements.forEach((o, j) => { if (o.within === e.id) ordered.push(rows[j]); });
-      if (walls.includes(e) && openings.length && (e.adjacent ?? "outside") !== "room") {
-        ordered.push(h("div", { class: "hl-addopen" }, h("span", { class: "muted small" }, t.hl_in_wall_add),
-          openings.map((c) => h("button", { class: "chip small", onclick: () => addOpening(e, c) }, icon(KIND_ICON[c.kind]), c.name))));
+    const kindOf = (e) => this.construction(e.construction)?.kind ?? "wall";
+    const lossOf = (list) => list.reduce((sum, e) => sum + (results[e.id]?.loss ?? 0), 0);
+    const head = h("div", { class: "hl-el head" }, [t.hl_construction, t.hl_label, t.hl_size, t.hl_adjacent, t.hl_within, t.hl_loss_design, ""].map((c) => h("span", {}, c)));
+    const view = this.elementView ?? "wall";
+    const groups = [];
+    if (view === "wall") {
+      this.collapsed ??= new Set();
+      const inWall = (w) => d.elements.filter((o) => o.within === w.id);
+      for (const w of walls) {
+        const kids = inWall(w);
+        const open = !this.collapsed.has(w.id);
+        const toggle = () => { open ? this.collapsed.add(w.id) : this.collapsed.delete(w.id); this.s.rerender(); };
+        const adj = w.adjacent === "room" ? s.cfg.rooms.find((r) => r.id === w.room)?.name : t.hl_adj[w.adjacent ?? "outside"];
+        const pick = openings.length ? h("select", { class: "text hl-addsel", onchange: (ev) => {
+          const c = openings.find((o) => o.id === ev.target.value);
+          ev.target.value = "";
+          if (c) addOpening(w, c);
+        } },
+        h("option", { value: "" }, t.hl_in_wall_add),
+        ["window", "door"].map((k) => {
+          const list = openings.filter((c) => c.kind === k);
+          return list.length ? h("optgroup", { label: t.hl_kinds[k] }, list.map((c) => h("option", { value: c.id }, c.name))) : null;
+        })) : null;
+        groups.push(h("div", { class: `hl-wall ${open ? "open" : ""}` },
+          h("div", { class: "hl-wall-h" },
+            h("button", { class: "hl-wall-t", "aria-expanded": String(open), onclick: toggle },
+              icon(open ? "chevron-down" : "chevron-right"),
+              h("b", {}, w.name || this.construction(w.construction)?.name || t.hl_kinds.wall),
+              h("span", { class: "muted small" }, [adj, kids.length ? t.hl_openings_n(kids.length) : null].filter(Boolean).join(" · "))),
+            h("b", { class: "hl-wall-loss" }, results[w.id] ? this.W(lossOf([w, ...kids])) : "")),
+          open ? h("div", { class: "hl-wall-b" },
+            rows[d.elements.indexOf(w)],
+            kids.map((o) => rows[d.elements.indexOf(o)]),
+            pick ? h("div", { class: "hl-addopen" }, icon("plus"), pick) : null) : null));
       }
-    });
+      const rest = d.elements.filter((e) => !walls.includes(e) && !(e.within && byId.has(e.within)));
+      if (rest.length) {
+        groups.push(h("div", { class: "hl-wall open other" },
+          h("div", { class: "hl-wall-h" }, h("span", { class: "hl-wall-t" }, h("b", {}, t.hl_other_elements)),
+            h("b", { class: "hl-wall-loss" }, this.preview ? this.W(lossOf(rest)) : "")),
+          h("div", { class: "hl-wall-b" }, rest.map((e) => rows[d.elements.indexOf(e)]))));
+      }
+    } else {
+      for (const k of KINDS) {
+        const list = d.elements.filter((e) => kindOf(e) === k);
+        if (!list.length) continue;
+        groups.push(h("div", { class: "hl-wall open" },
+          h("div", { class: "hl-wall-h" }, h("span", { class: "hl-wall-t" }, icon(KIND_ICON[k]), h("b", {}, t.hl_kinds_pl[k]), h("span", { class: "muted small" }, String(list.length))),
+            h("b", { class: "hl-wall-loss" }, this.preview ? this.W(lossOf(list)) : "")),
+          h("div", { class: "hl-wall-b" }, list.map((e) => rows[d.elements.indexOf(e)]))));
+      }
+    }
+    const switcher = h("div", { class: "chips hl-view" },
+      [["wall", "wall", t.hl_view_wall], ["kind", "format-list-group", t.hl_view_kind]].map(([v, ic, label]) =>
+        h("button", { class: `chip ${view === v ? "on" : ""}`, "aria-pressed": String(view === v), onclick: () => { this.elementView = v; this.s.rerender(); } }, icon(ic), label)));
     const add = (kind) => {
       const c = cons.find((x) => x.kind === kind);
       if (!c) return;
@@ -1021,9 +1066,8 @@ export class HeatLoadView {
     };
     return s.card("wall", t.hl_elements, [
       h("div", { class: "hint" }, t.hl_elements_hint),
-      rows.length ? h("div", { class: "hl-els" },
-        h("div", { class: "hl-el head" }, [t.hl_construction, t.hl_label, t.hl_size, t.hl_adjacent, t.hl_within, t.hl_loss_design, ""].map((c) => h("span", {}, c))),
-        ordered) : null,
+      rows.length ? switcher : null,
+      rows.length ? h("div", { class: `hl-els ${view}` }, head, groups) : null,
       h("div", { class: "chips" }, KINDS.map((k) => h("button", { class: "chip", disabled: !cons.some((c) => c.kind === k), onclick: () => add(k) }, icon("plus"), t.hl_kinds[k]))),
     ]);
   }
