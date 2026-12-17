@@ -423,23 +423,24 @@ async def test_defrost_detection(hass: HomeAssistant, freezer) -> None:
     hub = entry.runtime_data
     room = next(iter(hub.rooms.values()))
 
-    def power(watts: float, seconds: float) -> None:
+    async def power(watts: float, seconds: float) -> None:
         for _ in range(int(seconds // 6)):
             hass.states.async_set(
                 "sensor.bedroom_split_power", str(watts), {"unit_of_measurement": "W"}
             )
+            await hass.async_block_till_done()  # evaluated at this reading's time
             freezer.tick(6)
             # a new value each time so the state machine sees an update
             watts += 0.1
 
-    power(1300, 900)  # running and warm
-    power(80, 60)  # valve switches over
-    power(600, 120)  # reversed cycle
+    await power(1300, 900)  # running and warm
+    await power(80, 60)  # valve switches over
+    await power(600, 120)  # reversed cycle
     await hass.async_block_till_done()
     assert room.snapshot.defrosting is True
     assert room.snapshot.heat_pump_thermal_power == 0.0
-    power(6, 60)  # switches back
-    power(1200, 120)
+    await power(6, 60)  # switches back
+    await power(1200, 120)
     await hass.async_block_till_done()
     assert room.snapshot.defrosting is False
     assert room.snapshot.heat_pump_thermal_power > 1200
