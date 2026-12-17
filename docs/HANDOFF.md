@@ -1,4 +1,4 @@
-# Übergabe – Stand 0.6.0-beta.15 (Dezember 2026)
+# Übergabe – Stand 0.6.0-beta.16 (Dezember 2026)
 
 Zum Weitermachen in einer neuen Sitzung (anderes Konto, neuer Container).
 Zuerst lesen: `CLAUDE.md` (Regeln), dann diese Datei, dann bei Bedarf

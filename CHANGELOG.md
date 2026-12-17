@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0-beta.16
+
+- Einstellungen → Fernwärme: **Liste aller Heizkörper** mit Typ, Baulänge ×
+  Bauhöhe, Nennleistung, aktueller Ventilöffnung (✋ = von Hand gestellt),
+  daraus berechneter Leistung und Anteil an der Summe aller Heizkörper; dazu
+  der Vergleich mit dem Wärmezähler. Aktualisiert sich live; Klick auf den
+  Raum öffnet ihn.
+- Heizkörper: neue optionale Felder Typ, Bauhöhe und Baulänge (mm). Der
+  Heizkörper-Assistent trägt sie beim Übernehmen ein (nur bei „aus Typ und
+  Größe“) und startet mit den gespeicherten Werten. Sie dienen nur der
+  Übersicht und ändern keine Berechnung.
+
 ## 0.6.0-beta.15
 
 - **Gelernte Effizienz der Split-Klimas** (Phase 5, COP-Kurve): sobald das

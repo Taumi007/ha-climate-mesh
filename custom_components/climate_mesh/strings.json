@@ -214,13 +214,19 @@
                 "valve": "Valve opening",
                 "nominal_power": "Nominal power",
                 "exponent": "Radiator exponent",
-                "manual_valve": "Radiator without thermostat"
+                "manual_valve": "Radiator without thermostat",
+                "type": "Radiator type",
+                "height": "Height",
+                "length": "Length"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others.",
-                "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel."
+                "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",
+                "type": "Only for the overview; the radiator assistant fills it in.",
+                "height": "Overall height in mm (only for the overview).",
+                "length": "Overall length in mm, width for a towel radiator (only for the overview)."
               }
             },
             "electric_heater": {
@@ -320,13 +326,19 @@
                 "valve": "Valve opening",
                 "nominal_power": "Nominal power",
                 "exponent": "Radiator exponent",
-                "manual_valve": "Radiator without thermostat"
+                "manual_valve": "Radiator without thermostat",
+                "type": "Radiator type",
+                "height": "Height",
+                "length": "Length"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others.",
-                "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel."
+                "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",
+                "type": "Only for the overview; the radiator assistant fills it in.",
+                "height": "Overall height in mm (only for the overview).",
+                "length": "Overall length in mm, width for a towel radiator (only for the overview)."
               }
             },
             "electric_heater": {
@@ -621,6 +633,18 @@
       "options": {
         "valve": "Valve (opening in %)",
         "thermostat_head": "Thermostatic head (level * / 1–5)"
+      }
+    },
+    "radiator_type": {
+      "options": {
+        "10": "Type 10",
+        "11": "Type 11",
+        "20": "Type 20",
+        "21": "Type 21",
+        "22": "Type 22",
+        "33": "Type 33",
+        "sections": "Sectional radiator",
+        "towel": "Towel radiator"
       }
     }
   }

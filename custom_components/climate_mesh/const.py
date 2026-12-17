@@ -91,6 +91,11 @@ CONF_RAD_VALVE: Final = "valve"
 CONF_RAD_NOMINAL_POWER: Final = "nominal_power"
 CONF_RAD_EXPONENT: Final = "exponent"
 CONF_RAD_MANUAL: Final = "manual_valve"
+# Type and size, as the radiator assistant took them (shown in the panel's list)
+CONF_RAD_TYPE: Final = "type"
+CONF_RAD_HEIGHT: Final = "height"
+CONF_RAD_LENGTH: Final = "length"
+RADIATOR_TYPES: Final = ["10", "11", "20", "21", "22", "33", "sections", "towel"]
 MANUAL_VALVE: Final = "valve"
 MANUAL_HEAD: Final = "thermostat_head"
 

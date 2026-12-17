@@ -95,7 +95,8 @@ export function ratedFromDataSheet(v) {
 export function openRadiatorAssistant(panel, current, apply) {
   const t = panel.t;
   const fmt = panel.fmt;
-  const v = { mode: "shape", type: "22", height: 600, length: 1000, width: 600, depth: 160, sections: 10,
+  const v = { mode: "shape", type: current.type ?? "22", height: current.height ?? 600, length: current.length ?? 1000,
+    width: current.type === "towel" ? (current.length ?? 600) : 600, depth: 160, sections: 10,
     power: current.nominal_power ?? "", flow: 55, ret: 45, room: 20, exponent: current.exponent ?? 1.3 };
   const body = h("div", { class: "section" });
   const result = () => (v.mode === "shape" ? ratedFromShape(v) : ratedFromDataSheet(v));
@@ -111,7 +112,10 @@ export function openRadiatorAssistant(panel, current, apply) {
       h("div", {}, h("span", { class: "muted" }, t.ra_result), h("b", {}, r ? fmt(Math.round(r.power / 10) * 10, 0, " W") : "–"),
         r ? h("span", { class: "muted small" }, ` · n ${fmt(r.exponent, 2)}`) : null),
       h("button", { class: "chip act primary", disabled: !r, onclick: () => {
-        apply({ power: Math.round(r.power / 10) * 10, exponent: Math.round(r.exponent * 100) / 100 });
+        const size = v.mode !== "shape" ? {}
+          : { type: v.type, height: Number(v.height) || null,
+            length: PANELS[v.type] ? Number(v.length) || null : v.type === "towel" ? Number(v.width) || null : null };
+        apply({ power: Math.round(r.power / 10) * 10, exponent: Math.round(r.exponent * 100) / 100, ...size });
         panel.select(null);
       } }, icon("check"), t.ra_apply));
   };

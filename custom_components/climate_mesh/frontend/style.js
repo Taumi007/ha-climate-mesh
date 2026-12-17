@@ -145,6 +145,11 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-ov th, .hl-ov td { padding-left: 6px; padding-right: 6px; }
 .hl-zones .hl-ov { width: auto; min-width: 60%; }
 .cop-bands { width: auto; min-width: 50%; margin-top: 8px; }
+.rad-list { width: 100%; }
+.rad-list th { text-align: left; }
+.rad-list th.n, .rad-list td.n { text-align: right; white-space: nowrap; }
+.rad-list tfoot td { border-top: 1px solid var(--cm-div); }
+.rad-list a.link { cursor: pointer; color: var(--primary-color); }
 .hl-ov th.grp { text-align: center; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; border-bottom: 2px solid var(--cm-div); padding-bottom: 4px; --mdc-icon-size: 14px; }
 .hl-ov th.grp .ico { margin-right: 4px; vertical-align: -2px; }
 .hl-ov th.grp.calc { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }

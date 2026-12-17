@@ -69,8 +69,11 @@ from .const import (
     CONF_QUIET_START,
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
+    CONF_RAD_HEIGHT,
+    CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_TYPE,
     CONF_RAD_VALVE,
     CONF_RADON,
     CONF_REMINDER_INTERVAL,
@@ -104,6 +107,7 @@ from .const import (
     MANUAL_VALVE,
     NAME,
     OUTSIDE,
+    RADIATOR_TYPES,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
@@ -181,6 +185,18 @@ def validate_hub(data: Mapping[str, Any]) -> dict[str, str]:
     if service and not SERVICE_PATTERN.match(service.strip()):
         errors[SECTION_NOTIFICATIONS] = "invalid_service"
     return errors
+
+
+def _mm() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=100,
+            max=4000,
+            step=10,
+            unit_of_measurement="mm",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
 
 
 def _opt(key: str, defaults: Mapping[str, Any]) -> vol.Optional:
@@ -428,6 +444,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 vol.Optional(
                     CONF_RAD_MANUAL, default=rad.get(CONF_RAD_MANUAL, MANUAL_VALVE)
                 ): _choice([MANUAL_VALVE, MANUAL_HEAD], CONF_RAD_MANUAL),
+                _opt(CONF_RAD_TYPE, rad): _choice(RADIATOR_TYPES, "radiator_type"),
+                _opt(CONF_RAD_HEIGHT, rad): _mm(),
+                _opt(CONF_RAD_LENGTH, rad): _mm(),
             }
         ),
         {"collapsed": True},
