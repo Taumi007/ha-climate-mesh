@@ -305,6 +305,8 @@ class ClimateMeshPanel extends HTMLElement {
       cooling ? h("span", { class: "chip cool" }, icon("snowflake"), `${cooling} ${t.cooling}`) : null,
       windows ? h("span", { class: "chip warn" }, icon("window-open-variant"), `${windows} ${t.window_open}`) : null,
       h("span", { class: "chip" }, icon("robot-outline"), `${active}/${all.length} ${t.active}`)));
+    const balance = this.balanceCard();
+    if (balance) out.push(balance);
     const groups = [...this.desc.floors.map((f) => ({ id: f.id, name: f.name })), { id: null, name: t.no_floor }];
     for (const g of groups) {
       const rooms = this.desc.rooms.filter((r) => (r.floor ?? null) === g.id).sort((a, b) => a.name.localeCompare(b.name));
@@ -314,6 +316,42 @@ class ClimateMeshPanel extends HTMLElement {
         h("div", { class: "grid" }, rooms.map((r) => this.tile(r, infos.get(r.id))))));
     }
     return out;
+  }
+
+  // Heat sources, the house's heat loss and the balance (sensor heat_balance).
+  balanceCard() {
+    const t = this.t;
+    const fmt = this.fmt;
+    const ent = this.desc.hub?.heat_balance;
+    const st = ent && this.hass.states[ent];
+    if (!st) return null;
+    const a = st.attributes;
+    const w = (v) => powerText(fmt, v);
+    const row = (ico, label, value, sub, cls = "") =>
+      h("div", { class: `bl-row ${cls}` }, icon(ico),
+        h("div", { class: "txt" }, h("span", {}, label), sub ? h("span", { class: "sub" }, sub) : null),
+        h("span", { class: "val" }, value));
+    const rows = [];
+    if (a.district?.power !== null && a.district?.power !== undefined) {
+      rows.push(row("radiator", t.bl_district, w(a.district.power),
+        a.district.source === "meter" ? t.bl_meter(w(a.district.radiators)) : t.bl_model));
+    }
+    const hp = a.heat_pump ?? {};
+    if (hp.heat !== null && hp.heat !== undefined) {
+      const sub = [hp.electric !== null ? t.bl_electric(w(hp.electric)) : null, hp.cop ? `COP ${fmt(hp.cop, 1)}` : null].filter(Boolean).join(" · ");
+      rows.push(row("air-conditioner", t.bl_split, w(hp.heat), sub));
+    }
+    if (hp.cooling) rows.push(row("snowflake", t.bl_cooling, w(hp.cooling)));
+    if (a.heater?.power !== null && a.heater?.power !== undefined) rows.push(row("heat-wave", t.bl_heater, w(a.heater.power)));
+    rows.push(row("sigma", t.bl_supply, w(a.supply), null, "sum"));
+    rows.push(row("home-thermometer-outline", t.bl_loss, w(a.loss), a.missing?.length ? t.bl_missing(a.missing.length) : null));
+    const net = a.balance;
+    const cls = net === null || net === undefined ? "" : Math.abs(net) < (a.loss || 0) * 0.1 ? "ok" : net > 0 ? "plus" : "minus";
+    rows.push(row("scale-balance", t.bl_balance, net === null || net === undefined ? "–" : (net > 0 ? "+" : "") + w(net), null, `sum ${cls}`));
+    return h("button", { class: "balance", onclick: () => moreInfo(this, ent) },
+      h("div", { class: "bl-head" }, t.bl_title),
+      ...rows,
+      h("div", { class: "bl-reason" }, t.bl_reason[cls] ?? ""));
   }
 
   tile(room, info) {

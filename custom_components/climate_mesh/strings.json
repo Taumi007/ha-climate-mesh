@@ -609,6 +609,9 @@
       },
       "required_flow_temperature": {
         "name": "Required flow temperature"
+      },
+      "heat_balance": {
+        "name": "Heat balance"
       }
     },
     "select": {

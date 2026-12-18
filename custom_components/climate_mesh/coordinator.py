@@ -159,6 +159,7 @@ from .control import (
     switch_calls,
 )
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
+from .core import balance as bal
 from .core import calibration as cal
 from .core import defrost as df
 from .core import forecast as fc
@@ -512,6 +513,8 @@ class HubSnapshot:
     hydraulics: dict[str, Any] | None = None
     # Faults of the radiator circuit (core/faults.py).
     faults: list[dict[str, Any]] = field(default_factory=list)
+    # Heat sources against the house's heat loss (core/balance.py).
+    balance: dict[str, Any] | None = None
 
 
 class ClimateMeshHub:
@@ -739,6 +742,22 @@ class ClimateMeshHub:
         weight = 1.0 - math.exp(-max(t - at, 0.0) / OUTDOOR_SLOW_TAU)
         house["outdoor_slow"] = [round(old + (value - old) * weight, 3), t]
         return house["outdoor_slow"][0]
+
+    def _balance_pass(self) -> None:
+        """What the sources give against what the house loses."""
+        snap = self.snapshot
+        rooms = [
+            bal.RoomHeat(
+                rid,
+                radiator=r.snapshot.radiator_power,
+                heat_pump=r.snapshot.heat_pump_thermal_power,
+                heat_pump_electric=r.snapshot.heat_pump_electric_power,
+                heater=r.snapshot.heater_power,
+                loss=r.snapshot.heat_loss,
+            )
+            for rid, r in self.rooms.items()
+        ]
+        snap.balance = bal.balance(rooms, meter=snap.district_heating_power)
 
     def _fault_pass(self, now: datetime) -> None:
         """Faults of every room and of the radiator circuit."""
@@ -1284,6 +1303,7 @@ class ClimateMeshHub:
         self._forecast_pass(now)
         self._hydraulics_pass()
         self._fault_pass(now)
+        self._balance_pass()
 
         for room in self.rooms.values():
             room.advise_radiator()

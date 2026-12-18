@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0-beta.30
+
+- **Wärmebilanz auf der Übersicht:** Fernwärme (Wärmezähler, sonst Summe
+  der Heizkörper), Split-Klimas (Wärme, Strom und COP; Kühlen getrennt),
+  Elektroheizungen, die Summe, der berechnete Wärmeverlust des ganzen
+  Hauses und die Bilanz daraus mit Erklärung. Auch als Sensor
+  „Wärmebilanz“ (W, alle Werte als Attribute).
+
 ## 0.6.0-beta.29
 
 - **Schimmelrisiko ruhiger und realistischer:** Wände folgen der

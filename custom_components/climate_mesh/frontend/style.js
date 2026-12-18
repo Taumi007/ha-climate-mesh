@@ -72,6 +72,18 @@ main { flex: 1; min-height: 0; position: relative; }
 .chip.heat { color: var(--cm-heat); }
 .chip.cool { color: var(--cm-cool); }
 .chip.warn { color: var(--cm-warn); }
+.balance { display: flex; flex-direction: column; gap: 2px; width: 100%; max-width: 520px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--cm-div); background: var(--cm-card); color: var(--primary-text-color); font: inherit; text-align: left; cursor: pointer; }
+.bl-head { font-size: 13px; font-weight: 500; color: var(--cm-sub); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 4px; }
+.bl-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.bl-row ha-icon { --mdc-icon-size: 20px; color: var(--cm-sub); }
+.bl-row .txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.bl-row .sub { font-size: 12px; color: var(--cm-sub); }
+.bl-row .val { font-variant-numeric: tabular-nums; font-weight: 500; }
+.bl-row.sum { border-top: 1px solid var(--cm-div); font-weight: 500; }
+.bl-row.plus .val { color: var(--cm-heat); }
+.bl-row.minus .val { color: var(--cm-cool); }
+.bl-row.ok .val { color: var(--cm-ok); }
+.bl-reason { font-size: 12px; color: var(--cm-sub); margin-top: 4px; }
 .floor { margin-top: 16px; }
 .floor h2 { margin: 0 0 8px 4px; font-size: 13px; font-weight: 500; color: var(--cm-sub); text-transform: uppercase; letter-spacing: .6px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }

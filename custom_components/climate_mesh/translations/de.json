@@ -609,6 +609,9 @@
       },
       "required_flow_temperature": {
         "name": "Nötige Vorlauftemperatur"
+      },
+      "heat_balance": {
+        "name": "Wärmebilanz"
       }
     },
     "select": {

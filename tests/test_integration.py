@@ -178,6 +178,8 @@ async def test_bedroom_entities_and_shadow_decision(hass: HomeAssistant) -> None
     assert fault.state == "off"
     assert fault.attributes["reason"] == "No fault found"
     assert hass.states.get("binary_sensor.climatemesh_heating_fault").state == "off"
+    heat_balance = hass.states.get("sensor.climatemesh_heat_balance")
+    assert heat_balance is not None and "reason" in heat_balance.attributes
 
     coverage = hass.states.get("sensor.climatemesh_radiator_model_coverage")
     assert coverage is not None and float(coverage.state) > 0

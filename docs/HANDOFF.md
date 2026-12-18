@@ -416,6 +416,21 @@ beta.28 (Schimmel je Bauteil, Rücklauf, Störungen):
 - Sonne mit Jalousien/Vorhängen/Mineralwolle: nur notiert
   (`docs/DESIGN.md` → Ideen für später), nicht gebaut.
 
+beta.30: `core/balance.py`, Hub-Sensor `heat_balance`, Karte auf der
+Übersicht (`balanceCard` in climate-mesh-panel.js).
+
+### Nächste Sitzung: UI aufräumen (Wunsch Nutzer)
+
+Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
+- Einstellungen sollen nur das Gebäude betreffen; sie wuchern.
+- Fernwärme unter einen Punkt „Wärmequellen“ einordnen.
+- Heizkörper: Einstellungen liegen auf mehreren Seiten verteilt →
+  zusammenführen.
+- Eigene Seite für die Split-Klimas.
+- Zeitpläne und Presets sind keine Einstellungen: eigener Hauptbereich
+  oder in die Raum-Detailseite; auch normale Nutzer sollen sie verstellen.
+- Erledigt: Wärmequellen-Summe, Hausverlust und Bilanz auf der Übersicht.
+
 ## Fahrplan (Rest)
 
 Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.
