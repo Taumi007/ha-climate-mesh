@@ -893,8 +893,11 @@ export class SettingsView {
     const hint = p.key === "electric_heater" ? this.L("config_subentries.room.step.user.sections.electric_heater.description", "") : "";
     const saved = !isNew && MOVABLE.has(p.key) && this.hasPart(p, this.room(this.sel.id)?.data);
     const move = saved ? h("button", { class: "icon-btn", title: t.st_move, onclick: () => this.openMove(p) }, icon("swap-horizontal")) : null;
-    return this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body],
-      p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.openParts.delete(p.key); this.touch(); }, [move, fold], p.key);
+    // Removing sits at the bottom and asks twice, away from the fold arrow.
+    const remove = p.fixed ? null : h("div", { class: "st-danger" }, this.deleteButton(t.st_remove_part(t[`st_part_${p.key}`]),
+      () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.openParts.delete(p.key); this.touch(); }));
+    return this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body, remove],
+      null, [move, fold], p.key);
   }
 
   // Room page, heat-load tab: geometry and building elements (heat-load.js),

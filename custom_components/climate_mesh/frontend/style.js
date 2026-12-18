@@ -645,6 +645,7 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .st-fold .chev { color: var(--cm-sub); }
 .st-fold .warnmark { display: inline-flex; color: var(--cm-warn); }
 .st-danger { display: flex; justify-content: flex-end; }
+.st-cb > .st-danger { padding-top: 10px; }
 .hl-autosave { display: flex; align-items: center; gap: 6px; --mdc-icon-size: 16px; }
 .st-advanced { display: flex; align-items: center; gap: 6px; min-height: 44px; border: 0; background: none; color: var(--cm-sub); font-weight: 500; padding: 0; align-self: flex-start; }
 .st-group { padding: 10px 12px 4px; font-size: 11px; font-weight: 500; letter-spacing: .6px; text-transform: uppercase; color: var(--cm-sub); }

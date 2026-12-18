@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0-beta.5
+
+- **Gerät im Raum verschwand beim Zuklappen:** Das „X“ oben rechts in einer
+  aufgeklappten Gerätekarte entfernte das Gerät (nur aus dem Entwurf, nicht
+  gespeichert), sah aber wie „Schließen“ aus. Entfernen ist jetzt ein
+  eigener Button „… entfernen“ unten in der Karte und will zweimal getippt
+  werden; zugeklappt wird nur mit dem Pfeil.
+
 ## 0.7.0-beta.4
 
 Vierter Schritt des UI-Umbaus: *Lüftung*.
