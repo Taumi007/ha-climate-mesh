@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0-beta.31
+
+- **Einstellungen aufgeräumt:** Sie enthalten nur noch, was das Gebäude
+  betrifft. Neu ist die Gruppe **Wärmequellen** mit Fernwärme (Zähler,
+  Heizkreis, Hydraulik-Check), **Heizkörper**, **Split-Klimas** und
+  **Elektroheizungen**: je Art alle Geräte im Überblick und jedes Gerät mit
+  seinen Einstellungen auf einer Seite, dazu was es gerade leistet. Die
+  Raumseite zeigt nur noch kurz, welche Wärmequellen der Raum hat, mit
+  Sprung zum Bearbeiten.
+- **Zeitpläne und Presets** haben einen eigenen Tab neben Räume, Netz und
+  Raumplan. In der Raum-Detailseite lassen sich der Zeitplan des Raums und
+  seine Preset-Temperaturen direkt ändern.
+- Auf dem iPhone zeigen die Tabs nur noch Symbole, damit alle vier passen.
+- Die Wärmebilanz nimmt den Wärmeverlust aus den gelernten Raummodellen
+  (wie die Prognose), sonst aus der Gebäudehülle; Wärme zwischen Räumen
+  bleibt im Haus.
+
 ## 0.6.0-beta.30
 
 - **Wärmebilanz auf der Übersicht:** Fernwärme (Wärmezähler, sonst Summe

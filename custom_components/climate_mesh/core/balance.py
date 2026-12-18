@@ -8,10 +8,12 @@ Sources:
   (heat while cooling is listed apart, it is taken out of the house);
 * electric heaters: their power is their heat.
 
-The loss is the sum of the rooms' calculated heat loss at the current
-outdoor temperature. Supply minus loss is the balance: above zero the
-house stores heat (warms up) or loses more than calculated; below zero it
-cools down or gains heat that is not measured (sun, people, cooking).
+The loss is the sum of the rooms' heat loss to outside at the current
+outdoor temperature: from the learned room model where there is one, else
+from the envelope (heat moving between rooms stays in the house). Supply
+minus loss is the balance: above zero the house stores heat (warms up) or
+loses more than estimated; below zero it cools down or gains heat that is
+not measured (sun, people, cooking).
 
 Pure Python on plain values.
 """
@@ -29,7 +31,8 @@ class RoomHeat:
     heat_pump: float | None = None  # W thermal, negative while cooling
     heat_pump_electric: float | None = None  # W
     heater: float | None = None  # W
-    loss: float | None = None  # W, calculated now
+    loss: float | None = None  # W to outside now
+    loss_source: str | None = None  # "learned" or "calculated"
 
 
 def _sum(values: Iterable[float | None]) -> float | None:
@@ -52,6 +55,7 @@ def balance(rooms: list[RoomHeat], *, meter: float | None) -> dict:
     supply = _sum([district, heat, heaters])
     loss = _sum(r.loss for r in rooms)
     missing = [r.room_id for r in rooms if r.loss is None]
+    learned = [r.room_id for r in rooms if r.loss is not None and r.loss_source == "learned"]
     net = None if supply is None or loss is None else supply + (cooling or 0.0) - loss
 
     if net is None:
@@ -59,7 +63,7 @@ def balance(rooms: list[RoomHeat], *, meter: float | None) -> dict:
     else:
         share = abs(net) / loss * 100 if loss else 0.0
         if share < 10:
-            reason = "Supply matches the calculated loss"
+            reason = "Supply matches the estimated loss"
         elif net > 0:
             reason = (
                 f"The sources give {share:.0f} % more than the calculated loss: "
@@ -88,5 +92,6 @@ def balance(rooms: list[RoomHeat], *, meter: float | None) -> dict:
         "loss": _r(loss),
         "balance": _r(net),
         "missing": missing,
+        "learned": learned,
         "reason": reason,
     }

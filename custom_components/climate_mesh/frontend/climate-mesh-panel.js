@@ -159,14 +159,16 @@ class ClimateMeshPanel extends HTMLElement {
     this.shadowRoot.replaceChildren();
     this.shadowRoot.append(h("style", {}, STYLE));
     this.tabs = {};
-    const tab = (key, label) =>
-      (this.tabs[key] = h("button", { class: `tab ${this.view === key ? "active" : ""}`, onclick: () => this.setView(key) }, label));
-    // Tabs on the left, the gear (settings with presets and schedules) on the right.
+    // Phones show the tabs' icons only (four labels do not fit).
+    const tab = (key, label, ico) =>
+      (this.tabs[key] = h("button", { class: `tab ${this.view === key ? "active" : ""}`, title: label, onclick: () => this.setView(key) },
+        icon(ico, "ico tico"), h("span", { class: "tl" }, label)));
+    // Tabs on the left, the gear (settings of the building) on the right.
     this.gear = h("button", { class: `icon-btn gear ${this.view === "settings" ? "active" : ""}`, title: t.settings, onclick: () => this.setView("settings") }, icon("cog-outline"));
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
-      h("nav", { class: "tabs" }, tab("rooms", t.rooms), tab("network", t.network), tab("floorplan", t.fp_tab)),
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms, "view-grid-outline"), tab("plans", t.plans_tab, "calendar-clock"), tab("network", t.network, "transit-connection-variant"), tab("floorplan", t.fp_tab, "floor-plan")),
       h("span", { class: "grow" }),
       (this.outdoorEl = h("button", { class: "outdoor", title: t.outdoor, onclick: () => moreInfo(this, this.desc?.outdoor?.temperature) })),
       this.gear);
@@ -234,7 +236,7 @@ class ClimateMeshPanel extends HTMLElement {
     if (this.view === "settings") {
       // The settings view redraws itself; state changes must not reset forms.
       if (!this.settings.root?.isConnected) this.main.replaceChildren(h("div", { class: "view st-view" }, this.settings.render()));
-      else if (this.settings.live) this.settings.rerender(); // presets and schedules follow the states
+      else if (this.settings.live) this.settings.rerender();
       if (!this.overlay?.static) this.renderSheet();
       return;
     }
@@ -261,7 +263,8 @@ class ClimateMeshPanel extends HTMLElement {
     else if (this.view === "network") {
       const width = Math.max(280, (this.main.clientWidth || 360) - 32);
       view.append(this.legend(), renderNet(this, width));
-    } else view.append(...this.roomsView());
+    } else if (this.view === "plans") view.append(...this.plansView());
+    else view.append(...this.roomsView());
     this.main.replaceChildren(view);
     view.scrollTop = scroll;
     if (!this.overlay?.static) this.renderSheet();
@@ -277,6 +280,25 @@ class ClimateMeshPanel extends HTMLElement {
     this.sheetHead.replaceChildren(...editor.header());
     this.sheetBody.replaceChildren(...editor.body());
     this.sheetBody.scrollTop = scroll;
+  }
+
+  // Schedules and presets: what normal users change, outside the settings.
+  plansView() {
+    const t = this.t;
+    const mode = this.plansMode ?? "schedules";
+    return [
+      h("div", { class: "segment plans-seg" },
+        [["schedules", t.schedules_tab, "calendar-clock"], ["presets", t.presets_tab, "tune-vertical"]].map(([k, l, ic]) =>
+          h("button", { class: mode === k ? "active" : "", onclick: () => { this.plansMode = k; this.update(); } }, icon(ic), l))),
+      h("div", { class: "plans-body" }, ...(mode === "presets" ? this.presets : this.schedules).render()),
+    ];
+  }
+
+  // Open the schedules tab, e.g. from the room sheet's plan line.
+  openPlans(mode = "schedules") {
+    this.select(null);
+    this.plansMode = mode;
+    this.setView("plans");
   }
 
   legend() {
@@ -344,7 +366,7 @@ class ClimateMeshPanel extends HTMLElement {
     if (hp.cooling) rows.push(row("snowflake", t.bl_cooling, w(hp.cooling)));
     if (a.heater?.power !== null && a.heater?.power !== undefined) rows.push(row("heat-wave", t.bl_heater, w(a.heater.power)));
     rows.push(row("sigma", t.bl_supply, w(a.supply), null, "sum"));
-    rows.push(row("home-thermometer-outline", t.bl_loss, w(a.loss), a.missing?.length ? t.bl_missing(a.missing.length) : null));
+    rows.push(row("home-thermometer-outline", t.bl_loss, w(a.loss), [a.learned?.length ? t.bl_learned(a.learned.length) : null, a.missing?.length ? t.bl_missing(a.missing.length) : null].filter(Boolean).join(" · ") || null));
     const net = a.balance;
     const cls = net === null || net === undefined ? "" : Math.abs(net) < (a.loss || 0) * 0.1 ? "ok" : net > 0 ? "plus" : "minus";
     rows.push(row("scale-balance", t.bl_balance, net === null || net === undefined ? "–" : (net > 0 ? "+" : "") + w(net), null, `sum ${cls}`));

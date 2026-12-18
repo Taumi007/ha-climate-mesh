@@ -6,18 +6,24 @@
 // config entry; ClimateMesh then reloads, which the view waits for.
 import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
-import { h, icon } from "./util.js";
+import { h, icon, moreInfo } from "./util.js";
 
+// Settings hold what belongs to the building. Heat sources are grouped: every
+// device of a kind on one page, edited there (the room page links to them).
+// Presets and schedules live in their own main tab and in the room sheet.
 const CATS = [
   { key: "general", icon: "tune-variant", section: "outdoor" },
   { key: "energy", icon: "cash-multiple", section: "energy" },
-  { key: "district", icon: "heating-coil", section: "district_heating" },
-  { key: "notify", icon: "bell-outline", section: "notifications" },
+  { key: "district", icon: "heating-coil", section: "district_heating", group: "sources" },
+  { key: "radiators", icon: "radiator", part: "radiator", group: "sources" },
+  { key: "splits", icon: "air-conditioner", part: "heat_pump", group: "sources" },
+  { key: "heaters", icon: "heat-wave", part: "electric_heater", group: "sources" },
   { key: "rooms", icon: "floor-plan" },
-  { key: "presets", icon: "tune-vertical", live: true },
-  { key: "schedules", icon: "calendar-clock", live: true },
   { key: "heat_load", icon: "home-thermometer-outline", desktop: true },
+  { key: "notify", icon: "bell-outline", section: "notifications" },
 ];
+// Room parts edited under heat sources, and the category of each.
+const SOURCE_CAT = { radiator: "radiators", heat_pump: "splits", electric_heater: "heaters" };
 
 const LAYOUTS = ["auto", "side", "tabs"];
 // Phones: portrait up to the drill-down breakpoint, or a touch screen in
@@ -102,7 +108,17 @@ export class SettingsView {
       this._radKey = key;
       return changed;
     }
-    return !!CATS.find((c) => c.key === this.cat)?.live;
+    return false;
+  }
+
+  // The category edits rooms (the room tree or a heat-source device list).
+  get partCat() {
+    const key = CATS.find((c) => c.key === this.cat)?.part;
+    return key ? PARTS.find((p) => p.key === key) : null;
+  }
+
+  get roomCat() {
+    return this.cat === "rooms" || !!this.partCat;
   }
 
   get t() {
@@ -190,7 +206,7 @@ export class SettingsView {
       this.hl.startDraft();
       return;
     }
-    if (this.cat !== "rooms") {
+    if (!this.roomCat) {
       this.draft = clone(this.cfg?.options);
       return;
     }
@@ -224,7 +240,7 @@ export class SettingsView {
     if (cat === "heat_load" && this.cat !== "heat_load") this.hl.data = null; // fresh results
     this.cat = cat;
     this.sel = sel;
-    this.level = level ?? (cat === "rooms" ? (sel ? 3 : 2) : 3);
+    this.level = level ?? (this.roomCat ? (sel ? 3 : 2) : 3);
     this.startDraft();
     this.rerender();
   }
@@ -263,12 +279,13 @@ export class SettingsView {
 
   fill() {
     const heat = this.cat === "heat_load" && !this.compact;
-    const flat = this.cat !== "rooms" && !heat;
+    const flat = !this.roomCat && !heat;
     this.root.classList.toggle("flat", flat);
     this.root.classList.toggle("hl", heat);
     for (const m of LAYOUTS) this.root.classList.toggle(`lay-${m}`, !this.compact && this.layout === m && m !== "side");
     this.root.append(this.categories());
     if (heat) this.root.append(this.hl.tree());
+    else if (this.partCat) this.root.append(this.deviceTree());
     else if (!flat) this.root.append(this.tree());
     this.root.append(this.detail());
   }
@@ -277,10 +294,12 @@ export class SettingsView {
     const t = this.t;
     return h("nav", { class: "st-col st-cats" },
       h("div", { class: "st-title" }, t.settings),
-      CATS.filter((c) => !c.desktop || !this.compact).map((c) => h("button", { class: `st-cat ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
-        icon(c.icon),
-        h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
-        icon("chevron-right", "ico chev"))),
+      CATS.filter((c) => !c.desktop || !this.compact).flatMap((c, i, all) => [
+        c.group && all[i - 1]?.group !== c.group ? h("div", { class: "st-group" }, t[`st_group_${c.group}`]) : null,
+        h("button", { class: `st-cat ${c.group ? "in-group" : ""} ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
+          icon(c.icon),
+          h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
+          icon("chevron-right", "ico chev"))]),
       this.compact ? null : this.layoutButton());
   }
 
@@ -301,7 +320,7 @@ export class SettingsView {
 
   back(level) {
     return h("button", { class: "st-back", onclick: () => { if (this.leave()) { this.level = level; this.rerender(); } } },
-      icon("chevron-left"), level === 1 ? this.t.settings : this.t.st_cat_rooms);
+      icon("chevron-left"), level === 1 ? this.t.settings : this.t[`st_cat_${this.cat}`]);
   }
 
   // Rooms grouped by floor, each with the connections it starts.
@@ -343,14 +362,14 @@ export class SettingsView {
 
   detail() {
     const body = h("div", { class: "st-inner" });
-    if (this.cat === "rooms") body.append(this.back(2));
+    if (this.roomCat) body.append(this.back(2));
     else body.append(this.back(1));
     if (this.busy) body.append(h("div", { class: "st-note busy" }, h("ha-circular-progress", { indeterminate: true, size: "small" }), this.busy));
     let page;
     if (this.cat === "rooms" && this.sel?.kind === "room") page = this.roomPage();
     else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
-    else if (this.cat === "presets" || this.cat === "schedules") page = this.livePage();
+    else if (this.partCat) page = this.sel?.id ? this.devicePage(this.partCat) : this.sourceOverview(this.partCat);
     else if (this.cat === "heat_load") {
       page = this.compact ? [h("p", { class: "empty" }, this.t.hl_desktop_only)] : this.hl.page();
     }
@@ -374,17 +393,6 @@ export class SettingsView {
     ];
   }
 
-  // Presets and schedules: their own views, saved immediately (no reload).
-  livePage() {
-    const t = this.t;
-    const view = this.cat === "presets" ? this.panel.presets : this.panel.schedules;
-    const head = h("div", { class: "st-head" }, h("div", { class: "grow" },
-      h("h2", {}, t[`st_cat_${this.cat}`]), h("div", { class: "muted small" }, t.st_live_hint)));
-    if (!this.panel.desc) return [head, h("p", { class: "empty" }, t.loading)];
-    if (!this.panel.desc.rooms.length) return [head, h("p", { class: "empty" }, t.no_rooms)];
-    return [head, h("div", { class: "st-live" }, view.render())];
-  }
-
   // ── House-wide pages ───────────────────────────────────────────────────
   hubPage() {
     const t = this.t;
@@ -396,7 +404,7 @@ export class SettingsView {
     if (sec === "energy") return [...out, ...this.energyPage(schema, data)];
     out.push(this.card(cat.icon, this.L(`options.step.init.sections.${sec}.name`, t[`st_cat_${cat.key}`]),
       schema.map((f) => this.field("hub", sec, f, data))));
-    if (sec === "district_heating") out.push(this.radiatorsCard(data), this.hydraulicsCard());
+    if (sec === "district_heating") out.push(this.hydraulicsCard());
     return out;
   }
 
@@ -425,7 +433,7 @@ export class SettingsView {
       h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.rl_type), h("th", { class: "n" }, t.rl_size),
         h("th", { class: "n" }, t.rl_nominal), h("th", { class: "n" }, t.rl_valve), h("th", { class: "n" }, t.rl_power), h("th", { class: "n" }, t.rl_share))),
       h("tbody", {}, rows.map((x) => h("tr", { title: t.rad_methods[x.method] ?? "" },
-        h("td", {}, h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: x.room.id }) }, x.room.name)),
+        h("td", {}, h("a", { class: "link", onclick: () => this.go("radiators", { kind: "room", id: x.room.id }) }, x.room.name)),
         td(x.d.type ? (t.ra_types[x.d.type] ?? x.d.type) : "–", ""),
         td(size(x.d)),
         td(x.d.nominal_power ? fmt(x.d.nominal_power, 0, " W") : "–"),
@@ -641,32 +649,14 @@ export class SettingsView {
       class: `st-comp ${present(p) ? "on" : "off"}`,
       onclick: () => {
         if (present(p)) this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        else if (SOURCE_CAT[p.key]) this.addSource(p, this.sel.id);
         else { this.added.add(p.key); this.rerender(); this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
       },
     }, icon(present(p) ? p.icon : "plus"), t[`st_part_${p.key}`]))));
 
     for (const p of PARTS) {
       if (!present(p)) continue;
-      const sec = d.data[p.sec];
-      const secSchema = fields(schema, p.sec);
-      const by = Object.fromEntries(secSchema.map((f) => [f.name, f]));
-      let body;
-      if (p.key === "radiator") body = this.radiatorBody(sec, by);
-      else {
-        body = p.fields.map((n) => by[n] && this.field("room", p.sec, by[n], sec));
-        if (p.extras) {
-          const extra = p.extras.filter((n) => !empty(sec[n]) || this.shown.has(`${p.sec}.${n}`));
-          body.push(...extra.map((n) => this.field("room", p.sec, by[n], sec)));
-          const more = p.extras.filter((n) => !extra.includes(n));
-          if (more.length) body.push(h("div", { class: "chips st-more" }, more.map((n) =>
-            h("button", { class: "chip", onclick: () => { this.shown.add(`${p.sec}.${n}`); this.rerender(); } }, icon("plus"), this.label("room", p.sec, n)))));
-        }
-      }
-      const hint = p.key === "electric_heater" ? this.L("config_subentries.room.step.user.sections.electric_heater.description", "") : "";
-      const saved = !isNew && MOVABLE.has(p.key) && this.hasPart(p, this.room(this.sel.id)?.data);
-      const move = saved ? h("button", { class: "icon-btn", title: t.st_move, onclick: () => this.openMove(p) }, icon("swap-horizontal")) : null;
-      out.push(this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body],
-        p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, move, p.key));
+      out.push(SOURCE_CAT[p.key] ? this.sourceLink(p, d) : this.partCard(p, d, isNew));
     }
 
     // Connections of this room
@@ -692,6 +682,168 @@ export class SettingsView {
       icon(open ? "chevron-down" : "chevron-right"), t.st_advanced));
     if (open) out.push(this.card("clock-outline", this.L("config_subentries.room.step.user.sections.schedule.name", t.st_advanced),
       fields(schema, "schedule").map((f) => this.field("room", "schedule", f, sched))));
+    return out;
+  }
+
+  // One device part of a room as a card (also used by the heat-source pages).
+  partCard(p, d, isNew) {
+    const t = this.t;
+    const schema = this.cfg.schema.room;
+    const sec = d.data[p.sec];
+    const secSchema = fields(schema, p.sec);
+    const by = Object.fromEntries(secSchema.map((f) => [f.name, f]));
+    let body;
+    if (p.key === "radiator") body = this.radiatorBody(sec, by);
+    else {
+      body = p.fields.map((n) => by[n] && this.field("room", p.sec, by[n], sec));
+      if (p.extras) {
+        const extra = p.extras.filter((n) => !empty(sec[n]) || this.shown.has(`${p.sec}.${n}`));
+        body.push(...extra.map((n) => this.field("room", p.sec, by[n], sec)));
+        const more = p.extras.filter((n) => !extra.includes(n));
+        if (more.length) body.push(h("div", { class: "chips st-more" }, more.map((n) =>
+          h("button", { class: "chip", onclick: () => { this.shown.add(`${p.sec}.${n}`); this.rerender(); } }, icon("plus"), this.label("room", p.sec, n)))));
+      }
+    }
+    const hint = p.key === "electric_heater" ? this.L("config_subentries.room.step.user.sections.electric_heater.description", "") : "";
+    const saved = !isNew && MOVABLE.has(p.key) && this.hasPart(p, this.room(this.sel.id)?.data);
+    const move = saved ? h("button", { class: "icon-btn", title: t.st_move, onclick: () => this.openMove(p) }, icon("swap-horizontal")) : null;
+    return this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body],
+      p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, move, p.key);
+  }
+
+  // A heat source on the room page: what it is, edited under heat sources.
+  sourceLink(p, d) {
+    const t = this.t;
+    const sec = d.data[p.sec] ?? {};
+    const facts = [];
+    if (p.key === "radiator") {
+      if (sec.nominal_power) facts.push(`${this.panel.fmt(Number(sec.nominal_power), 0, " W")}`);
+      if (sec.type) facts.push(t.ra_types[sec.type] ?? sec.type);
+      facts.push(sec.climate ? t.st_rad_smart : sec.manual_valve === "thermostat_head" ? t.st_rad_head : t.st_rad_valve);
+    } else if (p.key === "heat_pump") {
+      if (sec.climate) facts.push(this.hass.states[sec.climate]?.attributes?.friendly_name ?? sec.climate);
+      if (sec.scop) facts.push(`SCOP ${sec.scop}`);
+    } else if (sec.heater) {
+      facts.push(this.hass.states[sec.heater]?.attributes?.friendly_name ?? sec.heater);
+      if (sec.rated_power) facts.push(this.panel.fmt(Number(sec.rated_power), 0, " W"));
+    }
+    const cat = SOURCE_CAT[p.key];
+    const go = this.sel?.id
+      ? h("button", { class: "chip act", onclick: () => this.go(cat, { kind: "room", id: this.sel.id }) }, icon("pencil-outline"), t.st_src_edit(t[`st_cat_${cat}`]))
+      : h("div", { class: "hint" }, t.st_src_save_first);
+    return this.card(p.icon, t[`st_part_${p.key}`], [h("div", { class: "muted" }, facts.join(" · ")), go], null, null, p.key);
+  }
+
+  // Open a heat-source page with a new device for a room.
+  addSource(p, roomId) {
+    if (!roomId) { this.panel.toast(this.t.st_src_save_first); return; }
+    this.go(SOURCE_CAT[p.key], { kind: "room", id: roomId });
+    this.added.add(p.key);
+    this.rerender();
+  }
+
+  // Heat-source page: the rooms that have such a device, and adding one.
+  deviceTree() {
+    const t = this.t;
+    const p = this.partCat;
+    const out = [this.back(1)];
+    const has = (r) => this.hasPart(p, r.data);
+    const rooms = [...this.cfg.rooms].sort((a, b) => a.name.localeCompare(b.name));
+    out.push(h("button", { class: `st-node ${this.sel?.id ? "" : "active"}`, onclick: () => this.go(this.cat) },
+      icon("view-list-outline"), h("span", { class: "grow name" }, t.st_src_all)));
+    out.push(h("h4", {}, t[`st_cat_${this.cat}`]));
+    const with_ = rooms.filter(has);
+    if (!with_.length) out.push(h("div", { class: "st-none" }, t.st_src_none));
+    for (const r of with_) {
+      out.push(h("button", { class: `st-node ${this.sel?.id === r.id ? "active" : ""}`, onclick: () => this.go(this.cat, { kind: "room", id: r.id }) },
+        icon(p.icon), h("span", { class: "grow name" }, r.name)));
+    }
+    const free = rooms.filter((r) => p.key === "ventilation" || !has(r));
+    if (free.length) {
+      out.push(h("h4", {}, t.st_src_add));
+      out.push(h("select", { class: "text st-src-add", onchange: (e) => e.target.value && this.addSource(p, e.target.value) },
+        h("option", { value: "" }, t.st_src_pick_room),
+        free.map((r) => h("option", { value: r.id }, r.name))));
+    }
+    return h("div", { class: "st-col st-tree" }, out);
+  }
+
+  // One device: its settings, saved with its room.
+  devicePage(p) {
+    const t = this.t;
+    const d = this.draft;
+    const toRoom = h("button", { class: "chip act", onclick: () => this.go("rooms", { kind: "room", id: this.sel.id }) }, icon("floor-plan"), t.st_src_to_room);
+    const out = this.head(d.name, t[`st_part_${p.key}`], [toRoom]);
+    const present = this.added.has(p.key) || this.hasPart(p, d.data);
+    if (!present) {
+      out.push(h("button", { class: "chip act", onclick: () => { this.added.add(p.key); this.rerender(); } }, icon("plus"), t.st_src_add_here(t[`st_part_${p.key}`])));
+      return out;
+    }
+    out.push(this.partCard(p, d, false));
+    out.push(this.deviceLive(p));
+    return out;
+  }
+
+  // What the device does now (read from the room's entities).
+  deviceLive(p) {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const ents = this.panel.desc?.rooms.find((r) => r.id === this.sel.id)?.entities ?? {};
+    const keys = { radiator: ["radiator_power", "thermostat_offset"], heat_pump: ["heat_pump_thermal_power", "heat_pump_cop", "defrosts", "heat_pump_heat_cost"], electric_heater: ["heat_supply"] }[p.key] ?? [];
+    const rows = keys.map((k) => {
+      const st = ents[k] && this.hass.states[ents[k]];
+      if (!st || ["unknown", "unavailable"].includes(st.state)) return null;
+      const unit = st.attributes.unit_of_measurement ?? "";
+      const v = Number(st.state);
+      const val = Number.isFinite(v) ? fmt(v, Math.abs(v) < 10 ? 2 : 0, unit ? ` ${unit}` : "") : st.state;
+      return h("button", { class: "item", onclick: () => moreInfo(this.panel, ents[k]) },
+        h("span", { class: "txt" }, st.attributes.friendly_name ?? k), h("span", { class: "val" }, val));
+    }).filter(Boolean);
+    return rows.length ? this.card("chart-line", t.st_src_now, [h("div", { class: "list" }, rows)]) : null;
+  }
+
+  // All devices of a kind at a glance.
+  sourceOverview(p) {
+    const t = this.t;
+    const out = this.head(t[`st_cat_${this.cat}`], t[`st_cat_${this.cat}_sub`]);
+    if (p.key === "radiator") {
+      out.push(this.radiatorsCard(this.draft?.district_heating ?? this.cfg.options?.district_heating ?? {}));
+      return out;
+    }
+    const fmt = this.panel.fmt;
+    const rooms = this.cfg.rooms.filter((r) => this.hasPart(p, r.data)).sort((a, b) => a.name.localeCompare(b.name));
+    if (!rooms.length) {
+      out.push(h("p", { class: "empty" }, t.st_src_none));
+      return out;
+    }
+    const num = (st) => (st && !["unknown", "unavailable"].includes(st.state) ? Number(st.state) : null);
+    const ent = (r, k) => this.panel.desc?.rooms.find((x) => x.id === r.id)?.entities?.[k];
+    const td = (v, cls = "n") => h("td", { class: cls }, v);
+    const w = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " W"));
+    const link = (r) => h("a", { class: "link", onclick: () => this.go(this.cat, { kind: "room", id: r.id }) }, r.name);
+    let table;
+    if (p.key === "heat_pump") {
+      table = h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.sp_kind), h("th", { class: "n" }, "SCOP"),
+          h("th", { class: "n" }, t.sp_min_out), h("th", { class: "n" }, t.sp_heat), h("th", { class: "n" }, "COP"))),
+        h("tbody", {}, rooms.map((r) => {
+          const d = r.data.heat_pump ?? {};
+          const cop = num(this.hass.states[ent(r, "heat_pump_cop")]);
+          return h("tr", {}, h("td", {}, link(r)), td(d.kind ? this.option("heat_pump_kind", d.kind) : "–", ""),
+            td(d.scop ? fmt(Number(d.scop), 1) : "–"),
+            td(d.min_outdoor_temperature !== undefined && d.min_outdoor_temperature !== null ? fmt(Number(d.min_outdoor_temperature), 0, " °C") : "–"),
+            td(w(num(this.hass.states[ent(r, "heat_pump_thermal_power")]))), td(cop === null ? "–" : fmt(cop, 1)));
+        })));
+    } else {
+      table = h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hs_rated), h("th", { class: "n" }, t.hs_below))),
+        h("tbody", {}, rooms.map((r) => {
+          const d = r.data.electric_heater ?? {};
+          return h("tr", {}, h("td", {}, link(r)), td(d.rated_power ? w(Number(d.rated_power)) : "–"),
+            td(d.start_below !== undefined && d.start_below !== null ? fmt(Number(d.start_below), 1, " K") : "–"));
+        })));
+    }
+    out.push(this.card(p.icon, t[`st_cat_${this.cat}`], [h("div", { class: "hl-scroll" }, table)]));
     return out;
   }
 
@@ -944,7 +1096,7 @@ export class SettingsView {
     const hass = this.hass;
     const domains = conf.domain ?? null;
     const classes = conf.device_class ?? null;
-    const areaId = this.cat === "rooms" && this.sel?.kind === "room" ? this.draft?.data?.area : null;
+    const areaId = this.roomCat && this.sel?.kind === "room" ? this.draft?.data?.area : null;
     const q = (query || "").toLowerCase().trim();
     const reg = hass.entities || {};
     const devs = hass.devices || {};
@@ -1002,7 +1154,7 @@ export class SettingsView {
     const hass = this.hass;
     this.error = null;
     try {
-      if (this.cat !== "rooms") {
+      if (!this.roomCat) {
         this.busy = t.st_saving;
         this.rerender();
         await hass.callWS({ type: "climate_mesh/config/hub", options: this.draft });
@@ -1093,7 +1245,7 @@ export class SettingsView {
     const code = err?.code;
     if (code === "invalid") return `${t.st_err_invalid}: ${err.message}`;
     if (t[`st_err_${code}`]) return t[`st_err_${code}`];
-    const scope = this.cat !== "rooms" ? "options" : this.sel?.kind === "conn" ? "config_subentries.connection" : "config_subentries.room";
+    const scope = !this.roomCat ? "options" : this.sel?.kind === "conn" ? "config_subentries.connection" : "config_subentries.room";
     const known = this.res[`component.climate_mesh.${scope}.error.${code}`];
     if (known) return known;
     return `${t.st_err_generic}: ${err?.message ?? code ?? err}`;

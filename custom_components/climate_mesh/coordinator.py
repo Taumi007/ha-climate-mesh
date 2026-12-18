@@ -746,17 +746,29 @@ class ClimateMeshHub:
     def _balance_pass(self) -> None:
         """What the sources give against what the house loses."""
         snap = self.snapshot
-        rooms = [
-            bal.RoomHeat(
-                rid,
-                radiator=r.snapshot.radiator_power,
-                heat_pump=r.snapshot.heat_pump_thermal_power,
-                heat_pump_electric=r.snapshot.heat_pump_electric_power,
-                heater=r.snapshot.heater_power,
-                loss=r.snapshot.heat_loss,
+        outdoor = snap.outdoor_temperature
+        rooms = []
+        for rid, r in self.rooms.items():
+            s = r.snapshot
+            # Loss to outside from the learned room model where there is one
+            # (the same as the forecast), else from the envelope; heat moving
+            # between rooms stays in the house.
+            load = r.heat_loss_coefficient()
+            loss = source = None
+            if load is not None and s.temperature is not None and outdoor is not None:
+                loss = max(load[0] * (s.temperature - outdoor), 0.0)
+                source = load[2]
+            rooms.append(
+                bal.RoomHeat(
+                    rid,
+                    radiator=s.radiator_power,
+                    heat_pump=s.heat_pump_thermal_power,
+                    heat_pump_electric=s.heat_pump_electric_power,
+                    heater=s.heater_power,
+                    loss=loss,
+                    loss_source=source,
+                )
             )
-            for rid, r in self.rooms.items()
-        ]
         snap.balance = bal.balance(rooms, meter=snap.district_heating_power)
 
     def _fault_pass(self, now: datetime) -> None:

@@ -430,6 +430,15 @@ Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
 - Zeitpläne und Presets sind keine Einstellungen: eigener Hauptbereich
   oder in die Raum-Detailseite; auch normale Nutzer sollen sie verstellen.
 - Erledigt: Wärmequellen-Summe, Hausverlust und Bilanz auf der Übersicht.
+- Erledigt in beta.31 (Nutzer: Zeitpläne „Beides“, Geräte „Unter
+  Wärmequellen“): `settings.js` CATS mit `group: "sources"` und `part`
+  (radiators/splits/heaters: `deviceTree`, `devicePage`, `sourceOverview`,
+  `partCard`; Raumseite `sourceLink`). Haupttab `plans`
+  (`plansView`, Segment Zeitpläne/Presets), Raum-Sheet `plans()` (Plan
+  zuweisen, Preset-Werte per `cellEditor`). Bilanz-Verlust = UA ×
+  (T − außen) aus `heat_loss_coefficient` (gelernt oder Hülle).
+- Noch offen beim Aufräumen: Rest der UI der Reihe nach mit dem Nutzer
+  durchgehen (Raum-Sheet, Netz, Raumplan, Heizlast-Editor).
 
 ## Fahrplan (Rest)
 

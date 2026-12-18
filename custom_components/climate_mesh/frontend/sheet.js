@@ -119,6 +119,7 @@ export class RoomSheet {
 
     // Targets
     if (info.thermo) out.push(this.targets(room, info));
+    if (info.thermo && this.p.desc.presets?.names?.length) out.push(this.plans(room, info));
     const hygro = this.hygrostat(room);
     if (hygro) out.push(hygro);
 
@@ -317,6 +318,44 @@ export class RoomSheet {
       this.planLine(room));
   }
 
+  // The room's schedule and its preset setpoints, changed right here.
+  plans(room, info) {
+    const t = this.p.t;
+    const fmt = this.p.fmt;
+    const sched = this.p.schedules;
+    const presets = this.p.presets;
+    const plans = sched.plans;
+    const mine = plans.find((p) => p.enabled && p.rooms.includes(room.id)) ?? plans.find((p) => p.rooms.includes(room.id));
+    const assign = async (planId) => {
+      // A room follows one plan: leave the old one, join the new one.
+      if (mine && mine.id !== planId) {
+        if (!(await sched.ws({ type: "climate_mesh/schedule/save", plan: { ...mine, rooms: mine.rooms.filter((r) => r !== room.id) } }))) return;
+      }
+      const next = sched.plans.find((p) => p.id === planId);
+      if (next && !next.rooms.includes(room.id)) {
+        await sched.ws({ type: "climate_mesh/schedule/save", plan: { ...next, rooms: [...next.rooms, room.id] } });
+      }
+    };
+    const select = h("select", { class: "text grow", onchange: (e) => assign(e.target.value || null) },
+      h("option", { value: "", selected: !mine }, t.plan_none),
+      plans.map((p) => h("option", { value: p.id, selected: mine?.id === p.id }, p.name + (p.enabled ? "" : ` (${t.schedule_paused})`))));
+    const rows = this.p.desc.presets.names.map((n) => {
+      const v = presets.values(room, n);
+      const active = info.preset === n;
+      return h("button", { class: "item", onclick: () => this.p.openOverlay(presets.cellEditor(room, n)) },
+        icon(active ? "radiobox-marked" : "radiobox-blank"),
+        h("span", { class: "txt" }, presets.label(n), v.own ? null : h("span", { class: "sub" }, t.preset_derived)),
+        h("span", { class: "val" },
+          h("span", { class: "heatv" }, fmt(num(v.heat), 1, "°")), " / ", h("span", { class: "coolv" }, fmt(num(v.cool), 1, "°"))));
+    });
+    return h("div", { class: "section" },
+      h("h3", {}, t.plans_room),
+      h("div", { class: "prow" }, icon("calendar-clock"), select,
+        mine ? h("button", { class: "icon-btn", title: t.plan_open, onclick: () => this.p.openOverlay(sched.editor(mine)) }, icon("pencil-outline")) : null),
+      h("div", { class: "list" }, rows),
+      h("button", { class: "hint linkish", onclick: () => this.p.openPlans("presets") }, icon("table"), ` ${t.plans_all}`));
+  }
+
   // "Plan Werktage · next 22:00 → Sleep" from the thermostat's attributes
   planLine(room) {
     const t = this.p.t;
@@ -326,7 +365,7 @@ export class RoomSheet {
     const when = next
       ? `${t.days[(next.getDay() + 6) % 7]} ${next.toLocaleTimeString(this.p.hass.locale?.language, { hour: "2-digit", minute: "2-digit" })}`
       : null;
-    return h("button", { class: "hint linkish", onclick: () => this.p.openSettings("schedules") },
+    return h("button", { class: "hint linkish", onclick: () => this.p.openPlans("schedules") },
       icon("calendar-clock"), ` ${t.schedule_one}: ${a.plan}`,
       when ? ` · ${when} → ${t.presets[a.next_preset] ?? a.next_preset}` : "");
   }
