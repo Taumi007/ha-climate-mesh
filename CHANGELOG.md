@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0-beta.2
+
+Zweiter Schritt des UI-Umbaus: *Haus und Räume*.
+
+- **„Räume“ heißt jetzt „Haus und Räume“.** Die Raumseite hat zwei Reiter,
+  *Einstellungen* und *Heizlast*. Der gewählte Reiter bleibt, wenn du zu
+  einem anderen Raum wechselst.
+- **Heizlast im Raum:** Fläche, Höhe, Luftwechsel, Lage im Grundriss und die
+  Hüllflächen stehen jetzt beim Raum, nicht mehr unter *Heizlast*. Der
+  Reiter speichert kurz nach jeder Änderung von selbst, ohne Button und ohne
+  ClimateMesh neu zu laden. Am iPhone zeigt er das Ergebnis; bearbeitet wird
+  am iPad oder Computer. Die Kategorie *Heizlast* enthält nur noch
+  Grundlagen und Bauteile. Ein Klick auf einen Raum in *Daten → Übersicht*
+  öffnet seinen Heizlast-Reiter.
+- **Reihenfolge der Raumseite:** Raum, angrenzende Räume, dann die Geräte.
+  Jedes Gerät ist zugeklappt, mit einer kurzen Zusammenfassung (z. B.
+  Leistung und Ventil beim Heizkörper, die Entitäten beim Fenster).
+  Heizkörper, Split-Klimas und Elektroheizungen lassen sich jetzt direkt im
+  Raum bearbeiten und hinzufügen.
+
 ## 0.7.0-beta.1
 
 Erster Schritt des UI-Umbaus.

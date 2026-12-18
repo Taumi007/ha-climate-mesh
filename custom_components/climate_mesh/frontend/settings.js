@@ -89,6 +89,7 @@ export class SettingsView {
     this.armed = null; // delete button waiting for the second tap
     this.shown = new Set(); // optional fields opened with "+"
     this.added = new Set(); // device parts added but not yet filled
+    this.openParts = new Set(); // device cards unfolded on the room page
     this.root = null;
     this.hl = new HeatLoadView(this);
   }
@@ -136,6 +137,15 @@ export class SettingsView {
 
   catSub(key) {
     return this.t[`st_cat_${key}_sub`];
+  }
+
+  // Tab of the room page (settings or heat load), kept when the room changes.
+  get roomTab() {
+    return localStorage.getItem("climate_mesh_room_tab") === "heat" ? "heat" : "settings";
+  }
+
+  set roomTab(v) {
+    localStorage.setItem("climate_mesh_room_tab", v);
   }
 
   // The floor plan editor (heat-load.js → plan-editor.js) under the rooms.
@@ -259,8 +269,11 @@ export class SettingsView {
 
   go(cat, sel = null, level = null) {
     if (!this.leave()) return;
+    this.hl.flush();
+    if (sel?.tab) this.roomTab = sel.tab;
+    if (sel?.id !== this.sel?.id || cat !== this.cat) this.openParts = new Set();
     // Fresh heat-load results when the editor or the plan opens.
-    if ((cat === "heat_load" && this.cat !== "heat_load") || (sel?.kind === "plan" && !this.planPage)) this.hl.data = null;
+    if ((cat === "heat_load" && this.cat !== "heat_load") || (cat === "rooms" && this.cat !== "rooms") || (sel?.kind === "plan" && !this.planPage)) this.hl.data = null;
     this.cat = cat;
     this.sel = sel;
     this.level = level ?? (this.roomCat ? (sel ? 3 : 2) : 3);
@@ -631,12 +644,25 @@ export class SettingsView {
     const t = this.t;
     const d = this.draft;
     const isNew = !this.sel.id;
-    const schema = this.cfg.schema.room;
     const area = this.areas.find((a) => a.area_id === d.data.area);
     const floorId = d.newArea ? d.newArea.floor : d.floorChange ? d.floorChange.floor : area?.floor_id;
     const floor = this.floors.find((f) => f.floor_id === floorId);
     const out = this.head(d.name || t.st_new_room, floor ? floor.name : t.no_floor, isNew ? [] : [this.deleteButton(t.st_delete_room, () => this.removeRoom())]);
+    if (isNew) return [...out, ...this.roomSettings(floorId, area)];
+    const tab = this.roomTab;
+    out.push(h("div", { class: "segment st-tabs" }, [["settings", "cog-outline", t.st_room_tab_settings], ["heat", "home-thermometer-outline", t.st_room_tab_heat]].map(([key, ic, label]) =>
+      h("button", { class: tab === key ? "active" : "", onclick: () => { this.hl.flush(); this.roomTab = key; this.rerender(); } }, icon(ic), label))));
+    out.push(...(tab === "heat" ? this.roomHeat() : this.roomSettings(floorId, area)));
+    return out;
+  }
 
+  // Room page, settings tab: the room, its neighbours, its devices.
+  roomSettings(floorId, area) {
+    const t = this.t;
+    const d = this.draft;
+    const isNew = !this.sel.id;
+    const schema = this.cfg.schema.room;
+    const out = [];
     // Name, area and floor
     const nameInput = h("input", { class: "text grow", value: d.name, placeholder: t.st_room_name,
       oninput: (e) => { d.name = e.target.value; this.dirty = true; }, onchange: () => this.touch() });
@@ -671,22 +697,6 @@ export class SettingsView {
       floorSel ? this.row(t.st_floor, floorSel) : null,
     ]));
 
-    // Device strip: present parts highlighted, others to add
-    const present = (p) => p.fixed || this.added.has(p.key) || (p.present ? p.present(d.data[p.sec] ?? {}) : p.fields.some((n) => !empty(d.data[p.sec]?.[n])));
-    out.push(h("div", { class: "st-strip" }, PARTS.map((p) => h("button", {
-      class: `st-comp ${present(p) ? "on" : "off"}`,
-      onclick: () => {
-        if (present(p)) this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        else if (SOURCE_CAT[p.key]) this.addSource(p, this.sel.id);
-        else { this.added.add(p.key); this.rerender(); this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      },
-    }, icon(present(p) ? p.icon : "plus"), t[`st_part_${p.key}`]))));
-
-    for (const p of PARTS) {
-      if (!present(p)) continue;
-      out.push(SOURCE_CAT[p.key] ? this.sourceLink(p, d) : this.partCard(p, d, isNew));
-    }
-
     // Connections of this room
     if (!isNew) {
       const conns = this.cfg.connections.filter((c) => c.data.room_a === this.sel.id || c.data.room_b === this.sel.id);
@@ -703,6 +713,23 @@ export class SettingsView {
       ]));
     }
 
+    // Device strip: present parts highlighted, others to add
+    const present = (p) => p.fixed || this.added.has(p.key) || (p.present ? p.present(d.data[p.sec] ?? {}) : p.fields.some((n) => !empty(d.data[p.sec]?.[n])));
+    out.push(h("div", { class: "st-strip" }, PARTS.map((p) => h("button", {
+      class: `st-comp ${present(p) ? "on" : "off"}`,
+      onclick: () => {
+        if (!present(p)) this.added.add(p.key);
+        this.openParts.add(p.key);
+        this.rerender();
+        this.root.querySelector(`[data-part="${p.key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      },
+    }, icon(present(p) ? p.icon : "plus"), t[`st_part_${p.key}`]))));
+
+    for (const p of PARTS) {
+      if (!present(p)) continue;
+      out.push(this.foldPart(p, d, isNew));
+    }
+
     // Advanced: quiet hours, schedule entity
     const sched = d.data.schedule;
     const open = this.shown.has("advanced");
@@ -714,7 +741,7 @@ export class SettingsView {
   }
 
   // One device part of a room as a card (also used by the heat-source pages).
-  partCard(p, d, isNew) {
+  partCard(p, d, isNew, fold = null) {
     const t = this.t;
     const schema = this.cfg.schema.room;
     const sec = d.data[p.sec];
@@ -736,30 +763,68 @@ export class SettingsView {
     const saved = !isNew && MOVABLE.has(p.key) && this.hasPart(p, this.room(this.sel.id)?.data);
     const move = saved ? h("button", { class: "icon-btn", title: t.st_move, onclick: () => this.openMove(p) }, icon("swap-horizontal")) : null;
     return this.card(p.icon, t[`st_part_${p.key}`], [hint ? h("div", { class: "hint" }, hint) : null, this.areaWarning(p, d.data, saved), ...body],
-      p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.touch(); }, move, p.key);
+      p.fixed ? null : () => { for (const n of p.fields) delete sec[n]; this.added.delete(p.key); this.openParts.delete(p.key); this.touch(); }, [move, fold], p.key);
   }
 
-  // A heat source on the room page: what it is, edited under heat sources.
-  sourceLink(p, d) {
+  // Room page, heat-load tab: geometry and building elements (heat-load.js),
+  // saved automatically; phones show the result only.
+  roomHeat() {
     const t = this.t;
-    const sec = d.data[p.sec] ?? {};
+    const hl = this.hl;
+    const id = this.sel.id;
+    if (!hl.data) {
+      if (!hl._loading) hl._loading = hl.load().finally(() => (hl._loading = null));
+      return [h("p", { class: "empty" }, t.loading)];
+    }
+    if (hl.draftFor !== id || !hl.draft) hl.startDraft();
+    if (this.compact) {
+      return [hl.summary(hl.draft) ?? h("p", { class: "empty" }, hl.data.rooms[id] ? t.loading : t.hl_not_entered),
+        h("div", { class: "st-note" }, icon("tablet"), h("span", { class: "grow" }, t.st_room_heat_tablet))];
+    }
+    return [hl.saveNote(), ...hl.roomCards(id)];
+  }
+
+  // A device of the room page: folded to one line with what it is, open as
+  // its card. New rooms show every card open.
+  foldPart(p, d, isNew) {
+    const t = this.t;
+    const open = isNew || this.openParts.has(p.key) || this.added.has(p.key);
+    const toggle = () => { if (open) this.openParts.delete(p.key); else this.openParts.add(p.key); this.rerender(); };
+    if (open) {
+      const fold = isNew ? null : h("button", { class: "icon-btn", title: t.st_fold, onclick: toggle }, icon("chevron-up"));
+      return this.partCard(p, d, isNew, fold);
+    }
+    const facts = this.partFacts(p, d.data[p.sec] ?? {});
+    const warn = this.misplaced(p, d.data).length;
+    return h("section", { class: "st-card folded", dataset: { part: p.key } },
+      h("button", { class: "st-fold", onclick: toggle }, icon(p.icon),
+        h("span", { class: "grow txt" }, h("b", {}, t[`st_part_${p.key}`]), facts ? h("span", { class: "sub" }, facts) : null),
+        warn ? h("span", { class: "warnmark", title: t.st_area_mismatch_short }, icon("map-marker-alert-outline")) : null,
+        icon("chevron-down", "ico chev")));
+  }
+
+  // One line about a device: power and type for heat sources, else the
+  // names of its entities.
+  partFacts(p, sec) {
+    const t = this.t;
+    const name = (id) => this.hass.states[id]?.attributes?.friendly_name ?? id;
     const facts = [];
     if (p.key === "radiator") {
-      if (sec.nominal_power) facts.push(`${this.panel.fmt(Number(sec.nominal_power), 0, " W")}`);
+      if (sec.nominal_power) facts.push(this.panel.fmt(Number(sec.nominal_power), 0, " W"));
       if (sec.type) facts.push(t.ra_types[sec.type] ?? sec.type);
       facts.push(sec.climate ? t.st_rad_smart : sec.manual_valve === "thermostat_head" ? t.st_rad_head : t.st_rad_valve);
     } else if (p.key === "heat_pump") {
-      if (sec.climate) facts.push(this.hass.states[sec.climate]?.attributes?.friendly_name ?? sec.climate);
+      if (sec.climate) facts.push(name(sec.climate));
       if (sec.scop) facts.push(`SCOP ${sec.scop}`);
-    } else if (sec.heater) {
-      facts.push(this.hass.states[sec.heater]?.attributes?.friendly_name ?? sec.heater);
+    } else if (p.key === "electric_heater") {
+      if (sec.heater) facts.push(name(sec.heater));
       if (sec.rated_power) facts.push(this.panel.fmt(Number(sec.rated_power), 0, " W"));
+    } else {
+      const ids = p.fields.flatMap((n) => (Array.isArray(sec[n]) ? sec[n] : [sec[n]])).filter((v) => typeof v === "string" && v.includes("."));
+      facts.push(...ids.slice(0, 3).map(name));
+      if (ids.length > 3) facts.push(`+${ids.length - 3}`);
     }
-    const cat = SOURCE_CAT[p.key];
-    const go = this.sel?.id
-      ? h("button", { class: "chip act", onclick: () => this.go(cat, { kind: "room", id: this.sel.id }) }, icon("pencil-outline"), t.st_src_edit(t[`st_cat_${cat}`]))
-      : h("div", { class: "hint" }, t.st_src_save_first);
-    return this.card(p.icon, t[`st_part_${p.key}`], [h("div", { class: "muted" }, facts.join(" · ")), go], null, null, p.key);
+    return facts.join(" · ");
   }
 
   // Open a heat-source page with a new device for a room.

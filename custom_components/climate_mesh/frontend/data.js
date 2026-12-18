@@ -84,7 +84,7 @@ export class DataView extends SettingsView {
   }
 
   // Only the learning pages edit something: the air change a measurement
-  // found, saved into the room's heat load.
+  // found, saved into the room's heat load (automatically, heat-load.js).
   async save() {
     await this.hl.save();
   }
@@ -146,7 +146,7 @@ export class DataView extends SettingsView {
     const id = this.sel?.kind === "room" ? this.sel.id : null;
     if (!id) return [h("p", { class: "empty" }, t.dt_pick_room)];
     const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {})];
-    return [...hl.head(this.roomName(id), t.dt_cat_learning_sub), ...cards];
+    return [...hl.head(this.roomName(id), t.dt_cat_learning_sub), hl.saveState ? hl.saveNote() : null, ...cards];
   }
 
   // Overview and forecast follow the house once a minute.

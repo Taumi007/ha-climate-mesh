@@ -632,6 +632,17 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .st-bar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--cm-sub); }
 .st-bar span { display: block; height: 6px; max-width: 220px; border-radius: 3px; background: var(--cm-accent); }
 .st-bar b { font-weight: 500; }
+.st-tabs { max-width: 420px; }
+.st-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.st-card.folded { overflow: hidden; }
+.st-fold { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 12px 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.st-fold .txt { display: flex; flex-direction: column; min-width: 0; }
+.st-fold .txt b { font-weight: 500; }
+.st-fold .sub { color: var(--cm-sub); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-fold .chev { color: var(--cm-sub); }
+.st-fold .warnmark { display: inline-flex; color: var(--cm-warn); }
+.st-danger { display: flex; justify-content: flex-end; }
+.hl-autosave { display: flex; align-items: center; gap: 6px; --mdc-icon-size: 16px; }
 .st-advanced { display: flex; align-items: center; gap: 6px; min-height: 44px; border: 0; background: none; color: var(--cm-sub); font-weight: 500; padding: 0; align-self: flex-start; }
 .st-group { padding: 10px 12px 4px; font-size: 11px; font-weight: 500; letter-spacing: .6px; text-transform: uppercase; color: var(--cm-sub); }
 .list .item.selected { background: var(--cm-sel); }

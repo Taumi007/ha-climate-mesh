@@ -458,7 +458,7 @@ Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
 - Noch offen beim Aufräumen: Rest der UI der Reihe nach mit dem Nutzer
   durchgehen (Raum-Sheet, Netz, Raumplan, Heizlast-Editor).
 
-### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, noch nicht gebaut)
+### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, Pakete 1–2 gebaut)
 
 Ziel: modular, je nachdem welche Anlagen ein Haus hat.
 
@@ -505,6 +505,14 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   Räume → „Plan bearbeiten“ (nicht am iPhone) und vom Raumplan-Tab.
   Hydraulik-Check von der Fernwärme-Seite in die Daten. Links aus den Daten
   in die Einstellungen über `panel.openSettings(cat, sel)`.
+- **Erledigt in 0.7.0-beta.2 (Paket 2):** „Haus und Räume“; Raumseite
+  mit Reitern Einstellungen/Heizlast (`roomTab` in localStorage
+  `climate_mesh_room_tab`, `sel.tab` setzt ihn). Heizlast-Reiter =
+  `hl.roomCards(id)`, speichert automatisch (`hl.change` → `scheduleSave`
+  → `autoSave`, `flush()` in `go()`); Hausdaten und Bauteile weiter mit
+  Speicherleiste. Geräte im Raum zugeklappt (`foldPart`, `partFacts`,
+  `openParts`), Wärmequellen direkt im Raum bearbeitbar (`sourceLink`
+  entfernt). Heizlast-Baum ohne Räume. Harness: `heat_load/room` gemockt.
 - Reihenfolge der Releases: (1) Daten-Tab, Heizlast verschlanken,
   Plan-Editor verschieben; (2) Haus und Räume mit Reitern und
   zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.

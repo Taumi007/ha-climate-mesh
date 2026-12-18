@@ -42,6 +42,11 @@ export class HeatLoadView {
     this.problem = null; // why the draft cannot be calculated yet
     this._timer = null;
     this._seq = 0;
+    this.draftFor = null; // room the draft belongs to
+    this.saveState = null; // room autosave: pending | saved | error
+    this.saveError = null;
+    this._saveTimer = null;
+    this._saveSeq = 0;
     this.editor = new PlanEditor(this);
   }
 
@@ -72,8 +77,11 @@ export class HeatLoadView {
   startDraft() {
     this.preview = null;
     this.problem = null;
+    this.saveState = null;
+    this.saveError = null;
     if (!this.data) return;
     const sel = this.sel;
+    this.draftFor = sel.kind === "room" ? sel.id : null;
     if (sel.kind === "construction") {
       const c = this.data.house.constructions.find((x) => x.id === sel.id);
       this.draft = c ? clone(c) : { id: newId("c"), name: "", kind: sel.newKind ?? "wall", u: null, layers: [], isNew: true };
@@ -87,11 +95,50 @@ export class HeatLoadView {
     }
   }
 
+  // A room's heat load saves itself shortly after each change (its tab in
+  // the room page has no save button); house data and constructions wait
+  // for the save bar.
   change(redraw = true) {
-    this.s.dirty = true;
-    this.s.error = null;
-    if (this.sel.kind === "room") this.schedulePreview();
+    if (this.sel.kind === "room") {
+      this.schedulePreview();
+      this.scheduleSave();
+    } else {
+      this.s.dirty = true;
+      this.s.error = null;
+    }
     if (redraw) this.s.rerender();
+  }
+
+  scheduleSave(ms = 800) {
+    clearTimeout(this._saveTimer);
+    this.saveState = "pending";
+    this._saveTimer = setTimeout(() => this.autoSave(), ms);
+  }
+
+  async autoSave() {
+    this._saveTimer = null;
+    const sel = this.sel;
+    if (sel.kind !== "room" || !this.draft || this.draftFor !== sel.id) return;
+    const seq = ++this._saveSeq;
+    try {
+      const data = await this.s.hass.callWS({ type: "climate_mesh/heat_load/room", room_id: sel.id, data: this.payloadRoom() });
+      if (seq !== this._saveSeq) return;
+      this.data = data;
+      this.saveState = "saved";
+      this.saveError = null;
+    } catch (err) {
+      if (seq !== this._saveSeq) return;
+      this.saveState = "error";
+      this.saveError = this.errorText(err);
+    }
+    this.s.rerender();
+  }
+
+  // Save a pending room change now (before the page changes).
+  flush() {
+    if (!this._saveTimer) return;
+    clearTimeout(this._saveTimer);
+    this.autoSave();
   }
 
   schedulePreview(ms = 250) {
@@ -178,8 +225,22 @@ export class HeatLoadView {
     await this.send({ type: "climate_mesh/heat_load/house", house }, { kind: "house" });
   }
 
+  // Delete a room's heat load (the room's own settings stay as they are).
   async removeRoom() {
-    await this.send({ type: "climate_mesh/heat_load/room", room_id: this.sel.id, data: null }, { kind: "room", id: this.sel.id });
+    clearTimeout(this._saveTimer);
+    this._saveTimer = null;
+    ++this._saveSeq;
+    try {
+      this.data = await this.s.hass.callWS({ type: "climate_mesh/heat_load/room", room_id: this.sel.id, data: null });
+    } catch (err) {
+      this.saveState = "error";
+      this.saveError = this.errorText(err);
+      this.s.rerender();
+      return;
+    }
+    this.startDraft();
+    this.s.panel.toast(this.t.st_saved);
+    this.s.rerender();
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────
@@ -243,20 +304,6 @@ export class HeatLoadView {
         icon(KIND_ICON[c.kind]), h("span", { class: "grow name" }, c.name),
         h("span", { class: "pct" }, u ? `U ${this.fmt(u, 2)}` : "")));
     }
-    // Rooms by floor, like the rooms category
-    const areaFloor = new Map(s.areas.map((a) => [a.area_id, a.floor_id]));
-    const groups = [...s.floors.map((f) => ({ id: f.floor_id, name: f.name })), { id: null, name: t.no_floor }];
-    for (const g of groups) {
-      const rooms = s.cfg.rooms.filter((r) => (areaFloor.get(r.data.area) ?? null) === g.id).sort((a, b) => a.name.localeCompare(b.name));
-      if (!rooms.length) continue;
-      out.push(h("h4", {}, g.name));
-      for (const r of rooms) {
-        const d = res[r.id]?.design;
-        out.push(h("button", { class: `st-node ${active("room", r.id) ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "room", id: r.id }) },
-          h("span", { class: "grow name" }, r.name),
-          h("span", { class: `pct ${d ? "" : "muted"}` }, d ? this.W(d.total) : t.hl_not_entered)));
-      }
-    }
     return h("div", { class: "st-col st-tree" }, out);
   }
 
@@ -265,7 +312,6 @@ export class HeatLoadView {
     if (!this.data || !this.draft) return [h("p", { class: "empty" }, this.t.loading)];
     const kind = this.sel.kind;
     if (kind === "construction") return this.constructionPage();
-    if (kind === "room") return this.roomPage();
     return this.housePage();
   }
 
@@ -383,7 +429,7 @@ export class HeatLoadView {
         h("td", { class: "n meas" }, K(add((l) => (l.learned?.status === "learned" ? l.learned.ua : null)))),
         h("td", { class: `n dev ${tone(hDiff)}` }, hDiff !== null ? `${sign(hDiff, 1, "")} (${pct(hDiff, hBase)})` : ""));
     };
-    const roomRow = (l) => h("tr", { class: "click", onclick: () => s.go("heat_load", { kind: "room", id: l.r.id }) },
+    const roomRow = (l) => h("tr", { class: "click", onclick: () => s.go("rooms", { kind: "room", id: l.r.id, tab: "heat" }) },
       h("td", {}, l.r.name), ...cells(l));
     const all = s.cfg.rooms.slice().sort((a, b) => a.name.localeCompare(b.name)).map(line);
     const body = [];
@@ -623,14 +669,13 @@ export class HeatLoadView {
     return out;
   }
 
-  roomPage() {
+  // The heat-load tab of a room page (settings.js): the cards without a
+  // head, saved automatically.
+  roomCards(id) {
     const t = this.t;
     const s = this.s;
     const d = this.draft;
-    const id = this.sel.id;
-    const name = s.roomName(id);
-    const stored = !!this.data.rooms[id];
-    const out = this.head(`${t.hl_room_title} ${name}`, null, stored ? [s.deleteButton(t.hl_delete_room, () => this.removeRoom())] : []);
+    const out = [];
     if (!this.data.house.constructions.length) {
       out.push(h("div", { class: "st-note" }, icon("information-outline"), h("span", { class: "grow" }, t.hl_need_constructions),
         h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"), t.hl_add_construction)));
@@ -651,7 +696,17 @@ export class HeatLoadView {
     ]));
     out.push(this.layoutCard(d, id));
     out.push(this.elementsCard(d, id));
+    if (this.data.rooms[id]) out.push(h("div", { class: "st-danger" }, s.deleteButton(t.hl_delete_room, () => this.removeRoom())));
     return out;
+  }
+
+  // Autosave state of the room's heat load, shown above its cards.
+  saveNote() {
+    const t = this.t;
+    if (this.saveState === "error") return h("div", { class: "st-note bad" }, icon("alert-circle-outline"), h("span", { class: "grow" }, `${t.hl_autosave_failed} ${this.saveError ?? ""}`),
+      h("button", { class: "chip act", onclick: () => this.scheduleSave(0) }, icon("refresh"), t.hl_autosave_retry));
+    const text = this.saveState === "pending" ? t.hl_autosave_pending : this.saveState === "saved" ? t.hl_autosave_saved : t.hl_autosave;
+    return h("div", { class: "hint hl-autosave" }, icon(this.saveState === "saved" ? "check" : "content-save-outline"), text);
   }
 
   // ── Measurement (co-heating test) ──────────────────────────────────────

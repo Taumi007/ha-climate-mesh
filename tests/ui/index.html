@@ -12,6 +12,7 @@ const answers = {
   "frontend/get_translations": { resources: {} }, "history/history_during_period": {},
   "climate_mesh/heat_load/share": data.share,
   "climate_mesh/heat_load/preview": (msg) => ({ ...data.heat_load.results[msg.room_id], u: data.heat_load.u }),
+  "climate_mesh/heat_load/room": (msg) => { if (msg.data) data.heat_load.rooms[msg.room_id] = msg.data; else delete data.heat_load.rooms[msg.room_id]; return data.heat_load; },
 };
 const hass = {
   states: data.states, entities: {}, areas: {}, floors: {}, devices: {}, language: "de",

@@ -140,28 +140,31 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   von einer laufenden Klima die Linien entlang in die Räume, die sie erreicht
   (orange heizen, blau kühlen; je blasser, desto weniger kommt an).
 * **Einstellungen** (Zahnrad ganz rechts) – links die Kategorien Allgemein,
-  Energie & Preise, Fernwärme, Benachrichtigungen, Räume, Presets und
-  Zeitpläne. Für Heizkörper gibt es einen Assistenten, der die Normleistung
-  aus Bauform und Maßen oder aus einem Datenblattwert berechnet. Unter *Räume*
-  die Etagen mit ihren Räumen und darunter die angrenzenden Räume mit
-  Durchlass. Geräte eines Raums (Heizkörper, Split-Klima, Elektroheizung,
-  Befeuchter, …) erscheinen erst, wenn sie hinzugefügt sind. Entitäten wählst
+  Energie & Preise, Wärmequellen, Haus und Räume, Heizlast und
+  Benachrichtigungen. Für Heizkörper gibt es einen Assistenten, der die Normleistung
+  aus Bauform und Maßen oder aus einem Datenblattwert berechnet. Unter *Haus
+  und Räume* die Etagen mit ihren Räumen und den angrenzenden Räumen mit
+  Durchlass. Jeder Raum hat die Reiter *Einstellungen* und *Heizlast*. Geräte
+  eines Raums (Heizkörper, Split-Klima, Elektroheizung, Befeuchter, …)
+  erscheinen erst, wenn sie hinzugefügt sind, und sind zugeklappt mit einer
+  kurzen Zusammenfassung. Entitäten wählst
   du aus einer gefilterten Liste, die des Raum-Bereichs zuerst. Speichern lädt
   ClimateMesh neu (einige Sekunden); das Panel weist vorher darauf hin.
   Das Raumblatt zeigt die Wärmezufuhr je Quelle (Anteil) und bei den Geräten
   ihre Auslastung; Kacheln und Netz-Knoten die gesamte Wärmezufuhr.
-* **Heizlast** (Einstellungen, nur am Desktop) – vereinfacht nach EN 12831.
-  Einmal die Bauteile des Hauses anlegen (Schichten mit Dicke und λ, oder ein
+* **Heizlast** – vereinfacht nach EN 12831. Unter *Einstellungen → Heizlast*
+  (Desktop) einmal die Bauteile des Hauses anlegen (Schichten mit Dicke und λ, oder ein
   bekannter U-Wert wie beim Fenster, auch mit Zusatzschichten wie Dämmung im
-  Fensterladen; Vorlagen helfen), dann je Raum Fläche, Höhe, Luftwechsel und
+  Fensterladen; Vorlagen helfen), dann im Reiter *Heizlast* jedes Raums Fläche, Höhe, Luftwechsel und
   die Hüllflächen mit ihrem Nachbarn (Außenluft, Erdreich, unbeheizt, feste
   Temperatur oder ein anderer Raum). Wände mit Bruttofläche (ohne Höhe gilt
   die Raumhöhe); Fenster, Türen, Balkontüren und Glasbausteine direkt unter
   ihrer Wand anlegen, ihre Fläche wird abgezogen. Das Ergebnis: Heizlast bei
   Norm-Außentemperatur, Verlust jetzt und Verlust nach außen in W/K.
-  Gespeichert ohne Neuladen. Die Übersicht aller Räume und der Wärmebedarf
+  Der Reiter speichert von selbst, ohne Neuladen; am iPhone zeigt er nur das
+  Ergebnis. Die Übersicht aller Räume und der Wärmebedarf
   der nächsten 24 Stunden stehen im Tab **Daten**, der Plan-Editor mit Etagen
-  und Dach unter *Einstellungen → Räume → Plan bearbeiten* (iPad oder
+  und Dach unter *Einstellungen → Haus und Räume → Plan bearbeiten* (iPad oder
   Computer).
 * **Wärmeverlust messen** (Tab *Daten* → Gelernt und gemessen, je Raum): ein Heizlüfter hält
   den Raum auf einer Zieltemperatur, alle anderen Wärmequellen des Raums sind
