@@ -365,10 +365,12 @@ Nächste Schritte (Vorschlag):
 
 beta.27 (Tado-Offset automatisch, Wunsch Nutzer: „Automatisch“):
 - Neues Raumfeld `radiator.offset_entity` (Number-Entität des Thermostat-
-  Offsets; bei Tado X über tado_hijack `number.<raum>_heizungsthermostat_
-  temperatur_offset`, liegt auf einem anderen Gerät als die Matter-Climate,
-  daher nicht automatisch gesucht – im Bereich gibt es auch Offsets von
-  Klimasensoren).
+  Offsets). Beim Nutzer: Tado V3+ – Climate über HomeKit Controller, Offset
+  über tado_hijack (`number.<raum>_heizungsthermostat_temperatur_offset`),
+  zwei verschiedene Geräte; daher nicht automatisch gesucht (im Bereich
+  gibt es auch Offsets von Klimasensoren).
+- Split-Sperre fürs Lernen: min_outdoor_temperature der drei Splits steht
+  bis zur Erinnerung am 20.12. auf 20 °C (Originalwerte −7/−7/−2 °C).
 - `core/thermostat_offset.plan_transfer`: ab 12 h Lernzeit bei offenem
   Ventil und |Abweichung| ≥ 0,5 K → neuer Wert = Einstellung − Abweichung
   (begrenzt auf ±3 K, Grenzen/Schritt der Entität), höchstens einmal je
