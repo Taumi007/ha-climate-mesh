@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0-beta.3
+
+Dritter Schritt des UI-Umbaus: *Energie und Anlagen*.
+
+- **Neue Kategorie „Energie und Anlagen“** statt *Energie & Preise* und der
+  Gruppe *Wärmequellen*. Links die Unterpunkte: *Stromnetz* (Allgemein:
+  Netzleistung, Bezugspreis mit Niedertarif, Einspeisevergütung;
+  PV-Anlage), *Wärmeerzeugung und Kühlung* (Fernwärme mit Zähler, Heizkreis
+  und Preis; Klimaanlagen; Elektroheizungen) und *Wärmeverteilung*
+  (Heizkörper).
+- **Anlagen im Haus (Module):** Das Haus wählt, welche Anlagen es hat. Nur
+  diese erscheinen in den Einstellungen und als Geräte im Raum – wer keine
+  Fernwärme hat, sieht ihre Einstellungen nicht. Bestehende Installationen
+  ermitteln die Auswahl aus der Konfiguration, bis sie einmal gespeichert
+  wird; neue Installationen wählen sie bei der Einrichtung. Die Regelung
+  hängt nicht davon ab.
+- **Geräte werden im Raum bearbeitet.** Klimaanlagen, Elektroheizungen und
+  Heizkörper zeigen unter *Energie und Anlagen* eine Übersicht; ein Klick auf
+  den Raum öffnet ihn mit dem Gerät aufgeklappt. Aufgeklappte Geräte zeigen
+  im Raum auch ihre aktuellen Werte.
+
 ## 0.7.0-beta.2
 
 Zweiter Schritt des UI-Umbaus: *Haus und Räume*.

@@ -1,0 +1,52 @@
+"""Which systems (modules) a house has, for the settings panel.
+
+A module only decides what the panel offers: a house with district heating
+sees its meter settings, one without does not. Control never depends on it.
+New installations choose their modules; existing ones that never saved a
+choice get it derived from what is configured.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+# Supported modules, in the order the panel lists them.
+MODULES: tuple[str, ...] = (
+    "pv",
+    "district_heating",
+    "split_ac",
+    "electric_heaters",
+    "radiators",
+)
+
+
+def _set(section: Mapping[str, Any] | None) -> bool:
+    return any(v not in (None, "", [], {}) for v in (section or {}).values())
+
+
+def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> list[str]:
+    """Modules implied by the configuration (no choice saved yet)."""
+    found: set[str] = set()
+    if (options.get("energy") or {}).get("pv_power"):
+        found.add("pv")
+    if _set(options.get("district_heating")):
+        found.add("district_heating")
+    for room in rooms:
+        rad = room.get("radiator") or {}
+        if rad.get("climate") or rad.get("valve") or rad.get("nominal_power"):
+            found.add("radiators")
+        if (room.get("heat_pump") or {}).get("climate"):
+            found.add("split_ac")
+        if (room.get("electric_heater") or {}).get("heater"):
+            found.add("electric_heaters")
+    return [m for m in MODULES if m in found]
+
+
+def effective(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The saved choice, or the derived one when none (or nothing) was chosen."""
+    section = options.get("modules")
+    if isinstance(section, Mapping) and section.get("enabled"):
+        chosen = set(section["enabled"])
+        return [m for m in MODULES if m in chosen]
+    return derive(options, rooms)

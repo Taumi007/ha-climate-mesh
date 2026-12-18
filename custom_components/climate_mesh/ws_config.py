@@ -59,6 +59,7 @@ from .const import (
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
+from .core import modules
 
 # Devices that can move to another room: their section, their fields, and the
 # field that tells whether a room already has one (lists are merged instead).
@@ -165,6 +166,7 @@ def _serialize(schema: vol.Schema) -> list[dict[str, Any]]:
 def snapshot(hass: HomeAssistant) -> dict[str, Any]:
     entry = _entry(hass)
     names = _room_names(entry)
+    rooms = _subentries(entry, SUBENTRY_ROOM)
     return {
         # Field lists for the panel's forms, the same as the config flow's.
         "schema": {
@@ -175,9 +177,10 @@ def snapshot(hass: HomeAssistant) -> dict[str, Any]:
         "entry_id": entry.entry_id,
         "loaded": entry.state is ConfigEntryState.LOADED,
         "options": dict(entry.options),
+        # The house's systems: saved, or derived from the configuration.
+        "modules": modules.effective(entry.options, [dict(s.data) for s in rooms.values()]),
         "rooms": [
-            {"id": sid, "name": sub.title, "data": dict(sub.data)}
-            for sid, sub in _subentries(entry, SUBENTRY_ROOM).items()
+            {"id": sid, "name": sub.title, "data": dict(sub.data)} for sid, sub in rooms.items()
         ],
         "connections": [
             {"id": sid, "name": sub.title, "data": dict(sub.data)}

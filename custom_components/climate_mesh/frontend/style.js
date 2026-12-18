@@ -632,6 +632,9 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .st-bar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--cm-sub); }
 .st-bar span { display: block; height: 6px; max-width: 220px; border-radius: 3px; background: var(--cm-accent); }
 .st-bar b { font-weight: 500; }
+.st-check { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--cm-div); cursor: pointer; }
+.st-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--cm-accent); flex: none; }
+.st-check .sub, .st-node .name .sub { display: block; color: var(--cm-sub); font-size: 0.85em; font-weight: 400; }
 .st-tabs { max-width: 420px; }
 .st-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .st-card.folded { overflow: hidden; }

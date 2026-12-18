@@ -5,6 +5,16 @@
         "title": "ClimateMesh",
         "description": "House-wide settings. Every room is added afterwards as its own entry.",
         "sections": {
+          "modules": {
+            "name": "Systems in the house",
+            "description": "Only the chosen systems appear in the settings panel and in the rooms. Control does not depend on it.",
+            "data": {
+              "enabled": "Systems"
+            },
+            "data_description": {
+              "enabled": "Leave empty to work it out from what is configured."
+            }
+          },
           "outdoor": {
             "name": "Outdoor",
             "data": {
@@ -86,6 +96,16 @@
       "init": {
         "title": "House settings",
         "sections": {
+          "modules": {
+            "name": "Systems in the house",
+            "description": "Only the chosen systems appear in the settings panel and in the rooms. Control does not depend on it.",
+            "data": {
+              "enabled": "Systems"
+            },
+            "data_description": {
+              "enabled": "Leave empty to work it out from what is configured."
+            }
+          },
           "outdoor": {
             "name": "Outdoor",
             "data": {
@@ -702,6 +722,15 @@
       "options": {
         "split": "Split unit (heats and cools)",
         "cool_only": "Portable (cools only)"
+      }
+    },
+    "module": {
+      "options": {
+        "pv": "Photovoltaics",
+        "district_heating": "District heating",
+        "split_ac": "Air conditioners (split units)",
+        "electric_heaters": "Electric heaters",
+        "radiators": "Radiators"
       }
     }
   }

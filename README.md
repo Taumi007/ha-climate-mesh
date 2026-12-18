@@ -140,8 +140,10 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   von einer laufenden Klima die Linien entlang in die Räume, die sie erreicht
   (orange heizen, blau kühlen; je blasser, desto weniger kommt an).
 * **Einstellungen** (Zahnrad ganz rechts) – links die Kategorien Allgemein,
-  Energie & Preise, Wärmequellen, Haus und Räume, Heizlast und
-  Benachrichtigungen. Für Heizkörper gibt es einen Assistenten, der die Normleistung
+  Energie und Anlagen, Haus und Räume, Heizlast und Benachrichtigungen.
+  Unter *Energie und Anlagen → Anlagen im Haus* wählst du, was das Haus hat
+  (PV, Fernwärme, Klimaanlagen, Elektroheizungen, Heizkörper); nur diese
+  Anlagen erscheinen in den Einstellungen und im Raum. Für Heizkörper gibt es einen Assistenten, der die Normleistung
   aus Bauform und Maßen oder aus einem Datenblattwert berechnet. Unter *Haus
   und Räume* die Etagen mit ihren Räumen und den angrenzenden Räumen mit
   Durchlass. Jeder Raum hat die Reiter *Einstellungen* und *Heizlast*. Geräte

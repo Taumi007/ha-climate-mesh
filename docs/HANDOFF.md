@@ -458,7 +458,7 @@ Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
 - Noch offen beim Aufräumen: Rest der UI der Reihe nach mit dem Nutzer
   durchgehen (Raum-Sheet, Netz, Raumplan, Heizlast-Editor).
 
-### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, Pakete 1–2 gebaut)
+### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, Pakete 1–3 gebaut)
 
 Ziel: modular, je nachdem welche Anlagen ein Haus hat.
 
@@ -513,6 +513,16 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   Speicherleiste. Geräte im Raum zugeklappt (`foldPart`, `partFacts`,
   `openParts`), Wärmequellen direkt im Raum bearbeitbar (`sourceLink`
   entfernt). Heizlast-Baum ohne Räume. Harness: `heat_load/room` gemockt.
+- **Erledigt in 0.7.0-beta.3 (Paket 3):** Kategorie `systems` („Energie
+  und Anlagen“) mit eigenem Baum (`sysTree`, `sysPage`, `SYS`): Anlagen im
+  Haus (`modulesPage`), Stromnetz Allgemein/PV, Fernwärme, Klimaanlagen,
+  Elektroheizungen, Heizkörper (Übersichten, Links öffnen den Raum mit
+  `sel.part`). Module: Haus-Option `modules.enabled` (Abschnitt im Config-
+  und Options-Flow), `core/modules.py` (`derive`, `effective`; leer =
+  ermitteln), `config/get` liefert `modules`. Raum-Leiste zeigt Geräte nur
+  bei aktivem Modul (oder wenn schon vorhanden). `deviceTree`,
+  `devicePage`, `addSource`, `sourceLink` entfernt. Offen: Heizkörper als
+  editierbare Tabelle (Vorschlag, Nutzer noch unsicher); Lüftung (Paket 4).
 - Reihenfolge der Releases: (1) Daten-Tab, Heizlast verschlanken,
   Plan-Editor verschieben; (2) Haus und Räume mit Reitern und
   zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.

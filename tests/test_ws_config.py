@@ -24,6 +24,26 @@ async def test_get_lists_rooms_and_connections(hass: HomeAssistant, hass_ws_clie
     assert {r["name"] for r in result["rooms"]} == {"Gang EG", "Bad EG"}
     (conn,) = result["connections"]
     assert conn["data"]["kind"] == "door"
+    # No module choice saved yet: derived from the rooms' devices.
+    assert "radiators" in result["modules"]
+    assert "district_heating" not in result["modules"]
+
+
+async def test_hub_saves_module_choice(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass, kind="door")
+    client = await hass_ws_client(hass)
+    msg = await _call(client, type="climate_mesh/config/get")
+    options = {**msg["result"]["options"], "modules": {"enabled": ["district_heating"]}}
+    msg = await _call(client, type="climate_mesh/config/hub", options=options)
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.options["modules"] == {"enabled": ["district_heating"]}
+    assert msg["result"]["modules"] == ["district_heating"]
+    # Older panels send no module section: the options stay valid.
+    options.pop("modules")
+    msg = await _call(client, type="climate_mesh/config/hub", options=options)
+    assert msg["success"], msg
 
 
 async def test_room_add_rename_and_remove(hass: HomeAssistant, hass_ws_client) -> None:

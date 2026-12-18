@@ -38,10 +38,6 @@ export class DataView extends SettingsView {
     return this.t[`dt_cat_${key}_sub`];
   }
 
-  get partCat() {
-    return null;
-  }
-
   get roomCat() {
     return this.cat === "learning";
   }

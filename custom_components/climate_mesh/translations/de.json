@@ -5,6 +5,16 @@
         "title": "ClimateMesh",
         "description": "Hausweite Einstellungen. Jeder Raum wird danach als eigener Eintrag hinzugefügt.",
         "sections": {
+          "modules": {
+            "name": "Anlagen im Haus",
+            "description": "Nur die gewählten Anlagen erscheinen im Einstellungs-Panel und in den Räumen. Die Regelung hängt nicht davon ab.",
+            "data": {
+              "enabled": "Anlagen"
+            },
+            "data_description": {
+              "enabled": "Leer lassen, um sie aus der Konfiguration zu ermitteln."
+            }
+          },
           "outdoor": {
             "name": "Außen",
             "data": {
@@ -86,6 +96,16 @@
       "init": {
         "title": "Haus-Einstellungen",
         "sections": {
+          "modules": {
+            "name": "Anlagen im Haus",
+            "description": "Nur die gewählten Anlagen erscheinen im Einstellungs-Panel und in den Räumen. Die Regelung hängt nicht davon ab.",
+            "data": {
+              "enabled": "Anlagen"
+            },
+            "data_description": {
+              "enabled": "Leer lassen, um sie aus der Konfiguration zu ermitteln."
+            }
+          },
           "outdoor": {
             "name": "Außen",
             "data": {
@@ -702,6 +722,15 @@
       "options": {
         "split": "Split-Klima (heizt und kühlt)",
         "cool_only": "Mobiles Klimagerät (nur kühlen)"
+      }
+    },
+    "module": {
+      "options": {
+        "pv": "Photovoltaik",
+        "district_heating": "Fernwärme",
+        "split_ac": "Klimaanlagen (Split-Geräte)",
+        "electric_heaters": "Elektroheizungen",
+        "radiators": "Heizkörper"
       }
     }
   }

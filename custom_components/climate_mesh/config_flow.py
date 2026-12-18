@@ -56,6 +56,7 @@ from .const import (
     CONF_LOW_TARIFF_MONTHS,
     CONF_LOW_TARIFF_PRICE,
     CONF_LOW_TARIFF_START,
+    CONF_MODULES,
     CONF_NAME,
     CONF_NOTIFY_DATA,
     CONF_NOTIFY_SERVICE,
@@ -120,6 +121,7 @@ from .const import (
     SECTION_ENERGY,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
+    SECTION_MODULES,
     SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
@@ -130,6 +132,7 @@ from .const import (
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
+from .core.modules import MODULES, effective
 
 
 def _sensor(device_class: str | list[str] | None = None, multiple: bool = False):
@@ -221,8 +224,17 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
     dh = current.get(SECTION_DISTRICT_HEATING, {})
     energy = current.get(SECTION_ENERGY, {})
     notify = current.get(SECTION_NOTIFICATIONS, {})
+    modules = current.get(SECTION_MODULES, {})
     return vol.Schema(
         {
+            # Which systems the house has (core/modules.py): only what the
+            # settings panel offers. Optional, so older options stay valid.
+            vol.Optional(SECTION_MODULES, default={}): section(
+                vol.Schema(
+                    {_opt(CONF_MODULES, modules): _choice(list(MODULES), "module", multiple=True)}
+                ),
+                {"collapsed": False},
+            ),
             vol.Required(SECTION_OUTDOOR): section(
                 vol.Schema(
                     {
@@ -358,9 +370,20 @@ class HubOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=hub_schema(user_input or self.config_entry.options),
+            data_schema=hub_schema(user_input or _with_modules(self.config_entry)),
             errors=errors,
         )
+
+
+def _with_modules(entry: ConfigEntry) -> dict[str, Any]:
+    """Options with the module choice filled in (derived if never saved)."""
+    rooms = [
+        dict(sub.data) for sub in entry.subentries.values() if sub.subentry_type == SUBENTRY_ROOM
+    ]
+    return {
+        **entry.options,
+        SECTION_MODULES: {CONF_MODULES: effective(entry.options, rooms)},
+    }
 
 
 # --- Rooms ----------------------------------------------------------------------

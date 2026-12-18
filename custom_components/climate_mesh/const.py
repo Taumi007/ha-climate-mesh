@@ -60,6 +60,8 @@ SECTION_OUTDOOR: Final = "outdoor"
 SECTION_DISTRICT_HEATING: Final = "district_heating"
 SECTION_ENERGY: Final = "energy"
 SECTION_NOTIFICATIONS: Final = "notifications"
+SECTION_MODULES: Final = "modules"
+CONF_MODULES: Final = "enabled"
 
 # --- Room subentry ------------------------------------------------------------
 CONF_NAME: Final = "name"
