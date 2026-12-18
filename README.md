@@ -142,8 +142,10 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
 * **Einstellungen** (Zahnrad ganz rechts) – links die Kategorien Allgemein,
   Energie und Anlagen, Haus und Räume, Heizlast und Benachrichtigungen.
   Unter *Energie und Anlagen → Anlagen im Haus* wählst du, was das Haus hat
-  (PV, Fernwärme, Klimaanlagen, Elektroheizungen, Heizkörper); nur diese
-  Anlagen erscheinen in den Einstellungen und im Raum. Für Heizkörper gibt es einen Assistenten, der die Normleistung
+  (PV, Fernwärme, Klimaanlagen, Elektroheizungen, Heizkörper, Lüfter,
+  Radon); nur diese Anlagen erscheinen in den Einstellungen und im Raum.
+  Die Lüftungserinnerung steht unter *Energie und Anlagen → Lüftung →
+  Manuell lüften*, der Empfänger unter *Benachrichtigungen*. Für Heizkörper gibt es einen Assistenten, der die Normleistung
   aus Bauform und Maßen oder aus einem Datenblattwert berechnet. Unter *Haus
   und Räume* die Etagen mit ihren Räumen und den angrenzenden Räumen mit
   Durchlass. Jeder Raum hat die Reiter *Einstellungen* und *Heizlast*. Geräte

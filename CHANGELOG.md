@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0-beta.4
+
+Vierter Schritt des UI-Umbaus: *Lüftung*.
+
+- **Lüftung unter Energie und Anlagen:** *Manuell lüften* (die
+  Lüftungserinnerung: ab welcher Luftqualität und wie oft, mit Hinweis,
+  wenn noch kein Empfänger eingetragen ist), *Lüfter* (alle Lüfter der
+  Räume im Überblick) und *Radon* (Radonsensoren je Raum mit Wert und
+  Stufe).
+- **Neue Module** *Lüfter* und *Radon*. Ohne das Modul *Lüfter* bietet der
+  Raum keinen Lüfter an, ohne *Radon* keinen Radonsensor. Bestehende
+  Installationen ermitteln beides aus der Konfiguration.
+- **Benachrichtigungen** enthalten nur noch den Empfänger.
+
 ## 0.7.0-beta.3
 
 Dritter Schritt des UI-Umbaus: *Energie und Anlagen*.

@@ -730,7 +730,9 @@
         "district_heating": "Fernwärme",
         "split_ac": "Klimaanlagen (Split-Geräte)",
         "electric_heaters": "Elektroheizungen",
-        "radiators": "Heizkörper"
+        "radiators": "Heizkörper",
+        "fans": "Lüfter",
+        "radon": "Radon"
       }
     }
   }

@@ -458,7 +458,7 @@ Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
 - Noch offen beim Aufräumen: Rest der UI der Reihe nach mit dem Nutzer
   durchgehen (Raum-Sheet, Netz, Raumplan, Heizlast-Editor).
 
-### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, Pakete 1–3 gebaut)
+### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, Pakete 1–4 gebaut)
 
 Ziel: modular, je nachdem welche Anlagen ein Haus hat.
 
@@ -523,6 +523,12 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   bei aktivem Modul (oder wenn schon vorhanden). `deviceTree`,
   `devicePage`, `addSource`, `sourceLink` entfernt. Offen: Heizkörper als
   editierbare Tabelle (Vorschlag, Nutzer noch unsicher); Lüftung (Paket 4).
+- **Erledigt in 0.7.0-beta.4 (Paket 4):** Gruppe Lüftung im `SYS`-Baum:
+  `airing` (Felder `reminder_level`/`reminder_interval` aus dem Abschnitt
+  notifications, dort per `MOVED` ausgeblendet), `fans` (Übersicht, Modul
+  `fans`, Raumteil `ventilation`), `radon` (`radonCard`, Modul `radon`,
+  Radon-Extra im Sensoren-Abschnitt nur mit Modul). Zentrale Lüftung mit
+  WRG weiter nur vorgemerkt.
 - Reihenfolge der Releases: (1) Daten-Tab, Heizlast verschlanken,
   Plan-Editor verschieben; (2) Haus und Räume mit Reitern und
   zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.

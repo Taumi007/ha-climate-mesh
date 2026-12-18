@@ -13,8 +13,9 @@ def test_derive_from_configuration() -> None:
     rooms = [
         {"radiator": {"nominal_power": 800}},
         {"heat_pump": {"climate": "climate.split"}, "electric_heater": {}},
+        {"air": {"ventilation": ["fan.bath"]}, "sensors": {"radon": "sensor.radon"}},
     ]
-    assert modules.derive(options, rooms) == ["pv", "split_ac", "radiators"]
+    assert modules.derive(options, rooms) == ["pv", "split_ac", "radiators", "fans", "radon"]
 
 
 def test_saved_choice_wins_and_keeps_order() -> None:

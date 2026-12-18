@@ -730,7 +730,9 @@
         "district_heating": "District heating",
         "split_ac": "Air conditioners (split units)",
         "electric_heaters": "Electric heaters",
-        "radiators": "Radiators"
+        "radiators": "Radiators",
+        "fans": "Fans (ventilation)",
+        "radon": "Radon"
       }
     }
   }

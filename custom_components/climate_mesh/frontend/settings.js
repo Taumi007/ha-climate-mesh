@@ -28,11 +28,20 @@ const SYS = [
   { key: "splits", icon: "air-conditioner", group: "generation", module: "split_ac", part: "heat_pump" },
   { key: "heaters", icon: "heat-wave", group: "generation", module: "electric_heaters", part: "electric_heater" },
   { key: "radiators", icon: "radiator", group: "distribution", module: "radiators", part: "radiator" },
+  { key: "airing", icon: "window-open-variant", group: "ventilation" },
+  { key: "fans", icon: "fan", group: "ventilation", module: "fans", part: "ventilation" },
+  { key: "radon", icon: "radioactive", group: "ventilation", module: "radon" },
 ];
-const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "radiators"];
-const MODULE_ICON = { pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave", radiators: "radiator" };
+const SYS_GROUPS = ["power", "generation", "distribution", "ventilation"];
+const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "radiators", "fans", "radon"];
+const MODULE_ICON = {
+  pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave",
+  radiators: "radiator", fans: "fan", radon: "radioactive",
+};
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", ventilation: "fans" };
+// Hub fields shown on a system page instead of their own category.
+const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
 const LAYOUTS = ["auto", "side", "tabs"];
 // Phones: portrait up to the drill-down breakpoint, or a touch screen in
@@ -461,7 +470,7 @@ export class SettingsView {
     const data = (this.draft[sec] ??= {});
     const out = this.head(t[`st_cat_${cat.key}`], t[`st_cat_${cat.key}_sub`]);
     out.push(this.card(cat.icon, this.L(`options.step.init.sections.${sec}.name`, t[`st_cat_${cat.key}`]),
-      schema.map((f) => this.field("hub", sec, f, data))));
+      schema.filter((f) => !MOVED[sec]?.has(f.name)).map((f) => this.field("hub", sec, f, data))));
     return out;
   }
 
@@ -630,7 +639,7 @@ export class SettingsView {
     const node = (key, ic, label, sub) => h("button", { class: `st-node ${cur === key ? "active" : ""}`, onclick: () => this.go("systems", { kind: "sys", id: key }) },
       icon(ic), h("span", { class: "grow name" }, label, sub ? h("span", { class: "sub" }, sub) : null), this.compact ? icon("chevron-right", "ico chev") : null);
     const out = [this.back(1), node("modules", "format-list-checks", t.st_sys_modules, t.st_sys_modules_sub)];
-    for (const group of ["power", "generation", "distribution"]) {
+    for (const group of SYS_GROUPS) {
       const pages = SYS.filter((p) => p.group === group && (!p.module || mods.has(p.module)));
       if (!pages.length) continue;
       out.push(h("h4", {}, t[`st_sys_group_${group}`]));
@@ -668,6 +677,15 @@ export class SettingsView {
       out.push(this.card("heating-coil", this.L("options.step.init.sections.district_heating.name", t.st_sys_district),
         fields(this.cfg.schema.hub, "district_heating").map((x) => this.field("hub", "district_heating", x, dh))));
       out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));
+    } else if (key === "airing") {
+      const notify = (this.draft.notifications ??= {});
+      const fs = fields(this.cfg.schema.hub, "notifications").filter((x) => MOVED.notifications.has(x.name));
+      out.push(this.card("window-open-variant", t.st_sys_airing, [h("div", { class: "hint" }, t.st_airing_hint),
+        ...fs.map((x) => this.field("hub", "notifications", x, notify)),
+        notify.notify_service ? null : h("div", { class: "st-note" }, icon("bell-off-outline"), h("span", { class: "grow" }, t.st_airing_no_recipient),
+          h("button", { class: "chip act", onclick: () => this.go("notify") }, t.st_cat_notify))]));
+    } else if (key === "radon") {
+      out.push(this.radonCard());
     } else {
       out.push(...this.sourceOverview(PARTS.find((x) => x.key === page.part)));
     }
@@ -700,6 +718,30 @@ export class SettingsView {
     if (mode === "tou") body.push(...TOU.map(f));
     return this.card(p.key === "district_heat_price" ? "radiator" : p.key === "feed_in_tariff" ? "transmission-tower-export" : "transmission-tower-import",
       this.label("hub", "energy", p.key), body, null, now);
+  }
+
+  // Radon per room: the sensor, its level, and what ClimateMesh does with it.
+  radonCard() {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const rooms = this.cfg.rooms.filter((r) => r.data.sensors?.radon).sort((a, b) => a.name.localeCompare(b.name));
+    const body = [h("div", { class: "hint" }, t.st_radon_hint)];
+    if (!rooms.length) body.push(h("p", { class: "empty" }, t.st_radon_none));
+    else {
+      const ents = (r) => this.panel.desc?.rooms.find((x) => x.id === r.id)?.entities ?? {};
+      body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.st_radon_now), h("th", {}, t.st_radon_level))),
+        h("tbody", {}, rooms.map((r) => {
+          const st = this.hass.states[r.data.sensors.radon];
+          const v = st && !["unknown", "unavailable"].includes(st.state) ? Number(st.state) : null;
+          const lvl = this.hass.states[ents(r).air_quality]?.attributes?.pollutants?.radon;
+          return h("tr", {},
+            h("td", {}, h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: r.id, part: "sensors", tab: "settings" }) }, r.name)),
+            h("td", { class: "n" }, v === null ? "–" : fmt(v, 0, ` ${st.attributes.unit_of_measurement ?? "Bq/m³"}`)),
+            h("td", {}, lvl ? h("span", { class: "row" }, h("span", { class: `dot lvl-${lvl}` }), t.levels[lvl] ?? lvl) : "–"));
+        })))));
+    }
+    return this.card("radioactive", t.st_sys_radon, body);
   }
 
   // Which systems the house has: decides the pages above and the devices a
@@ -843,7 +885,7 @@ export class SettingsView {
       if (p.extras) {
         const extra = p.extras.filter((n) => !empty(sec[n]) || this.shown.has(`${p.sec}.${n}`));
         body.push(...extra.map((n) => this.field("room", p.sec, by[n], sec)));
-        const more = p.extras.filter((n) => !extra.includes(n));
+        const more = p.extras.filter((n) => !extra.includes(n) && (n !== "radon" || this.modules.has("radon")));
         if (more.length) body.push(h("div", { class: "chips st-more" }, more.map((n) =>
           h("button", { class: "chip", onclick: () => { this.shown.add(`${p.sec}.${n}`); this.rerender(); } }, icon("plus"), this.label("room", p.sec, n)))));
       }
@@ -966,6 +1008,16 @@ export class SettingsView {
             td(d.min_outdoor_temperature !== undefined && d.min_outdoor_temperature !== null ? fmt(Number(d.min_outdoor_temperature), 0, " °C") : "–"),
             td(w(num(this.hass.states[ent(r, "heat_pump_thermal_power")]))), td(cop === null ? "–" : fmt(cop, 1)));
         })));
+    } else if (p.key === "ventilation") {
+      const name = (id) => this.hass.states[id]?.attributes?.friendly_name ?? id;
+      const state = (id) => {
+        const st = this.hass.states[id];
+        return st ? this.hass.formatEntityState?.(st) ?? st.state : "–";
+      };
+      table = h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.st_fans_col), h("th", {}, t.st_now))),
+        h("tbody", {}, rooms.flatMap((r) => (r.data.air?.ventilation ?? []).map((id, i) =>
+          h("tr", {}, h("td", {}, i ? "" : link(r)), td(name(id), ""), td(state(id), ""))))));
     } else {
       table = h("table", { class: "hl-ov rad-list" },
         h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hs_rated), h("th", { class: "n" }, t.hs_below))),
