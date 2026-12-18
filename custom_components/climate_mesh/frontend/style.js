@@ -277,6 +277,70 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-op { stroke: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); stroke-width: 2; }
 .pl-op.window { fill: #4b9ccc; }
 .pl-op.door { fill: #b57a45; }
+/* Plan editor (heat-load editor, iPad) */
+.le-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.le-ctl .segment button { flex: none; padding: 0 16px; }
+.le-view .pl-svg { max-height: 62vh; min-height: 280px; touch-action: manipulation; }
+.le-owner rect { fill: var(--hm-mid); stroke: none; }
+.le-owner.space rect { fill: color-mix(in oklab, var(--cm-card) 94%, var(--cm-text) 6%); }
+.le-owner[role=button] { cursor: pointer; }
+.le-owner.on rect { fill: var(--cm-sel); stroke: var(--cm-accent); stroke-width: 4; }
+.le-owner.moved rect { fill: color-mix(in oklab, var(--cm-warn) 22%, var(--hm-mid)); }
+.le-owner.on.moved rect { fill: color-mix(in oklab, var(--cm-warn) 22%, var(--cm-sel)); }
+.le-owner:focus { outline: none; }
+.le-was { fill: none; stroke: var(--cm-text); stroke-width: 2; stroke-dasharray: 8 6; opacity: .55; pointer-events: none; }
+.le-lock { stroke: var(--cm-ok); stroke-width: 7; stroke-linecap: round; pointer-events: none; }
+.pl-op.fixed { stroke: var(--cm-ok); stroke-width: 4; }
+.le-dimline { stroke: var(--cm-sub); stroke-width: 2; pointer-events: none; }
+.le-dimline.op { stroke-dasharray: 6 4; }
+.le-dimline.sure { stroke: var(--cm-ok); }
+.le-dimline.on { stroke: var(--cm-accent); stroke-width: 3; }
+.le-lab text { font: 600 14px var(--cm-font, system-ui, sans-serif); text-anchor: middle; fill: var(--cm-text); pointer-events: none; }
+.le-lab .bg { fill: var(--cm-card); stroke: var(--cm-div); stroke-width: 1; }
+.le-lab .hit { fill: transparent; }
+.le-lab[role=button] { cursor: pointer; }
+.le-lab.name .bg { fill: transparent; stroke: none; }
+.le-lab.name text { font-weight: 500; fill: var(--cm-sub); }
+.le-lab.sure .bg { stroke: var(--cm-ok); stroke-width: 2; }
+.le-lab.sure text { fill: var(--cm-ok); }
+.le-lab.on .bg { fill: var(--cm-sel); stroke: var(--cm-accent); stroke-width: 2; }
+.le-lab:focus { outline: none; }
+.le-lab:focus-visible .bg { stroke: var(--cm-accent); stroke-width: 3; }
+.le-list { display: flex; flex-direction: column; gap: 8px; }
+.le-list .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.le-item { min-height: 44px; }
+.le-item.sure { border-color: var(--cm-ok); }
+.le-work { display: flex; gap: 16px; align-items: flex-start; }
+.le-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.le-sheet { width: 360px; flex: none; position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;
+  background: var(--cm-card); border: 1px solid var(--cm-div); border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,.14); max-height: calc(100vh - 140px); overflow: auto; }
+.le-sheet .le-row .segment { min-width: 100%; }
+/* Narrower (iPad upright): the sheet sits at the bottom like a sheet. */
+@media (max-width: 1099px) {
+  .le-work { flex-direction: column; align-items: stretch; }
+  .le-work.editing .le-view .pl-svg { max-height: 42vh; }
+  .le-sheet { width: auto; position: sticky; top: auto; bottom: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18);
+    padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 55vh; }
+  .le-sheet .le-row .segment { min-width: 260px; }
+}
+.le-sh-head { display: flex; align-items: center; gap: 8px; font-size: 1.05em; }
+.le-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.le-row .segment { flex: 1; }
+.le-val { display: flex; flex-direction: column; gap: 4px; }
+.le-val .num { display: flex; align-items: center; gap: 6px; }
+.le-input { width: 7.5em; min-height: 44px; font-size: 1.3em; text-align: right; }
+.le-locks { display: flex; flex-wrap: wrap; gap: 8px; }
+.le-locks .chip { min-height: 44px; }
+.le-locks .chip.on { background: color-mix(in oklab, var(--cm-ok) 16%, var(--cm-card)); color: var(--cm-ok); border-color: var(--cm-ok); }
+.le-warn ul, .le-changes ul { margin: 4px 0 0; padding-left: 18px; }
+.le-warn { color: var(--cm-bad); }
+.le-changes li { margin: 2px 0; }
+.le-changes li.le-big { color: var(--cm-warn); font-weight: 600; }
+.le-areas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.le-areas .chip { min-height: 44px; }
+.le-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.le-actions .chip { min-height: 48px; padding: 0 20px; }
+.le-actions .chip.warn { background: color-mix(in oklab, var(--cm-bad) 14%, var(--cm-card)); color: var(--cm-bad); border-color: var(--cm-bad); }
 .pl-t { fill: var(--cm-text); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--hm-mid); stroke-width: 5px; stroke-linejoin: round; }
 .pl-t.b { font-weight: 600; }
 .pl-t.sub { fill: var(--cm-sub); }

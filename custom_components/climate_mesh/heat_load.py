@@ -7,6 +7,7 @@ saves without reloading ClimateMesh. The calculation itself lives in
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -63,6 +64,42 @@ class HeatLoadStore:
             self.rooms.pop(room_id, None)
         else:
             self.rooms[room_id] = parse_room(data, self.house)
+        self._save()
+
+    def set_layouts(
+        self, rooms: dict[str, dict[str, Any]], floors: list[Any] | None = None
+    ) -> None:
+        """Plan edits in one go: rooms' layouts, their openings' positions
+        (``at``, ``ref``, ``fixed``) and areas, and the floors (spaces).
+        Nothing is saved unless every room still validates."""
+        house = self.house
+        if floors is not None:
+            house = parse_house({**self.house, "floors": floors})
+        new_rooms = dict(self.rooms)
+        for room_id, patch in rooms.items():
+            base = self.rooms.get(room_id)
+            if base is None:
+                raise HeatLoadError("unknown_room", room_id)
+            room = copy.deepcopy(base)
+            if "layout" in patch:
+                if patch["layout"] is None:
+                    room.pop("layout", None)
+                else:
+                    room["layout"] = patch["layout"]
+            for el_id, pin in (patch.get("elements") or {}).items():
+                el = next((e for e in room["elements"] if e["id"] == el_id), None)
+                if el is None or not isinstance(pin, dict):
+                    raise HeatLoadError("invalid", f"element {el_id}")
+                for key in ("at", "ref", "fixed"):
+                    if key in pin:
+                        if pin[key] in (None, False, ""):
+                            el.pop(key, None)
+                        else:
+                            el[key] = pin[key]
+            if patch.get("area") is not None:
+                room["area"] = patch["area"]
+            new_rooms[room_id] = parse_room(room, house)
+        self.house, self.rooms = house, new_rooms
         self._save()
 
     def forget_room(self, room_id: str) -> None:

@@ -125,6 +125,10 @@ MAX_OPENINGS = 12  # windows and doors of a space (no room, so not in the load)
 SIDES = ("N", "E", "S", "W")
 OPENING_KINDS = ("window", "door")
 ROOF_AXES = ("NS", "EW")
+# Confirmed plan values: "<rect><side>" a wall edge that stays where it is,
+# "<rect>w"/"<rect>d" a measured width (west–east) or depth (north–south).
+_FIXED = re.compile(r"^(\d{1,2})([NESWwd])$")
+REFS = ("start", "end")  # an opening measured from the west/north or east/south corner
 COORD = 100.0  # metres from the plan's origin, either way
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -293,9 +297,12 @@ def _parse_space(sp: Mapping[str, Any], fid: str) -> dict[str, Any]:
         at = _opt(o.get("at"), 0, 50, f"opening position in {fid}")
         if at is not None:
             op["at"] = at
+        _opening_pin(o, op, f"opening of a space of {fid}")
         parsed.append(op)
     if parsed:
         out["openings"] = parsed
+    if fixed := _fixed(sp.get("fixed"), out["rects"], f"space of {fid}"):
+        out["fixed"] = fixed
     return out
 
 
@@ -320,16 +327,43 @@ def _parse_roof(value: Any) -> dict[str, Any] | None:
     return out
 
 
+def _fixed(value: Any, rects: list[list[float]], what: str) -> list[str]:
+    if value in (None, ""):
+        return []
+    if not isinstance(value, list):
+        raise HeatLoadError("bad_layout", what)
+    out = set()
+    for v in value:
+        m = _FIXED.match(v) if isinstance(v, str) else None
+        if not m or int(m.group(1)) >= len(rects):
+            raise HeatLoadError("bad_layout", what)
+        out.add(v)
+    return sorted(out)
+
+
+def _opening_pin(o: Mapping[str, Any], out: dict[str, Any], what: str) -> None:
+    """Where an opening was measured from and whether that is confirmed."""
+    if o.get("ref") not in (None, ""):
+        if o["ref"] not in REFS:
+            raise HeatLoadError("bad_layout", what)
+        out["ref"] = o["ref"]
+    if o.get("fixed"):
+        out["fixed"] = True
+
+
 def _parse_layout(value: Any) -> dict[str, Any] | None:
     """Where the room lies on the plan; a floor that is gone hides it."""
     if value in (None, ""):
         return None
     if not isinstance(value, Mapping):
         raise HeatLoadError("bad_layout", "layout")
-    return {
+    out = {
         "floor": _id(value.get("floor"), "layout floor"),
         "rects": _rects(value.get("rects"), "layout"),
     }
+    if fixed := _fixed(value.get("fixed"), out["rects"], "layout"):
+        out["fixed"] = fixed
+    return out
 
 
 def _parse_layer(layer: Any, cid: str) -> dict[str, Any]:
@@ -420,6 +454,7 @@ def parse_room(data: Mapping[str, Any] | None, house: Mapping[str, Any]) -> dict
             el["side"] = e["side"]
         if (at := _opt(e.get("at"), 0, 50, f"position of {eid}")) is not None:
             el["at"] = at
+        _opening_pin(e, el, eid)
         out["elements"].append(el)
     for el in out["elements"]:
         if "within" in el and (el["within"] not in ids or el["within"] == el["id"]):

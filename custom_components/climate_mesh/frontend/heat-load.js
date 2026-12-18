@@ -3,6 +3,7 @@
 // `climate_mesh/heat_load/*`. Saved in .storage, no reload.
 import { h, icon } from "./util.js";
 import { drawFloor, planRooms, roomArea, SIDE_KEYS, LOSS_SPAN, TEMP_SPAN } from "./plan.js";
+import { PlanEditor } from "./plan-editor.js";
 
 const KINDS = ["wall", "window", "door", "ceiling", "floor", "roof"];
 const KIND_ICON = {
@@ -41,6 +42,7 @@ export class HeatLoadView {
     this.problem = null; // why the draft cannot be calculated yet
     this._timer = null;
     this._seq = 0;
+    this.editor = new PlanEditor(this);
   }
 
   get t() {
@@ -230,6 +232,8 @@ export class HeatLoadView {
       h("button", { class: `st-node ${active("house") ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "house" }) },
         icon("home-thermometer-outline"), h("span", { class: "grow name" }, t.hl_house),
         h("span", { class: "pct" }, total ? this.W(total) : "")),
+      this.data.house.floors?.length ? h("button", { class: `st-node ${active("plan") ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "plan" }) },
+        icon("floor-plan"), h("span", { class: "grow name" }, t.le_title)) : null,
       h("h4", {}, t.hl_constructions, h("span", { class: "grow" }),
         h("button", { class: "mini", title: t.hl_add_construction, onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"))),
     ];
@@ -264,6 +268,7 @@ export class HeatLoadView {
     const kind = this.sel.kind;
     if (kind === "construction") return this.constructionPage();
     if (kind === "room") return this.roomPage();
+    if (kind === "plan") return this.editor.page();
     return this.housePage();
   }
 
@@ -1172,7 +1177,8 @@ export class HeatLoadView {
       floors.length ? h("div", { class: "pl-ctl" },
         h("div", { class: "segment small" }, floors.map((f) => h("button", { class: f.id === fid ? "active" : "", onclick: () => { this._floor = f.id; s.rerender(); } }, f.name))),
         h("div", { class: "segment small" }, ["temp", "loss", "none"].map((m) => h("button", { class: mode === m ? "active" : "", onclick: () => pick("climate_mesh_pl_mode", m) }, t.pl_modes[m]))),
-        h("button", { class: `chip ${flow ? "on" : ""}`, "aria-pressed": String(flow), onclick: () => pick("climate_mesh_pl_flow", flow ? "0" : "1") }, icon("arrow-expand-horizontal"), t.pl_flow)) : null,
+        h("button", { class: `chip ${flow ? "on" : ""}`, "aria-pressed": String(flow), onclick: () => pick("climate_mesh_pl_flow", flow ? "0" : "1") }, icon("arrow-expand-horizontal"), t.pl_flow),
+        h("button", { class: "chip act", disabled: s.dirty, title: s.dirty ? t.le_save_first : "", onclick: () => { this.editor.floorId = fid; s.go("heat_load", { kind: "plan" }); } }, icon("pencil-ruler"), t.le_open)) : null,
       this._planEl,
       drawing ? this.legend(mode) : null,
       h("details", { class: "pl-floors", open: !floors.length },

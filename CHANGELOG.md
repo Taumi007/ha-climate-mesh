@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0-beta.26
+
+- **Plan-Editor** (Heizlast → „Plan bearbeiten“, fürs iPad gemacht): Raum
+  antippen, Maßzahl antippen, gemessenen Wert eintippen und wählen, welche
+  Wand stehen bleibt. Die gegenüberliegende Wand rückt nach, der Nachbar
+  hinter der Wand wird kleiner (oder verschiebt sich, wenn seine Größe
+  bestätigt ist), durchgehende Außenwände laufen mit. Fenster und Türen
+  werden als Abstand zu einer Ecke gemessen und behalten ihn, wenn sich
+  Wände verschieben; ungemessene bleiben, wo sie sind.
+- Maße, Wände und Fensterpositionen lassen sich **bestätigen** (wie Sperren
+  im CAD). Würde sich Bestätigtes verschieben, warnt der Editor deutlich;
+  die Vorschau listet alles, was sich ändert, und hebt Verschiebungen ab
+  10 cm hervor. Ändert sich die Fläche eines Raums, kann sie mit
+  übernommen werden. „Rückgängig“ nimmt die letzten Schritte zurück.
+- Nur der Grundriss ändert sich, nicht die Bauteile der Heizlast. Neuer
+  WebSocket-Befehl `climate_mesh/heat_load/layout` speichert alle
+  betroffenen Räume und Flächen auf einmal.
+
 ## 0.6.0-beta.25
 
 - **Querschnitt wie beim MRT** (Raumplan → „Schnitt“): ein senkrechter

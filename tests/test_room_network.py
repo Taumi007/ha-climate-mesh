@@ -386,6 +386,81 @@ async def test_heat_load_editor_saves_without_reload(hass: HomeAssistant, hass_w
     assert msg["error"]["code"] == "unknown_construction"
 
 
+async def test_plan_editor_saves_layouts_together(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+
+    async def ws(msg: dict) -> dict:
+        await client.send_json_auto_id(msg)
+        return await client.receive_json()
+
+    house = {
+        "constructions": [
+            {"id": "wall", "name": "Wand", "kind": "wall", "u": 1.0},
+            {"id": "door", "name": "Tür", "kind": "door", "u": 2.0},
+        ],
+        "floors": [{"id": "EG", "spaces": [{"name": "Store", "rects": [[5, 0, 1, 1]]}]}],
+    }
+    assert (await ws({"type": "climate_mesh/heat_load/house", "house": house}))["success"]
+    room = {
+        "area": 12,
+        "height": 2.5,
+        "layout": {"floor": "EG", "rects": [[0, 0, 4, 3]]},
+        "elements": [
+            {"id": "w", "construction": "wall", "area": 10, "side": "E"},
+            {"id": "d", "construction": "door", "width": 0.8, "height": 2, "within": "w", "at": 1},
+        ],
+    }
+    for rid in ("gang", "bad"):
+        assert (await ws({"type": "climate_mesh/heat_load/room", "room_id": rid, "data": room}))[
+            "success"
+        ]
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {
+                "gang": {
+                    "layout": {"floor": "EG", "rects": [[0, 0, 4.2, 3]], "fixed": ["0w", "0W"]},
+                    "elements": {"d": {"at": 1.2, "ref": "start", "fixed": True}},
+                    "area": 12.6,
+                },
+                "bad": {"layout": {"floor": "EG", "rects": [[4.35, 0, 3, 3]]}},
+            },
+            "floors": [
+                {
+                    "id": "EG",
+                    "spaces": [{"name": "Store", "rects": [[8, 0, 1, 1]], "fixed": ["0N"]}],
+                }
+            ],
+        }
+    )
+    assert msg["success"], msg
+    gang = msg["result"]["rooms"]["gang"]
+    assert gang["layout"]["fixed"] == ["0W", "0w"]
+    assert gang["area"] == 12.6
+    door = next(e for e in gang["elements"] if e["id"] == "d")
+    assert door == {**door, "at": 1.2, "ref": "start", "fixed": True}
+    assert msg["result"]["rooms"]["bad"]["layout"]["rects"] == [[4.35, 0.0, 3.0, 3.0]]
+    assert msg["result"]["house"]["floors"][0]["spaces"][0]["fixed"] == ["0N"]
+    # All or nothing: a bad layout keeps everything as it was.
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {
+                "gang": {"layout": {"floor": "EG", "rects": [[0, 0, 5, 3]]}},
+                "bad": {"layout": {"floor": "EG", "rects": [[0, 0, 3, 3]], "fixed": ["4w"]}},
+            },
+        }
+    )
+    assert not msg["success"]
+    msg = await ws({"type": "climate_mesh/heat_load/get"})
+    assert msg["result"]["rooms"]["gang"]["layout"]["rects"] == [[0.0, 0.0, 4.2, 3.0]]
+    # Unknown rooms are refused.
+    msg = await ws({"type": "climate_mesh/heat_load/layout", "rooms": {"nope": {}}})
+    assert msg["error"]["code"] == "unknown_room"
+
+
 async def test_measurement_needs_a_heater(hass: HomeAssistant, hass_ws_client) -> None:
     _states(hass)
     await _setup(hass)

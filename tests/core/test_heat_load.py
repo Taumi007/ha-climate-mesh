@@ -355,3 +355,41 @@ def test_space_and_roof_validation(data, code) -> None:
     with pytest.raises(HeatLoadError) as err:
         parse_house(data)
     assert err.value.code == code
+
+
+def test_confirmed_plan_values() -> None:
+    room = parse_room(
+        {
+            "area": 12,
+            "height": 2.5,
+            "layout": {"floor": "EG", "rects": [[0, 0, 4, 3]], "fixed": ["0w", "0E", "0w"]},
+            "elements": [
+                {"id": "w", "construction": "ext_wall_brick_wwb", "width": 4, "side": "S"},
+                {
+                    "id": "f",
+                    "construction": "window_double_glazing",
+                    "width": 1,
+                    "height": 1,
+                    "within": "w",
+                    "at": 2,
+                    "ref": "end",
+                    "fixed": True,
+                },
+            ],
+        },
+        _house(),
+    )
+    assert room["layout"]["fixed"] == ["0E", "0w"]
+    assert room["elements"][1]["ref"] == "end"
+    assert room["elements"][1]["fixed"] is True
+    assert "fixed" not in room["elements"][0]
+    for bad in (["1w"], ["0x"], "0w"):
+        with pytest.raises(HeatLoadError):
+            parse_room(
+                {
+                    "area": 1,
+                    "height": 2,
+                    "layout": {"floor": "EG", "rects": [[0, 0, 1, 1]], "fixed": bad},
+                },
+                _house(),
+            )

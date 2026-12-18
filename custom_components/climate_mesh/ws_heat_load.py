@@ -1,7 +1,8 @@
 """WebSocket API of the heat-load editor (desktop panel).
 
 ``get`` returns the stored data with every room's calculated load,
-``house`` and ``room`` save (no reload), ``preview`` calculates a room the
+``house`` and ``room`` save (no reload), ``layout`` saves plan edits of
+several rooms and the floors at once, ``preview`` calculates a room the
 user is still editing without saving it, ``learning/reset`` forgets a
 room's learned model (or, with ``what: cop``, its split's efficiency),
 ``share`` splits the heat supply the panel averaged from the recorder
@@ -43,6 +44,7 @@ def async_register_heat_load_commands(hass: HomeAssistant) -> None:
         ws_get,
         ws_house,
         ws_room,
+        ws_layout,
         ws_preview,
         ws_share,
         ws_learning_reset,
@@ -214,6 +216,31 @@ def ws_room(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         return
     try:
         hub.heat_load.set_room(msg["room_id"], msg["data"])
+    except HeatLoadError as err:
+        _error(connection, msg, err)
+        return
+    connection.send_result(msg["id"], payload(hub))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/heat_load/layout",
+        vol.Required("rooms"): {str: dict},
+        vol.Optional("floors"): list,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Plan editor: several rooms' layouts and the floors saved together."""
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    unknown = [rid for rid in msg["rooms"] if rid not in hub.rooms]
+    if unknown:
+        connection.send_error(msg["id"], "unknown_room", ", ".join(unknown))
+        return
+    try:
+        hub.heat_load.set_layouts(msg["rooms"], msg.get("floors"))
     except HeatLoadError as err:
         _error(connection, msg, err)
         return

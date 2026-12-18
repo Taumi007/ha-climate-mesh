@@ -84,7 +84,10 @@ for f in custom_components/climate_mesh/frontend/*.js; do node --input-type=modu
 Achtung: einfaches `node --check datei.js` meldet Syntaxfehler in diesen
 ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 
-Stand beta.23: 190 Tests grün (+1 übersprungen: UI-Dump).
+Die reine Plan-Geometrie (`frontend/layout-edit.js`) hat Node-Tests:
+`node --test tests/js/*.test.mjs` (läuft auch in CI, Job „frontend“).
+
+Stand beta.26: 197 Python-Tests grün (+1 übersprungen: UI-Dump), 9 JS-Tests.
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -290,7 +293,7 @@ beta.24:
   Türen schneiden die Zellen, Läufe über Zeilen zusammengefasst). Etagen
   gestapelt mit Raumhöhe + 0,25 m Decke; `floor.height` = Wandhöhe in 3D
   (Kniestock unter dem Dach). Raumnamen als HTML-Labels (projiziert),
-  keine Auswahl in 3D. Daten von `heat_load/get` (nicht Admin),
+  keine Auswahl in 3D. Daten von `heat_load/get` (Admin, `@require_admin`),
   Auffrischung jede Minute; Zustandsänderungen bauen den Tab nicht neu
   (`sync()`).
 - Wärmefluss als Partikel (`frontend/particles.js`): `plan.heatFlows()`
@@ -318,24 +321,54 @@ beta.25:
 - `heatFlows` setzt bei senkrechten Flüssen `at` (Decke "up" / Boden
   "down") und meldet ein Raumpaar über zwei Etagen nur einmal.
 
+beta.26 (Plan-Editor, Wunsch Nutzer: „IRL messen, Maß eintippen, Tür
+rutscht an die richtige Stelle, Bestätigtes ist in Stein gemeißelt“):
+- Seite „Plan bearbeiten“ im Heizlast-Editor (`sel.kind = "plan"`,
+  `frontend/plan-editor.js`), fürs iPad gebaut (Querformat: Blatt rechts,
+  Hochformat: unten; 44-px-Ziele; Maßzahlen behalten ihre Bildschirm-
+  größe). Raum antippen → Ausschnitt mit Maßlinien (Breite/Tiefe je
+  Rechteck, Abstand jeder Öffnung zu ihrer Ecke) + Liste darunter.
+- Geometrie rein in `frontend/layout-edit.js` (Node-Tests): gemessene
+  Größe bewegt die Kante gegenüber der Bezugswand; mit wandern (BFS über
+  Kanten) dieselbe gerade Wand (gleiche Linie, Abstand < 0,5 m =
+  durchgehende Außenwand), Nähte im Raum, die gegenüberliegende Kante des
+  Nachbarn hinter einer Wand ≤ 0,5 m (Nachbar wird kleiner) und bei
+  bestätigter Größe die Gegenkante (Nachbar verschiebt sich). Konflikte
+  (feste Wand, bestätigtes Maß/Öffnung, Bezugswand läuft mit, Widerspruch,
+  < 5 cm, außerhalb) werden angezeigt, „Trotzdem übernehmen“ geht.
+  Öffnungen mit `ref` behalten den Abstand zu ihrer Ecke, ungemessene
+  bleiben absolut stehen. Flächenänderung je Raum als Häkchen (vorbelegt,
+  wenn die eingetragene Fläche bisher zum Plan passte).
+- Daten: `layout.fixed` / `spaces[].fixed` = Liste aus „<Rechteck><N|E|S|W>“
+  (feste Wand) und „<Rechteck>w|d“ (bestätigte Breite/Tiefe); Elemente und
+  Flächen-Öffnungen `ref` (start|end) und `fixed`. Speichern über
+  `climate_mesh/heat_load/layout {rooms: {id: {layout, elements: {eid: {at,
+  ref, fixed}}, area}}, floors?}` (Admin, alles oder nichts).
+  „Rückgängig“ schickt den umgekehrten Patch (bis 20 Schritte, nur im
+  offenen Panel).
+- Nur Rechtecke; Breite von Fenstern/Türen ändert der Editor nicht (das
+  ist ein Bauteil der Heizlast).
+
 Nächste Schritte (Vorschlag):
-1. Raster/Ziehen der Rechtecke direkt im Plan; Fenster/Türen der
-   sonstigen Flächen im Editor (bisher nur per WS).
-2. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
-   bei −7 °C, kleinste Leistung (Taktverluste bei kleiner Last). Für die
-   Splits des Nutzers nicht veröffentlicht.
-3. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
+1. DG-Raumhöhen nachmessen (Nutzer), dann im Plan-Editor bestätigen.
+2. **Fernwärme (Phase 6)**: Die ECL-Integration des Nutzers gibt es schon
+   (eigenes Repo `ha-ecl-modbus`, auf seinem HA installiert) – deren
+   Entitäten lesen statt selbst Modbus zu sprechen.
+3. **Weitere Datenblattwerte** (falls je verfügbar): COP und Heizleistung
+   bei −7 °C, kleinste Leistung. Für die Splits des Nutzers nicht
+   veröffentlicht.
+4. Vorheizen mit τ und der Vorhersage (Phase 8), Sonne in der Prognose,
    Kopplung je Verbindung (heat_share Schritt 3).
-4. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
+5. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
    zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
 
 ## Fahrplan (Rest)
 
-Siehe `docs/DESIGN.md` → Fahrplan. Offen: Phase 5 Lernen (Bivalenzpunkt,
-Tado-Offsets), 6 Fernwärme ECL310 per Modbus
-(braucht erst Modbus-Zugang), 7 Lüftung/Radon/Luftreiniger nach Feinstaub
-außen, 8 Free Cooling/Markise/Wetterprognose, 9 PID + Autotune für Heizlüfter,
-10 Grundriss-Karte. Phase 5 läuft (siehe oben).
+Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.
+Tado-Offset), 10 Grundriss (Raumplan-Tab, 3D, Schnitt, Plan-Editor).
+Offen: 6 Fernwärme ECL310 (über die vorhandene ECL-Integration, s. o.),
+7 Lüftung/Radon/Luftreiniger nach Feinstaub außen, 8 Free Cooling/Markise/
+Wetterprognose, 9 PID + Autotune für Heizlüfter.
 
 Vom Nutzer vorgemerkte Ideen (Personen als Wärmequelle, Vorlauf- und
 Heizkörperbewertung, Fußboden-/Deckenheizung, zentrale Wärmepumpe,
