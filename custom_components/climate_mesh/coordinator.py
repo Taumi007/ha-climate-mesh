@@ -94,6 +94,7 @@ from .const import (
     CONF_RAD_EXPONENT,
     CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_OFFSET,
     CONF_RAD_VALVE,
     CONF_RADON,
     CONF_REMINDER_INTERVAL,
@@ -153,6 +154,7 @@ from .control import (
     climate_calls,
     fan_calls,
     humidifier_calls,
+    number_calls,
     switch_calls,
 )
 from .core import actuation, air_quality, cop_model, occupancy, psychro
@@ -351,6 +353,21 @@ def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float |
         return float(state.state)  # type: ignore[union-attr]
     except ValueError:
         return None
+
+
+def _setting(state: State | None) -> float | None:
+    """A setting (number entity): no staleness, it is only reported on change."""
+    if state is None:
+        return None
+    try:
+        return float(state.state)
+    except (TypeError, ValueError):
+        return None
+
+
+# A change of a thermostat's offset setting this soon after our command is ours
+# (cloud integrations such as Tado confirm it late).
+OFFSET_CONFIRM_SECONDS = 900
 
 
 def _num_attr(state: State, name: str) -> float | None:
@@ -1269,9 +1286,14 @@ class RoomController:
         self.plan: dict[str, tuple[Desired, str]] = {}
         self.controls: dict[str, DeviceControl] = {}
         hass, spawn = hub.hass, hub.spawn
+        # The thermostat's offset setting only goes with the thermostat.
+        offset_id = self.radiator_conf.get(CONF_RAD_CLIMATE) and self.radiator_conf.get(
+            CONF_RAD_OFFSET
+        )
         for key, entity_id, builder in (
             ("split", self.heat_pump.get(CONF_HP_CLIMATE), climate_calls),
             ("radiator", self.radiator_conf.get(CONF_RAD_CLIMATE), climate_calls),
+            ("radiator_offset", offset_id, number_calls),
             ("humidifier", self.air.get(CONF_HUMIDIFIER), humidifier_calls),
             ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
             ("heater", self.heater_conf.get(CONF_HEATER), None),
@@ -1383,6 +1405,7 @@ class RoomController:
                 self.heat_pump.get(CONF_HP_POWER),
                 self.radiator_conf.get(CONF_RAD_CLIMATE),
                 self.radiator_conf.get(CONF_RAD_VALVE),
+                self.radiator_conf.get(CONF_RAD_OFFSET),
                 self.air.get(CONF_HUMIDIFIER),
                 self.air.get(CONF_HUMIDIFIER_WATER_LOW),
                 self.air.get(CONF_PURIFIER),
@@ -1884,6 +1907,9 @@ class RoomController:
                 rad.reason,
             )
 
+        if (control := self.controls.get("radiator_offset")) is not None:
+            plan.update(self._plan_offset(control, now))
+
         if (control := self.controls.get("heater")) is not None:
             plan.update(self._plan_heater(control, demand, master_off, window))
 
@@ -2017,6 +2043,12 @@ class RoomController:
             snap.thermostat_offset = None
             return
         reading = _num_attr(rad_climate, "current_temperature")
+        record = self._offset_record(now)
+        settling = (
+            record is not None
+            and record.get("at") is not None
+            and now.timestamp() - record["at"] < tof.SETTLE_S
+        )
         state = self.hub.learning.thermostat_state(self.room_id, now.timestamp())
         own = snap.temperature_source != self.sensors.get(CONF_TEMPERATURE)
         skip = (
@@ -2024,6 +2056,7 @@ class RoomController:
             or snap.window_open
             or snap.exterior_door_open
             or rad_climate.state in ("off", "unavailable", "unknown")
+            or settling  # the head's offset setting just changed
         )
         if tof.step(
             state, now.timestamp(), reading, snap.temperature, snap.radiator_valve, skip=skip
@@ -2034,6 +2067,92 @@ class RoomController:
             out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
         out["thermostat"] = reading
         snap.thermostat_offset = out
+
+    def _offset_record(self, now: datetime) -> dict[str, Any] | None:
+        """The thermostat's offset setting; a change by anyone else restarts learning."""
+        entity_id = self.radiator_conf.get(CONF_RAD_OFFSET)
+        if not entity_id or not self.radiator_conf.get(CONF_RAD_CLIMATE):
+            return None
+        learning = self.hub.learning
+        current = _setting(self.hub.hass.states.get(entity_id))
+        record = learning.offset_transfer.get(self.room_id)
+        if current is None:
+            return record
+        if record is None:
+            record = learning.offset_transfer[self.room_id] = tof.new_transfer(current)
+            learning.stepped()
+            return record
+        if record["value"] is not None and abs(current - record["value"]) < 0.05:
+            return record
+        control = self.controls.get("radiator_offset")
+        if (
+            control is not None
+            and control.last_command_at is not None
+            and (now - control.last_command_at).total_seconds() < OFFSET_CONFIRM_SECONDS
+        ):
+            return record  # our own change, not confirmed yet
+        # Changed by hand or by another integration (Tado's own calibration):
+        # the offset learned so far was measured against the old setting.
+        _LOGGER.info(
+            "%s: offset setting of the thermostat changed to %s outside ClimateMesh; "
+            "learning its offset again",
+            self.name,
+            current,
+        )
+        record.update(value=current, at=now.timestamp(), amount=None)
+        learning.reset_thermostat(self.room_id)
+        learning.stepped()
+        return record
+
+    def _plan_offset(self, control: DeviceControl, now: datetime) -> dict[str, tuple[Desired, str]]:
+        """Move a settled offset into the thermostat's own offset setting."""
+        learning = self.hub.learning
+        record = learning.offset_transfer.get(self.room_id)
+        state = self.hub.hass.states.get(control.entity_id)
+        attrs = state.attributes if state is not None else {}
+        base = record["value"] if record and record["value"] is not None else _setting(state)
+        transfer = tof.plan_transfer(
+            learning.thermostat.get(self.room_id),
+            record,
+            base,
+            now.timestamp(),
+            min_value=float(attrs.get("min", -10.0)),
+            max_value=float(attrs.get("max", 10.0)),
+            step=float(attrs.get("step", 0.1)),
+        )
+        reason = transfer.reason
+        if self.control_mode == CONTROL_ACTIVE and record is not None:
+            if transfer.checked:
+                record["amount"] = None
+                learning.stepped()
+            if transfer.blocked:
+                record.update(value=transfer.value, at=now.timestamp(), amount=None, blocked=True)
+                learning.reset_thermostat(self.room_id)
+                learning.stepped()
+                _LOGGER.warning("%s: %s", self.name, reason)
+            elif transfer.value is not None and base is not None:
+                record.update(
+                    value=transfer.value,
+                    at=now.timestamp(),
+                    amount=round(transfer.value - base, 3),
+                    blocked=False,
+                )
+                # Learned against the old setting: start over from about zero.
+                learning.reset_thermostat(self.room_id)
+                learning.stepped()
+                _LOGGER.info("%s: %s", self.name, reason)
+        elif transfer.value is not None and not transfer.blocked:
+            reason += " (only in active mode)"
+        if self.snapshot.thermostat_offset is not None:
+            self.snapshot.thermostat_offset["setting"] = _setting(state)
+            self.snapshot.thermostat_offset["transfer"] = reason
+            if record and record.get("at"):
+                self.snapshot.thermostat_offset["setting_changed"] = dt_util.utc_from_timestamp(
+                    record["at"]
+                ).isoformat()
+        if record is None or record["value"] is None:
+            return {}
+        return {"radiator_offset": ({"state": record["value"]}, reason)}
 
     def _update_trim(self, cmd: actuation.SplitCommand, state: State | None, now: datetime) -> None:
         """Learn the split's setpoint offset while it runs under our control."""

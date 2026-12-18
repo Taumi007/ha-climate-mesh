@@ -218,6 +218,7 @@
               "data": {
                 "climate": "Heizkörperthermostat",
                 "valve": "Ventilöffnung",
+                "offset_entity": "Offset-Einstellung des Thermostats",
                 "nominal_power": "Nennleistung",
                 "exponent": "Heizkörperexponent",
                 "manual_valve": "Heizkörper ohne Thermostat",
@@ -227,6 +228,7 @@
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
+                "offset_entity": "Optional: der eigene Temperatur-Offset des Thermostats (eine Number-Entität, z. B. Tados „Temperatur-Offset“). Im aktiven Modus überträgt ClimateMesh eine eingeschwungene Abweichung ab 0,5 K dorthin, höchstens einmal am Tag, und stellt sie zurück, wenn sie nichts bewirkt. Die Kalibrierung des Thermostats selbst dann nicht zusätzlich verwenden.",
                 "nominal_power": "Normleistung bei 75/65/20 °C (EN 442).",
                 "exponent": "1,3 für Flachheizkörper, sonst 1,2–1,4.",
                 "manual_valve": "Nur ohne Ventilsensor: Handventil (Öffnung in %) oder Thermostatkopf (Stufe * und 1–5). Öffnung bzw. Stufe stellst du an der Entität des Raums oder in der ClimateMesh-Oberfläche ein.",
@@ -336,6 +338,7 @@
               "data": {
                 "climate": "Heizkörperthermostat",
                 "valve": "Ventilöffnung",
+                "offset_entity": "Offset-Einstellung des Thermostats",
                 "nominal_power": "Nennleistung",
                 "exponent": "Heizkörperexponent",
                 "manual_valve": "Heizkörper ohne Thermostat",
@@ -345,6 +348,7 @@
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
+                "offset_entity": "Optional: der eigene Temperatur-Offset des Thermostats (eine Number-Entität, z. B. Tados „Temperatur-Offset“). Im aktiven Modus überträgt ClimateMesh eine eingeschwungene Abweichung ab 0,5 K dorthin, höchstens einmal am Tag, und stellt sie zurück, wenn sie nichts bewirkt. Die Kalibrierung des Thermostats selbst dann nicht zusätzlich verwenden.",
                 "nominal_power": "Normleistung bei 75/65/20 °C (EN 442).",
                 "exponent": "1,3 für Flachheizkörper, sonst 1,2–1,4.",
                 "manual_valve": "Nur ohne Ventilsensor: Handventil (Öffnung in %) oder Thermostatkopf (Stufe * und 1–5). Öffnung bzw. Stufe stellst du an der Entität des Raums oder in der ClimateMesh-Oberfläche ein.",

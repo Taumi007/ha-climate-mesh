@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.27
+
+- **Thermostat-Offset automatisch übertragen:** Hat ein Heizkörperthermostat
+  eine eigene Offset-Einstellung (z. B. Tados „Temperatur-Offset“), kann sie
+  im Raum unter Heizkörper → „Offset-Einstellung des Thermostats“
+  eingetragen werden. Im aktiven Modus überträgt ClimateMesh eine
+  eingeschwungene Abweichung ab 0,5 K (mindestens 12 Stunden bei offenem
+  Ventil gelernt) in diese Einstellung, höchstens einmal am Tag, und lernt
+  danach neu. Bewirkt die Einstellung nichts, wird sie zurückgestellt und
+  nicht mehr verändert. Ändert jemand den Offset von Hand oder per
+  Kalibrierung, übernimmt ClimateMesh den neuen Wert und lernt neu.
+- Der Sensor „Thermostat-Abweichung“ zeigt die aktuelle Einstellung und
+  die Begründung, warum (noch) nichts übertragen wurde.
+
 ## 0.6.0-beta.26
 
 - **Plan-Editor** (Heizlast → „Plan bearbeiten“, fürs iPad gemacht): Raum

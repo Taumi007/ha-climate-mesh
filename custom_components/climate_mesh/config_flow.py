@@ -76,6 +76,7 @@ from .const import (
     CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_OFFSET,
     CONF_RAD_TYPE,
     CONF_RAD_VALVE,
     CONF_RADON,
@@ -444,6 +445,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
             {
                 _opt(CONF_RAD_CLIMATE, rad): _entity("climate"),
                 _opt(CONF_RAD_VALVE, rad): _sensor(),
+                _opt(CONF_RAD_OFFSET, rad): _entity("number"),
                 _opt(CONF_RAD_NOMINAL_POWER, rad): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=0,

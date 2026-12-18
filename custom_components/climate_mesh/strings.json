@@ -218,6 +218,7 @@
               "data": {
                 "climate": "Radiator thermostat",
                 "valve": "Valve opening",
+                "offset_entity": "Offset setting of the thermostat",
                 "nominal_power": "Nominal power",
                 "exponent": "Radiator exponent",
                 "manual_valve": "Radiator without thermostat",
@@ -227,6 +228,7 @@
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
+                "offset_entity": "Optional: the thermostat's own temperature offset (a number entity, e.g. Tado's \"temperature offset\"). In active mode ClimateMesh moves a settled offset of 0.5 K or more into it, at most once a day, and puts it back if it shows no effect. Then don't use the thermostat's own calibration as well.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others.",
                 "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",
@@ -336,6 +338,7 @@
               "data": {
                 "climate": "Radiator thermostat",
                 "valve": "Valve opening",
+                "offset_entity": "Offset setting of the thermostat",
                 "nominal_power": "Nominal power",
                 "exponent": "Radiator exponent",
                 "manual_valve": "Radiator without thermostat",
@@ -345,6 +348,7 @@
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
+                "offset_entity": "Optional: the thermostat's own temperature offset (a number entity, e.g. Tado's \"temperature offset\"). In active mode ClimateMesh moves a settled offset of 0.5 K or more into it, at most once a day, and puts it back if it shows no effect. Then don't use the thermostat's own calibration as well.",
                 "nominal_power": "Rated output at 75/65/20 °C (EN 442).",
                 "exponent": "1.3 for panel radiators, 1.2–1.4 for others.",
                 "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",

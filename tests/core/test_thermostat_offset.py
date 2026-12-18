@@ -40,3 +40,50 @@ def test_disturbances_are_skipped():
     _run(state, 10_000.0, 8, 29.0, 20.0)  # sun on the head
     assert tof.summary(state)["hours"] == 0.0
     assert tof.correction(state) == 0.0
+
+
+def _settled(offset: float, hours: float = 14.0) -> dict:
+    state = tof.new(0.0)
+    state.update(offset=offset, hours=hours, heating_offset=offset, heating_hours=hours)
+    return state
+
+
+def test_transfer_moves_a_settled_offset_into_the_head():
+    plan = tof.plan_transfer(_settled(0.8), tof.new_transfer(-1.0), -1.0, 100_000.0)
+    assert plan.value == -1.8
+    assert "-1.0 → -1.8" in plan.reason
+    # The head adds its setting to its reading: reading low → setting up.
+    assert tof.plan_transfer(_settled(-0.7), None, 1.9, 0.0).value == 2.6
+
+
+def test_transfer_waits_for_enough_hours_and_a_real_offset():
+    assert tof.plan_transfer(_settled(0.8, hours=6.0), None, 0.0, 0.0).value is None
+    small = tof.plan_transfer(_settled(0.3), None, 0.0, 0.0)
+    assert small.value is None and "within" in small.reason
+    assert tof.plan_transfer(_settled(0.8), None, None, 0.0).value is None
+    recent = {**tof.new_transfer(0.0), "at": 0.0}
+    assert tof.plan_transfer(_settled(0.8), recent, 0.0, 3600.0).value is None
+
+
+def test_transfer_respects_the_limits_of_the_setting():
+    assert tof.plan_transfer(_settled(9.0), None, 0.0, 0.0).value == -tof.APPLY_LIMIT
+    edge = tof.plan_transfer(_settled(1.0), None, -10.0, 0.0, min_value=-10.0)
+    assert edge.value is None and "limit" in edge.reason
+    assert tof.plan_transfer(_settled(0.74), None, 0.0, 0.0, step=0.5).value == -0.5
+
+
+def test_a_transfer_without_effect_is_put_back_and_stopped():
+    record = {"value": -1.8, "at": 0.0, "amount": -0.8, "blocked": False}
+    plan = tof.plan_transfer(_settled(0.75), record, -1.8, 200_000.0)
+    assert plan.blocked and plan.value == -1.0
+    blocked = {**record, "blocked": True}
+    assert tof.plan_transfer(_settled(0.75), blocked, -1.0, 300_000.0).value is None
+
+
+def test_a_transfer_with_effect_is_confirmed():
+    record = {"value": -1.8, "at": 0.0, "amount": -0.8, "blocked": False}
+    plan = tof.plan_transfer(_settled(0.1), record, -1.8, 200_000.0)
+    assert plan.value is None and plan.checked and not plan.blocked
+    # Overshoot the other way is no sign of a missing effect.
+    other = tof.plan_transfer(_settled(-0.6), record, -1.8, 200_000.0)
+    assert other.value == -1.2 and not other.blocked

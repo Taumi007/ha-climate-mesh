@@ -13,13 +13,19 @@ learn an offset of about zero and nothing changes.
 
 The mean is kept twice: over all readings and over those while the valve is
 open, because that is when the head regulates. Readings with an open window
-or a room temperature that comes from the head itself are skipped. Pure
-Python.
+or a room temperature that comes from the head itself are skipped.
+
+Where the head has its own temperature-offset setting (a number entity, e.g.
+the Tado offset), a large and settled offset is moved into the head instead
+(``plan_transfer``): the head then reads the room temperature itself, its own
+display and app agree with the room, and learning starts over from about
+zero. Executed for rooms in active mode only. Pure Python.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Any
 
 TAU_H = 12.0  # time constant of the gliding mean
@@ -29,6 +35,13 @@ MAX_DIFF = 5.0  # K: a larger difference is a disturbance (sun on the head, a dr
 DEADBAND = 0.2  # K: smaller offsets are not applied
 APPLY_LIMIT = 3.0  # K: never shift the setpoint by more than this
 OPEN_VALVE = 0.1  # valve fraction from which the radiator counts as heating
+
+# Moving the offset into the head's own setting
+TRANSFER_MIN = 0.5  # K: smaller offsets stay a setpoint correction
+TRANSFER_HOURS = 12.0  # hours of readings while heating before a transfer
+TRANSFER_EVERY_S = 86400  # at most one transfer a day
+SETTLE_S = 1800  # readings right after a change of the head's offset are skipped
+NO_EFFECT = 0.7  # this share of the last transfer still there: the setting has no effect
 
 LEARNING, LEARNED = "learning", "learned"
 
@@ -110,3 +123,93 @@ def summary(state: dict[str, Any] | None) -> dict[str, Any]:
         "correction": round(correction(state), 2),
         "since": state["since"] if state["hours"] > 0 else None,
     }
+
+
+# --- Moving the offset into the head ------------------------------------------
+
+
+@dataclass(slots=True, frozen=True)
+class OffsetTransfer:
+    """``value``: new setting of the head's offset entity, None = leave it."""
+
+    value: float | None
+    reason: str
+    blocked: bool = False  # the setting showed no effect: stop for good
+    checked: bool = False  # the last transfer showed its effect: forget its amount
+
+
+def new_transfer(value: float | None) -> dict[str, Any]:
+    """What is known about the head's offset setting."""
+    return {"value": value, "at": None, "amount": None, "blocked": False}
+
+
+def _round(value: float, step: float) -> float:
+    step = step if step and step > 0 else 0.1
+    return round(round(value / step) * step, 3)
+
+
+def plan_transfer(
+    state: dict[str, Any] | None,
+    record: dict[str, Any] | None,
+    current: float | None,
+    now: float,
+    *,
+    min_value: float = -10.0,
+    max_value: float = 10.0,
+    step: float = 0.1,
+) -> OffsetTransfer:
+    """Whether to move the learned offset into the head's own offset setting.
+
+    ``current`` is the setting now (the head adds it to its reading), so the
+    new setting is ``current − offset``. Only the offset while heating counts,
+    and only once it rests on ``TRANSFER_HOURS`` of readings.
+    """
+    if current is None:
+        return OffsetTransfer(None, "offset setting of the thermostat unavailable")
+    if record and record.get("blocked"):
+        return OffsetTransfer(
+            None, "the last change of the thermostat's offset had no effect; not repeated"
+        )
+    hours = state["heating_hours"] if state else 0.0
+    learned = state["heating_offset"] if state else None
+    if learned is None or hours < TRANSFER_HOURS:
+        return OffsetTransfer(
+            None, f"learning the offset while heating ({hours:.1f} of {TRANSFER_HOURS:.0f} h)"
+        )
+    amount_before = record.get("amount") if record else None
+    if (
+        amount_before
+        and learned * amount_before < 0  # still off the same way as before the change
+        and abs(learned) >= NO_EFFECT * abs(amount_before)
+    ):
+        # The head regulates on a reading this entity may not show: put the
+        # setting back rather than correct twice.
+        back = _round(min(max(current - amount_before, min_value), max_value), step)
+        return OffsetTransfer(
+            back,
+            f"thermostat still reads {learned:+.1f} K after its offset was changed by "
+            f"{amount_before:+.1f} K: the setting shows no effect, put back to {back:+.1f} K "
+            "and not changed again",
+            blocked=True,
+        )
+    checked = bool(amount_before)
+    if abs(learned) < TRANSFER_MIN:
+        return OffsetTransfer(
+            None,
+            f"thermostat reads {learned:+.1f} K against the room, within ±{TRANSFER_MIN} K",
+            checked=checked,
+        )
+    at = record.get("at") if record else None
+    if at is not None and now - at < TRANSFER_EVERY_S:
+        return OffsetTransfer(None, "offset changed less than a day ago", checked=checked)
+    shift = min(max(learned, -APPLY_LIMIT), APPLY_LIMIT)
+    target = _round(min(max(current - shift, min_value), max_value), step)
+    if abs(target - current) < step / 2:
+        return OffsetTransfer(
+            None, f"offset setting at its limit ({current:+.1f} K)", checked=checked
+        )
+    return OffsetTransfer(
+        target,
+        f"thermostat reads {learned:+.1f} K against the room: "
+        f"its offset {current:+.1f} → {target:+.1f} K",
+    )

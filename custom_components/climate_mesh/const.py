@@ -99,6 +99,9 @@ CONF_RAD_VALVE: Final = "valve"
 CONF_RAD_NOMINAL_POWER: Final = "nominal_power"
 CONF_RAD_EXPONENT: Final = "exponent"
 CONF_RAD_MANUAL: Final = "manual_valve"
+# The thermostat's own temperature offset (a number entity, e.g. Tado's): a
+# settled learned offset is moved into it (core/thermostat_offset.py).
+CONF_RAD_OFFSET: Final = "offset_entity"
 # Type and size, as the radiator assistant took them (shown in the panel's list)
 CONF_RAD_TYPE: Final = "type"
 CONF_RAD_HEIGHT: Final = "height"

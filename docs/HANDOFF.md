@@ -87,7 +87,7 @@ ES-Modulen **nicht** (in beta.12 so aufgefallen) – immer als Modul prüfen.
 Die reine Plan-Geometrie (`frontend/layout-edit.js`) hat Node-Tests:
 `node --test tests/js/*.test.mjs` (läuft auch in CI, Job „frontend“).
 
-Stand beta.26: 197 Python-Tests grün (+1 übersprungen: UI-Dump), 9 JS-Tests.
+Stand beta.27: 203 Python-Tests grün (+1 übersprungen: UI-Dump), 9 JS-Tests.
 
 UI-Prüfung mit dem Harness in `tests/ui/`:
 
@@ -361,6 +361,32 @@ Nächste Schritte (Vorschlag):
    Kopplung je Verbindung (heat_share Schritt 3).
 5. Später (Wunsch Nutzer, für weitere Nutzer): Fußboden-/Deckenheizung,
    zentrale Wärmepumpe, Pufferspeicher, Solarthermie (Phasen 12–13).
+
+
+beta.27 (Tado-Offset automatisch, Wunsch Nutzer: „Automatisch“):
+- Neues Raumfeld `radiator.offset_entity` (Number-Entität des Thermostat-
+  Offsets; bei Tado X über tado_hijack `number.<raum>_heizungsthermostat_
+  temperatur_offset`, liegt auf einem anderen Gerät als die Matter-Climate,
+  daher nicht automatisch gesucht – im Bereich gibt es auch Offsets von
+  Klimasensoren).
+- `core/thermostat_offset.plan_transfer`: ab 12 h Lernzeit bei offenem
+  Ventil und |Abweichung| ≥ 0,5 K → neuer Wert = Einstellung − Abweichung
+  (begrenzt auf ±3 K, Grenzen/Schritt der Entität), höchstens einmal je
+  24 h. Danach wird das Lernen zurückgesetzt, 30 min Messungen übersprungen
+  (SETTLE_S). Steht nach dem nächsten Lernen noch ≥ 70 % der übertragenen
+  Abweichung in gleicher Richtung da, wirkt die Einstellung nicht (Climate-
+  Temperatur ohne Offset): Wert zurück, nie wieder (`blocked`).
+- Ausführung nur im aktiven Modus (`controls["radiator_offset"]`,
+  `number_calls` → `number.set_value`); im Schatten nur Begründung mit
+  „(only in active mode)“. Speicher: learning `offset_transfer[room]`
+  (value, at, amount, blocked). Ändert jemand anderes die Einstellung
+  (Tado-App, tado_hijack-Kalibrierung), wird sie übernommen und neu gelernt
+  (eigene Änderungen gelten 15 min als unbestätigt, Tado bestätigt über die
+  Cloud spät).
+- Sensor „Thermostat-Abweichung“: neue Attribute `setting`, `transfer`
+  (Begründung), `setting_changed`.
+- Bei Nutzer offen: offset_entity je Raum eintragen (nach Installation),
+  die Kalibrier-Buttons/Automatik von tado_hijack nicht mehr verwenden.
 
 ## Fahrplan (Rest)
 

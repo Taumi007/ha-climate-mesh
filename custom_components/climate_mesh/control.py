@@ -272,7 +272,7 @@ def sent_fields(calls: list[ServiceCall]) -> dict[str, Any]:
         elif call.service == "turn_on":
             fields["state"] = STATE_ON
         for key, value in call.data.items():
-            fields["state" if key == "hvac_mode" else key] = value
+            fields["state" if key in ("hvac_mode", "value") else key] = value
     return fields
 
 
@@ -340,3 +340,13 @@ def fan_calls(
     if "state" in diff:
         return [ServiceCall("fan", "turn_on", {})]
     return []
+
+
+def number_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    """A number or input_number: its value is the state."""
+    if "state" not in diff or desired.get("state") is None:
+        return []
+    domain = entity_id.split(".", 1)[0]
+    return [ServiceCall(domain, "set_value", {"value": desired["state"]})]

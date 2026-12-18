@@ -32,7 +32,7 @@ const PARTS = [
     fields: ["temperature", "humidity"],
     extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon", "presence"] },
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
-  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "nominal_power", "exponent", "manual_valve"],
+  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "offset_entity", "nominal_power", "exponent", "manual_valve"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
   { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "kind", "power", "capacity", "scop", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
@@ -757,14 +757,14 @@ export class SettingsView {
     const kind = sec.climate ? "smart" : (sec.manual_valve ?? "valve");
     const set = (k) => {
       if (k === "smart") { this.shown.add("radiator.smart"); sec.manual_valve = "valve"; }
-      else { this.shown.delete("radiator.smart"); delete sec.climate; delete sec.valve; sec.manual_valve = k; }
+      else { this.shown.delete("radiator.smart"); delete sec.climate; delete sec.valve; delete sec.offset_entity; sec.manual_valve = k; }
       this.touch();
     };
     const shownKind = this.shown.has("radiator.smart") ? "smart" : kind;
     const rows = [h("div", { class: "st-field" }, h("label", {}, t.st_rad_kind),
       h("div", { class: "segment small" }, [["smart", t.st_rad_smart], ["valve", t.st_rad_valve], ["thermostat_head", t.st_rad_head]].map(([k, l]) =>
         h("button", { class: shownKind === k ? "active" : "", onclick: () => set(k) }, l))))];
-    const names = shownKind === "smart" ? ["climate", "valve", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
+    const names = shownKind === "smart" ? ["climate", "valve", "offset_entity", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
     rows.push(...[...names, "type", "height", "length"].filter((n) => by[n]).map((n) => this.field("room", "radiator", by[n], sec)));
     rows.push(h("button", { class: "st-addent", onclick: () => openRadiatorAssistant(this.panel, sec, (r) => {
       sec.nominal_power = r.power;

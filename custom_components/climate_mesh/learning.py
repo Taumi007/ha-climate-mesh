@@ -35,6 +35,8 @@ class LearningStore:
         self.defrost: dict[str, dict[str, Any]] = {}
         # Offset of each radiator thermostat against the room sensor.
         self.thermostat: dict[str, dict[str, Any]] = {}
+        # The thermostat's own offset setting and the last transfer into it.
+        self.offset_transfer: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -42,6 +44,7 @@ class LearningStore:
         self.cop = dict(data.get("cop") or {})
         self.defrost = dict(data.get("defrost") or {})
         self.thermostat = dict(data.get("thermostat") or {})
+        self.offset_transfer = dict(data.get("offset_transfer") or {})
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -49,6 +52,7 @@ class LearningStore:
             "cop": self.cop,
             "defrost": self.defrost,
             "thermostat": self.thermostat,
+            "offset_transfer": self.offset_transfer,
         }
 
     async def async_flush(self) -> None:
@@ -73,6 +77,10 @@ class LearningStore:
 
     def reset_thermostat(self, room_id: str) -> None:
         if self.thermostat.pop(room_id, None) is not None:
+            self._save(1.0)
+
+    def forget_offset_transfer(self, room_id: str) -> None:
+        if self.offset_transfer.pop(room_id, None) is not None:
             self._save(1.0)
 
     def reset_cop(self, room_id: str) -> None:
@@ -108,3 +116,4 @@ class LearningStore:
         self.reset_cop(room_id)
         self.reset_defrost(room_id)
         self.reset_thermostat(room_id)
+        self.forget_offset_transfer(room_id)

@@ -594,3 +594,71 @@ async def test_heat_loss_measurement_survives_a_reload(
     )
     await hass.async_block_till_done()
     assert hub.measurement.running(room_id) is None
+
+
+OFFSET = "number.bedroom_radiator_offset"
+OFFSET_ATTRS = {"min": -10.0, "max": 10.0, "step": 0.1}
+
+
+def _heating_hours(hub, room) -> float:
+    return (hub.learning.thermostat.get(room.room_id) or {}).get("heating_hours", 0.0)
+
+
+async def test_settled_offset_moves_into_the_thermostat(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set(OFFSET, "-1.0", OFFSET_ATTRS)
+    entry = await _setup(
+        hass,
+        radiator={
+            "climate": "climate.bedroom_radiator",
+            "valve": "sensor.bedroom_valve",
+            "nominal_power": 2350,
+            "exponent": 1.3,
+            "offset_entity": OFFSET,
+        },
+    )
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+    _mock_services(hass)
+    set_value = async_mock_service(hass, "number", "set_value")
+    settled = {
+        "since": 0.0,
+        "last": None,
+        "offset": 0.8,
+        "hours": 14.0,
+        "heating_offset": 0.8,
+        "heating_hours": 14.0,
+    }
+    hub.learning.thermostat[room.room_id] = dict(settled)
+
+    # Shadow mode: only shown, nothing sent, nothing forgotten
+    hass.states.async_set("sensor.bedroom_temperature", "20.1")
+    await hass.async_block_till_done()
+    assert room.snapshot.thermostat_offset["transfer"].endswith("(only in active mode)")
+    assert not set_value
+    assert hub.learning.thermostat[room.room_id]["heating_hours"] >= 14.0
+
+    await _activate(hass)
+    assert set_value[-1].data == {"entity_id": OFFSET, "value": -1.8}
+    record = hub.learning.offset_transfer[room.room_id]
+    assert record["value"] == -1.8 and record["amount"] == -0.8
+    assert _heating_hours(hub, room) == 0.0  # learning again
+
+    # The thermostat confirms: that is no outside change
+    hass.states.async_set(OFFSET, "-1.8", OFFSET_ATTRS)
+    await hass.async_block_till_done()
+    assert hub.learning.offset_transfer[room.room_id]["amount"] == -0.8
+
+    # Later someone calibrates in the Tado app: learning starts over from there
+    hub.learning.thermostat[room.room_id] = dict(settled, heating_offset=0.3)
+    freezer.tick(timedelta(minutes=20))
+    hass.states.async_set(OFFSET, "-0.5", OFFSET_ATTRS, context=Context(user_id="someone"))
+    await hass.async_block_till_done()
+    record = hub.learning.offset_transfer[room.room_id]
+    assert record["value"] == -0.5 and record["amount"] is None
+    assert _heating_hours(hub, room) == 0.0
+    assert all(c.data["value"] != -0.5 for c in set_value)
