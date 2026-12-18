@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0
+
+Erste stabile Version. Sie fasst die Betas 0.6.0-beta.1 bis beta.32
+zusammen; die Einzelheiten stehen weiter unten.
+
+- **Panel:** Räume, Zeitpläne und Presets, Netz mit Wärmefluss und
+  Raumplan (Wärmekarte, Partikelfluss, 3D-Ansicht, Querschnitt) als eigene
+  Tabs; Einstellungen vollständig im Panel, Wärmequellen gruppiert
+  (Fernwärme, Heizkörper, Split-Klimas, Elektroheizungen). Am iPhone als
+  Bottom-Sheet bedienbar.
+- **Heizlast:** Editor nach EN 12831 mit Bauteilen, Hüllflächen und
+  Plan-Editor (iPad), Wärmeverlust messen mit dem Heizlüfter, Zonen aus
+  offen verbundenen Räumen, Wärmebedarf der nächsten 24 Stunden aus der
+  Wettervorhersage, Wärmebilanz des Hauses auf der Übersicht.
+- **Lernen:** Raummodell je Raum (Wärmeverlust, Speicher, Personenwärme,
+  Luftaustausch mit Nachbarräumen), nachts und mit Strahlungssensor auch an
+  trüben Tagen; Effizienz und Abtauen der Split-Klimas;
+  Thermostat-Abweichung mit automatischer Offset-Übertragung.
+- **Steuerung:** Wärmequelle nach Kosten (Fernwärme, Split, Elektroheizung,
+  PV-Überschuss, Niedertarif), Presets und Zeitpläne je Raum, Luftfeuchte-
+  Ziel mit Grenze aus der Wandoberfläche; Entfeuchten nur, wenn es draußen
+  auch im Tagesmittel warm ist.
+- **Überwachung:** Hydraulik-Check mit Rücklauf-Analyse, Schimmelrisiko je
+  Bauteil, Störungen (kalter Heizkörper, schnelles Auskühlen, Ersatzfühler,
+  keine Wärme vom Heizkreis, vertauschte Fühler).
+- Jeder Raum startet weiterhin im Schattenmodus und steuert erst nach dem
+  Umschalten auf *Aktiv*.
+
 ## 0.6.0-beta.32
 
 - **Entfeuchten nur bei echter Wärme:** Die Split-Klima entfeuchtet erst,

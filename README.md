@@ -5,7 +5,9 @@ vorhandenen Geräte – Split-Klima, Fernwärme-Heizkörper, Lüfter, Be- und
 Entfeuchter, Luftreiniger – so, dass der Raum möglichst effizient die Werte
 eines einzigen **Master-Thermostats** und **Master-Hygrostats** erreicht.
 
-> **Status: Beta.** Jeder Raum startet im **Schattenmodus**: ClimateMesh
+> **Status:** Die stabile Version ist 0.6.0, neue Funktionen kommen zuerst
+> als Beta (Beta-Versionen in HACS einblenden). Jeder Raum startet im
+> **Schattenmodus**: ClimateMesh
 > rechnet und zeigt, was es tun würde, steuert aber kein Gerät. Erst mit
 > *Steuerung → Aktiv* werden die Geräte des Raums angesteuert.
 
@@ -13,7 +15,8 @@ eines einzigen **Master-Thermostats** und **Master-Hygrostats** erreicht.
 
 1. HACS → Integrationen → ⋮ → *Benutzerdefinierte Repositories* →
    `https://github.com/Taumi007/ha-climate-mesh`, Kategorie *Integration*.
-2. *ClimateMesh* herunterladen (Beta-Versionen einblenden), Home Assistant neu starten.
+2. *ClimateMesh* herunterladen, Home Assistant neu starten. Wer neue Funktionen
+   früher möchte, blendet in HACS die Beta-Versionen ein.
 3. Einstellungen → Geräte & Dienste → *Integration hinzufügen* → *ClimateMesh*.
 4. Beim Eintrag *ClimateMesh* mit **Raum hinzufügen** jeden Raum anlegen.
 
@@ -24,7 +27,7 @@ Panel unter dem **Zahnrad** (Reiter *Einstellungen*) einrichten – dort auch
 Etagen, Bereiche, Räume und Verbindungen anlegen und löschen.
 
 **Haus** (einmal): Außentemperatur, optional Außenfeuchte, Feinstaub außen,
-Wettervorhersage; Fernwärme (Leistung des Wärmezählers, Heizkreispumpe, Vor-
+Wettervorhersage, Sonneneinstrahlung; Fernwärme (Leistung des Wärmezählers, Heizkreispumpe, Vor-
 und Rücklauftemperatur); Netz- und PV-Leistung; Strompreis, Einspeisevergütung,
 Fernwärmepreis.
 

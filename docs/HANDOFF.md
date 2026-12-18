@@ -107,13 +107,16 @@ geladen sind (sonst fehlt `floors` – nur ein Harness-Effekt).
 ## Release
 
 1. Version in `custom_components/climate_mesh/manifest.json` erhöhen
-   (`0.6.0-beta.N`), Eintrag oben in `CHANGELOG.md`.
+   (`0.7.0-beta.N`), Eintrag oben in `CHANGELOG.md`. 0.6.0 ist die erste
+   stabile Version (18.12.2026); seitdem läuft der Beta-Zyklus 0.7.0.
+   Am Ende eines Zyklus: Version ohne `-beta`, Sammeleintrag im
+   Changelog, README-Status prüfen.
 2. Commit, `git push origin main`. Die Action *Release* erstellt für jede neue
    Version einen GitHub-Release (Pre-Release bei `-beta`), *Validate* prüft
    hassfest/HACS. Status: `gh api "repos/Taumi007/ha-climate-mesh/actions/runs?head_sha=SHA"`.
 3. Installation über den HA-MCP-Server des Nutzers: HACS
    `update_information` und `download` (Repository-ID `1494523671`,
-   Version `v0.6.0-beta.N`), dann `ha_restart(confirm=True)`, warten,
+   Version `v0.7.0-beta.N`), dann `ha_restart(confirm=True)`, warten,
    `ha_get_logs(source="system", search="climate_mesh")`.
    Der MCP-Server braucht nach dem Neustart 1–2 Minuten.
    Hat das neue Konto keinen Zugang zum MCP-Server: Nutzer installiert in HACS
@@ -448,6 +451,51 @@ Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:
   (T − außen) aus `heat_loss_coefficient` (gelernt oder Hülle).
 - Noch offen beim Aufräumen: Rest der UI der Reihe nach mit dem Nutzer
   durchgehen (Raum-Sheet, Netz, Raumplan, Heizlast-Editor).
+
+### UI-Umbau 0.7.0 (mit dem Nutzer abgestimmt, noch nicht gebaut)
+
+Ziel: modular, je nachdem welche Anlagen ein Haus hat.
+
+- **Neuer Haupt-Tab „Daten“:** Übersicht (Heizlast-Tabelle, Zonen) und
+  Wärmebedarf 24 h aus Heizlast → Haus & Grundlagen; außerdem alles
+  Gelernte und Gemessene (Raummodell, Split-Effizienz, Abtauen,
+  Wärmeverlust-Messung, Hydraulik-Check, Bilanz), dort strukturiert.
+- **Einstellungen**, Hauptpunkte:
+  - Allgemein (bleibt).
+  - Energie und Anlagen: Navigation links mit Unterpunkten, rechts der
+    Inhalt. Stromnetz (Allgemein: Bezugspreis + Niedertarif,
+    Einspeisevergütung, Netzleistung; PV-Anlage: PV-Leistung, Überschuss-
+    Schwelle, PV-Bonus). Wärmeerzeugung/Kühlung (Fernwärme mit Zähler,
+    Heizkreis, Fernwärmepreis; Klimaanlagen; Elektroheizungen).
+    Wärmeverteilung (Heizkörper: Übersicht + Einstellungen für alle).
+    Lüftung (Manuell = Lüftungserinnerung, bisher unter Benachrichtigungen;
+    Automatisch = Lüfter; Radon).
+  - Haus und Räume (statt „Räume“): je Raum Reiter **Einstellungen** und
+    **Heizlast**; der Heizlast-Reiter speichert ohne eigenen Button
+    (Heizlast-Speicher, kein Reload), beim Raumwechsel bleibt der Reiter.
+    Reihenfolge: Raum → Angrenzende Räume → Geräte je in einem anfangs
+    zugeklappten Abschnitt. Eigener Punkt „Plan bearbeiten“ (iPad), Link
+    vom Raumplan-Tab.
+  - Heizlast: nur noch Grundlagen und Bauteil-Editor (Grundriss-Karte
+    weg, steht im Raumplan-Tab).
+  - Benachrichtigungen: nur der Empfänger.
+- **Module:** Liste aktivierter Module in den Haus-Optionen; bestehende
+  Installationen füllen sie aus der Konfiguration. Nur neue Instanzen
+  wählen ihre Module aus (wer Öl hat, sieht keine Fernwärme). Nicht
+  unterstützte Module (Gas, Heizöl, zentrale Wärmepumpe, Fußboden-,
+  Decken-, Wandheizung, Heizleisten, Konvektoren, Luftheizung über
+  Kanäle, zentrale Lüftung mit WRG) vorerst ausblenden, nur vormerken.
+- **Geräte bearbeiten:** Klimaanlagen und Elektroheizungen im Raum.
+  Noch offen (Nutzer unsicher): Systeme aus vielen gleichen Komponenten
+  wie Heizkörper zusätzlich gesammelt auf einer Seite bearbeiten.
+  Vorschlag: Heizkörper-Seite als editierbare Tabelle aller Heizkörper,
+  dieselben Daten wie im Raum.
+- Klimaanlagen nur unter Erzeugung/Kühlung. iPhone: Heizlast-Reiter als
+  Zusammenfassung, Bearbeiten auf iPad/Desktop.
+- Reihenfolge der Releases: (1) Daten-Tab, Heizlast verschlanken,
+  Plan-Editor verschieben; (2) Haus und Räume mit Reitern und
+  zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.
+  Dabei `settings.js` und `heat-load.js` in kleinere Module teilen.
 
 ## Fahrplan (Rest)
 
