@@ -76,6 +76,17 @@ def test_window_counts_only_for_condensation() -> None:
     assert window["level"] == mould.WET
 
 
+def test_door_counts_only_for_condensation() -> None:
+    house = _house()
+    door = {"id": "d", "construction": "door_wood_old", "width": 1, "height": 2, "within": "n"}
+    room = _room(house, WALL_N, door)
+    out = mould.assess(room, house, 20.0, 55.0, 0.0, {})
+    leaf = next(s for s in out["surfaces"] if s["id"] == "d")
+    assert 80 <= leaf["humidity"] < 100
+    assert leaf["level"] == mould.OK
+    assert "d" not in out["weak"]
+
+
 def test_factor_feeds_the_room_wide_helpers() -> None:
     house = _house()
     room = _room(house, WALL_N, WALL_E)

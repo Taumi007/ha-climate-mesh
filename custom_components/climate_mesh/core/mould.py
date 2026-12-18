@@ -8,7 +8,9 @@ what lies behind it. The inner surface of an element sits at
 i.e. at the temperature factor ``f = 1 - U * R_si`` between the room and
 whatever is behind the element. DIN 4108-2 checks mould with R_si = 0.25
 m²K/W (a wall behind furniture, still air) and asks for f >= 0.70; windows
-are checked for condensation with R_si = 0.13.
+are checked for condensation with R_si = 0.13. Doors count as windows here:
+a door leaf (glazed, wood or metal) does not grow mould behind furniture,
+only condensation on it matters.
 
 Two exterior walls that meet in a corner, or an exterior wall under a cold
 roof or ceiling, cool the edge between them from two sides: the edge drops
@@ -77,6 +79,9 @@ class Surface:
         }
 
 
+GLAZING = ("window", "door")  # checked for condensation only
+
+
 def _level(humidity: float, window: bool) -> str:
     if humidity >= CONDENSATION:
         return WET
@@ -103,7 +108,7 @@ def _surface(
     temp = inside - (1.0 - factor) * (inside - behind)
     rh = min(psychro.relative_humidity_at(temp, abs_humidity), 100.0)
     return Surface(
-        sid, name, kind, side, edge, factor, behind, temp, rh, _level(rh, kind == "window")
+        sid, name, kind, side, edge, factor, behind, temp, rh, _level(rh, kind in GLAZING)
     )
 
 
@@ -131,7 +136,7 @@ def assess(
     for el in calc.elements:
         if el.temperature >= inside - 0.5 or el.area <= 0:
             continue
-        window = el.kind == "window"
+        window = el.kind in GLAZING
         factor = 1.0 - el.u * (RSI_WINDOW if window else RSI_MOULD)
         side = sides.get(el.id)
         surfaces.append(
@@ -165,7 +170,7 @@ def assess(
         return None
     surfaces.sort(key=lambda s: (_ORDER[s.level], s.humidity), reverse=True)
     worst = surfaces[0]
-    walls = [s for s in surfaces if s.kind != "window"]
+    walls = [s for s in surfaces if s.kind not in GLAZING]
     worst_wall = max(walls, key=lambda s: s.humidity) if walls else None
     # Temperature factor relative to outdoors of the coldest wall surface.
     span = inside - outdoor
@@ -177,7 +182,7 @@ def assess(
         "worst": worst.as_dict(),
         "wall_humidity": round(worst_wall.humidity, 1) if worst_wall else None,
         "factor": round(factor, 3) if factor is not None else None,
-        "weak": sorted({s.id for s in surfaces if s.factor < F_MIN and s.kind != "window"}),
+        "weak": sorted({s.id for s in surfaces if s.factor < F_MIN and s.kind not in GLAZING}),
         "surfaces": [s.as_dict() for s in surfaces],
     }
 

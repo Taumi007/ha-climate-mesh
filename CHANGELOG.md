@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0-beta.29
+
+- **Schimmelrisiko ruhiger und realistischer:** Wände folgen der
+  Außentemperatur mit etwa einem Tag Verzögerung. Die Schätzung nimmt
+  deshalb die über 24 Stunden geglättete Außentemperatur statt des
+  nächtlichen Tiefstwerts; sie bleibt über einen Neustart erhalten.
+- Türen (Haustür, Balkontür) zählen wie Fenster nur noch für
+  Kondenswasser, nicht mehr für Schimmel.
+
 ## 0.6.0-beta.28
 
 - **Schimmelrisiko je Bauteil:** Statt eines festen Werts für die ganze Wand

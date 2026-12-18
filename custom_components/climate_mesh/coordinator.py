@@ -10,6 +10,7 @@ stale sensors). Every room computes a plan for its devices. In shadow mode
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -369,6 +370,9 @@ def _setting(state: State | None) -> float | None:
         return None
 
 
+# s: walls follow the outdoor temperature with about a day's delay.
+OUTDOOR_SLOW_TAU = 24 * 3600.0
+
 # A change of a thermostat's offset setting this soon after our command is ours
 # (cloud integrations such as Tado confirm it late).
 OFFSET_CONFIRM_SECONDS = 900
@@ -489,6 +493,9 @@ class HubSnapshot:
     outdoor_temperature: float | None = None
     outdoor_humidity: float | None = None
     outdoor_pm25: float | None = None
+    # Outdoor temperature smoothed over a day: walls follow it, not the
+    # night's low (mould risk, core/mould.py).
+    outdoor_slow: float | None = None
     grid_power: float | None = None
     pv_power: float | None = None
     district_heating_power: float | None = None
@@ -717,6 +724,21 @@ class ClimateMeshHub:
             if r.radiator is not None and rid not in out["rooms"]
         ]
         snap.hydraulics = out
+
+    def _smooth_outdoor(self, value: float | None, now: datetime) -> float | None:
+        """Outdoor temperature averaged with a time constant of a day."""
+        t = now.timestamp()
+        house = self.learning.house
+        kept = house.get("outdoor_slow")  # [value, at], kept over restarts
+        if value is None:
+            return kept[0] if kept else None
+        if not kept:
+            house["outdoor_slow"] = [value, t]
+            return value
+        old, at = kept
+        weight = 1.0 - math.exp(-max(t - at, 0.0) / OUTDOOR_SLOW_TAU)
+        house["outdoor_slow"] = [round(old + (value - old) * weight, 3), t]
+        return house["outdoor_slow"][0]
 
     def _fault_pass(self, now: datetime) -> None:
         """Faults of every room and of the radiator circuit."""
@@ -1206,6 +1228,7 @@ class ClimateMeshHub:
             flow_temperature=_float(hass, self.district.get(CONF_DH_FLOW_TEMP), now),
             return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
         )
+        snap.outdoor_slow = self._smooth_outdoor(snap.outdoor_temperature, now)
         electricity, electricity_src = self._electricity_price(now)
         feed_in, feed_in_src = self._fixed_or_live(
             CONF_FEED_IN_TARIFF_ENTITY, CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF
@@ -1478,24 +1501,25 @@ class RoomController:
         if snap.temperature is not None and snap.humidity is not None:
             snap.dew_point = psychro.dew_point(snap.temperature, snap.humidity)
             snap.absolute_humidity = psychro.absolute_humidity(snap.temperature, snap.humidity)
-            snap.mould = self._mould(snap.temperature, snap.humidity, outdoor)
+            snap.mould = self._mould(snap.temperature, snap.humidity, hub.outdoor_slow)
             if snap.mould and snap.mould["wall_humidity"] is not None:
                 # Each surface from its own U value and what lies behind it.
                 snap.wall_surface_humidity = snap.mould["wall_humidity"]
                 snap.mould_risk = snap.mould["level"] in (mould.RISK_LEVEL, mould.WET)
-            elif outdoor is not None and outdoor < snap.temperature:
+            elif hub.outdoor_slow is not None and hub.outdoor_slow < snap.temperature:
                 snap.wall_surface_humidity = psychro.surface_relative_humidity(
-                    snap.temperature, snap.humidity, outdoor
+                    snap.temperature, snap.humidity, hub.outdoor_slow
                 )
                 snap.mould_risk = snap.wall_surface_humidity >= psychro.MOULD_SURFACE_RH_LIMIT
             else:
                 snap.mould_risk = False
 
         # The highest room humidity that keeps the coldest wall below target.
-        if snap.temperature is not None and outdoor is not None and outdoor < snap.temperature:
+        slow = hub.outdoor_slow
+        if snap.temperature is not None and slow is not None and slow < snap.temperature:
             factor = (snap.mould or {}).get("factor") or psychro.DEFAULT_F_RSI
             snap.max_humidity = psychro.max_room_humidity(
-                snap.temperature, outdoor, SURFACE_RH_TARGET, f_rsi=factor
+                snap.temperature, slow, SURFACE_RH_TARGET, f_rsi=factor
             )
 
         snap.humidity_action = self._humidity_action(snap)

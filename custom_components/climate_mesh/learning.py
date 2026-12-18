@@ -37,6 +37,9 @@ class LearningStore:
         self.thermostat: dict[str, dict[str, Any]] = {}
         # The thermostat's own offset setting and the last transfer into it.
         self.offset_transfer: dict[str, dict[str, Any]] = {}
+        # House-wide slow values, e.g. the day-smoothed outdoor temperature
+        # [value, at], so a restart does not start it over at the night's low.
+        self.house: dict[str, Any] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -45,6 +48,7 @@ class LearningStore:
         self.defrost = dict(data.get("defrost") or {})
         self.thermostat = dict(data.get("thermostat") or {})
         self.offset_transfer = dict(data.get("offset_transfer") or {})
+        self.house = dict(data.get("house") or {})
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -53,6 +57,7 @@ class LearningStore:
             "defrost": self.defrost,
             "thermostat": self.thermostat,
             "offset_transfer": self.offset_transfer,
+            "house": self.house,
         }
 
     async def async_flush(self) -> None:

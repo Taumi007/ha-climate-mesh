@@ -409,6 +409,10 @@ beta.28 (Schimmel je Bauteil, Rücklauf, Störungen):
   `binary_sensor.climatemesh_heating_fault` (nur mit Vor-/Rücklauffühler).
   Keine Benachrichtigung: CLAUDE.md erlaubt nur die Lüftungserinnerung –
   bei Wunsch den Nutzer fragen und die Regel anpassen.
+- beta.29: Schimmel mit `HubSnapshot.outdoor_slow` (EMA τ = 24 h,
+  gespeichert in learning `house.outdoor_slow`), Türen wie Fenster nur
+  Kondensat (`mould.GLAZING`). Grund: beta.28 meldete nachts in sechs
+  Räumen Risiko (Ecken, Haustür, Balkontür).
 - Sonne mit Jalousien/Vorhängen/Mineralwolle: nur notiert
   (`docs/DESIGN.md` → Ideen für später), nicht gebaut.
 
