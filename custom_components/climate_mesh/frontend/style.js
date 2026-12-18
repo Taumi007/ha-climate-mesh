@@ -355,6 +355,10 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-legend i { --hm-cold: #2370cd; --hm-hot: #ec4647; --hm-mid: color-mix(in oklab, var(--cm-card) 86%, var(--cm-text) 14%);
   display: block; width: 160px; height: 10px; border-radius: 5px; }
 .pl-legend i.temp { background: linear-gradient(90deg, var(--hm-cold), var(--hm-mid), var(--hm-hot)); }
+.pl-mould { stroke: none; pointer-events: auto; }
+.pl-mould-c { stroke: var(--cm-card); stroke-width: 3px; }
+.pl-ml { display: inline-flex; align-items: center; gap: 4px; }
+.pl-ml b { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .pl-legend i.loss { background: linear-gradient(90deg, var(--hm-mid), var(--hm-hot)); }
 .pl-floors { margin-top: 12px; }
 .pl-floors summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }

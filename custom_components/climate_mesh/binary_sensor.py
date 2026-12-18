@@ -15,8 +15,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ClimateMeshConfigEntry
-from .coordinator import RoomController, RoomSnapshot
-from .entity import RoomEntity
+from .const import CONF_DH_FLOW_TEMP, CONF_DH_RETURN_TEMP
+from .coordinator import ClimateMeshHub, RoomController, RoomSnapshot
+from .core import faults, mould
+from .entity import HubEntity, RoomEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,7 +65,20 @@ ROOM_BINARY_SENSORS: tuple[RoomBinaryDescription, ...] = (
         key="mould_risk",
         device_class=BinarySensorDeviceClass.PROBLEM,
         value_fn=lambda s: s.mould_risk,
+        attrs_fn=lambda s: {
+            "level": s.mould["level"] if s.mould else None,
+            "surface_humidity": s.wall_surface_humidity,
+            "reason": mould.reason(s.mould),
+            "surfaces": s.mould["surfaces"][:8] if s.mould else [],
+            "weak": s.mould["weak"] if s.mould else [],
+        },
         exists_fn=lambda r: bool(r.sensors.get("humidity")),
+    ),
+    RoomBinaryDescription(
+        key="fault",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda s: bool(s.faults),
+        attrs_fn=lambda s: {"faults": s.faults, "reason": faults.reason(s.faults)},
     ),
 )
 
@@ -79,6 +94,8 @@ async def async_setup_entry(
             (RoomBinarySensor(room, desc) for desc in ROOM_BINARY_SENSORS if desc.exists_fn(room)),
             config_subentry_id=subentry_id,
         )
+    if hub.district.get(CONF_DH_FLOW_TEMP) and hub.district.get(CONF_DH_RETURN_TEMP):
+        async_add_entities([HeatingFaultSensor(hub)])
 
 
 class RoomBinarySensor(RoomEntity, BinarySensorEntity):
@@ -97,3 +114,21 @@ class RoomBinarySensor(RoomEntity, BinarySensorEntity):
         if self.entity_description.attrs_fn is None:
             return None
         return self.entity_description.attrs_fn(self.room.snapshot)
+
+
+class HeatingFaultSensor(HubEntity, BinarySensorEntity):
+    """A fault of the radiator circuit (core/faults.py)."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, hub: ClimateMeshHub) -> None:
+        super().__init__(hub, "heating_fault")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.hub.snapshot.faults)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        faults_now = self.hub.snapshot.faults
+        return {"faults": faults_now, "reason": faults.reason(faults_now)}

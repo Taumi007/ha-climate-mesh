@@ -330,6 +330,7 @@ class ClimateMeshPanel extends HTMLElement {
     if (info.aq) badges.push(h("span", { class: "badge" }, h("span", { class: `dot lvl-${info.aq}` }), t.levels[info.aq] ?? info.aq));
     if (info.window) badges.push(h("span", { class: "badge warn" }, icon("window-open-variant"), t.window_open));
     if (info.draught) badges.push(h("span", { class: "badge warn" }, icon("weather-windy"), t.draught));
+    if (info.faults.length) badges.push(h("span", { class: "badge bad", title: info.faults.map((f) => t.fault_codes[f.code] ?? f.code).join(", ") }, icon("alert-circle-outline"), t.fault));
     if (info.mould) badges.push(h("span", { class: "badge bad" }, icon("mushroom-outline")));
     if (info.served) badges.push(h("span", { class: "badge on" }, icon("transit-connection-variant"), info.served));
     if (info.control?.state === "active") badges.push(h("span", { class: "badge on" }, icon("robot-outline"), t.active));

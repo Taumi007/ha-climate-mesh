@@ -13,6 +13,10 @@ export const TEMP_SPAN = 3; // K from the design temperature to the full colour
 export const LOSS_SPAN = 80; // W/m² for the full colour
 
 export const SIDE_KEYS = ["N", "E", "S", "W"];
+// Mould levels of a surface (core/mould.py) and their colours.
+export const MOULD_LEVELS = ["ok", "watch", "risk", "condensation"];
+export const MOULD_COLORS = { ok: "var(--cm-ok)", watch: "var(--cm-warn)", risk: "var(--cm-bad)", condensation: "#8e24aa" };
+const MOULD_STRIP = 0.16; // m, depth of the coloured strip along a wall
 
 export const box = (rects) => {
   const x = Math.min(...rects.map((r) => r[0]));
@@ -43,6 +47,7 @@ export function planRooms(data, nameOf, draft = null) {
       height: r.height,
       elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction) })),
       temp: data.temperatures?.[id] ?? null,
+      mould: data.mould?.[id] ?? null,
       design: r.design_temp ?? data.design_inside?.[id] ?? null,
       // Losses at the actual temperatures; at design without an outdoor reading.
       result: res?.now ?? res?.design ?? null,
@@ -62,7 +67,8 @@ export function sideOf(el, elements) {
 }
 
 // Fill of a room: deviation from its design temperature, or loss per m².
-export function fillFor(mode, { temp, design, loss, area }) {
+export function fillFor(mode, { temp, design, loss, area, mould }) {
+  if (mode === "mould") return mould ? mix(MOULD_COLORS[mould.level], 0.35) : "var(--hm-mid)";
   if (mode === "temp" && temp !== null && temp !== undefined && design) {
     const dev = (temp - design) / TEMP_SPAN;
     return mix(dev < 0 ? "var(--hm-cold)" : "var(--hm-hot)", dev);
@@ -273,6 +279,44 @@ export function spaceOpenings(sp, wall) {
   return openings({ layout: { rects: sp.rects }, elements }, wall);
 }
 
+// Mould view: a strip along every cold wall, coloured by the worst surface
+// on that side (the flat wall or its edge under the roof), and a dot in
+// every cold corner. Titles say temperature and humidity at the surface.
+function mouldMarks(r, fmtT) {
+  const rects = r.layout.rects;
+  const b = box(rects);
+  const order = Object.fromEntries(MOULD_LEVELS.map((l, i) => [l, i]));
+  const bySide = {};
+  const out = [];
+  for (const s of r.mould?.surfaces ?? []) {
+    if (s.kind === "corner" || !s.side || s.kind === "window" || s.kind === "door") continue;
+    const cur = bySide[s.side];
+    if (!cur || order[s.level] > order[cur.level] || (s.level === cur.level && s.humidity > cur.humidity)) bySide[s.side] = s;
+  }
+  const label = (s) => `${fmtT(s.temperature)} · ${s.humidity} %`;
+  for (const [side, s] of Object.entries(bySide)) {
+    const d = MOULD_STRIP;
+    const q = side === "N" ? [b[0], b[1], b[2], d] : side === "S" ? [b[0], b[1] + b[3] - d, b[2], d]
+      : side === "W" ? [b[0], b[1], d, b[3]] : [b[0] + b[2] - d, b[1], d, b[3]];
+    const el = rect(q, { class: "pl-mould", style: `fill:${MOULD_COLORS[s.level]}` });
+    const title = svg("title");
+    title.textContent = `${s.name || side} · ${label(s)}`;
+    el.append(title);
+    out.push(el);
+  }
+  for (const s of r.mould?.surfaces ?? []) {
+    if (s.kind !== "corner") continue;
+    const x = s.side.includes("W") ? b[0] : b[0] + b[2];
+    const y = s.side.includes("N") ? b[1] : b[1] + b[3];
+    const dot = svg("circle", { cx: x * S, cy: y * S, r: 13, class: "pl-mould-c", style: `fill:${MOULD_COLORS[s.level]}` });
+    const title = svg("title");
+    title.textContent = `${s.side} · ${label(s)}`;
+    dot.append(title);
+    out.push(dot);
+  }
+  return out;
+}
+
 /**
  * Draws one floor.
  * opts: { floor, rooms: [{id, name, layout, elements (with kind), area,
@@ -306,7 +350,7 @@ export function drawFloor(opts) {
   for (const r of on) {
     const losses = new Map((r.result?.elements ?? []).map((e) => [e.id, e.loss]));
     const dim = focusRoom && r.id !== focus;
-    const fill = dim ? "var(--hm-mid)" : fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area });
+    const fill = dim ? "var(--hm-mid)" : fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area, mould: r.mould });
     const cls = `pl-room ${r.id === highlight ? "on" : ""} ${dim ? "dim" : ""}`;
     const g = svg("g", { class: cls, tabindex: onRoom ? 0 : undefined, role: onRoom ? "button" : undefined });
     const title = svg("title");
@@ -320,6 +364,7 @@ export function drawFloor(opts) {
       g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onRoom(r.id); } });
     }
     layer.append(g);
+    if (mode === "mould" && !dim) for (const m of mouldMarks(r, fmtT)) layer.append(m);
     for (const o of openings(r, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.kind}` }));
     if (dim) continue;
     // Label in the rectangle with the most room for a line of text.
@@ -329,7 +374,9 @@ export function drawFloor(opts) {
     const cy = big[1] + big[3] / 2;
     const size = Math.min(24, (big[2] * S) / (r.name.length * 0.58));
     labels.push(text(cx, cy - 0.06, size, r.name, { class: "pl-t b" }));
-    const value = mode === "loss" ? (lossM2 !== null ? `${Math.round(lossM2)} W/m²` : "") : r.temp !== null && r.temp !== undefined ? fmtT(r.temp) : "";
+    const value = mode === "loss" ? (lossM2 !== null ? `${Math.round(lossM2)} W/m²` : "")
+      : mode === "mould" ? (r.mould ? `${r.mould.worst.humidity} %` : "")
+      : r.temp !== null && r.temp !== undefined ? fmtT(r.temp) : "";
     if (value) labels.push(text(cx, cy + 0.2, Math.min(20, size), value, { class: "pl-t" }));
     if (flow && r.result) {
       const { vertical } = outwardBySide(r, losses);

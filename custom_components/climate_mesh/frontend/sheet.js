@@ -68,6 +68,12 @@ function planText(t, fmt, key, plan) {
 const DEFAULT_TRANSFER = { door: 50, passage: 70, stairs: 60 };
 
 // Utilisation of a heat source: a thin bar and the percentage.
+// "seit 14:05": when a fault was first seen (Unix seconds).
+function sinceText(t, since) {
+  const d = new Date(since * 1000);
+  return `${t.since} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 function loadBar(t, load) {
   return h("span", { class: "load" }, h("span", { class: "lbar" }, h("i", { style: { width: `${Math.min(100, load)}%` } })),
     `${t.load} ${load} %`);
@@ -151,6 +157,14 @@ export class RoomSheet {
                     h("span", { class: `val ${o.available ? "" : "muted"}` }, o.available ? `${fmt(o.cost, 3, " €")}${t.per_kwh}` : t.unavailable))))
             : null),
       );
+    }
+
+    // Faults the hub found (core/faults.py)
+    if (info.faults.length) {
+      out.push(h("div", { class: "section" }, h("h3", {}, t.fault),
+        h("div", { class: "list" }, info.faults.map((f) =>
+          this.row("alert-circle-outline", t.fault_codes[f.code] ?? f.code,
+            h("span", { class: "pill bad" }, sinceText(t, f.since)), room.entities.fault, f.reason)))));
     }
 
     // Heat supply by source

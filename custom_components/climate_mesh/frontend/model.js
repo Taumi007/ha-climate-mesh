@@ -47,6 +47,7 @@ export function roomInfo(hass, room) {
     window: isOn(hass, e.opening),
     draught: isOn(hass, e.draught),
     mould: isOn(hass, e.mould_risk),
+    faults: isOn(hass, e.fault) ? state(hass, e.fault)?.attributes?.faults || [] : [],
     ventilate: isOn(hass, e.ventilation_recommended),
     served: served && !["none", "unknown", "unavailable"].includes(served) ? served : null,
     aq: aq && !["unknown", "unavailable"].includes(aq.state) ? aq.state : null,

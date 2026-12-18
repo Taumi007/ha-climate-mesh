@@ -157,7 +157,7 @@ from .control import (
     number_calls,
     switch_calls,
 )
-from .core import actuation, air_quality, cop_model, occupancy, psychro
+from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
 from .core import calibration as cal
 from .core import defrost as df
 from .core import forecast as fc
@@ -250,6 +250,8 @@ class RoomSnapshot:
     absolute_humidity: float | None = None
     wall_surface_humidity: float | None = None
     mould_risk: bool | None = None
+    # Every cold surface of the envelope (core/mould.py), None without one.
+    mould: dict[str, Any] | None = None
     max_humidity: float | None = None
     humidity_action: str | None = None
 
@@ -306,6 +308,8 @@ class RoomSnapshot:
     defrost_factor: float | None = None
     # Radiator thermostat against the room sensor (core/thermostat_offset.py).
     thermostat_offset: dict[str, Any] | None = None
+    # Faults found in the room (core/faults.py): {code, reason, since}.
+    faults: list[dict[str, Any]] = field(default_factory=list)
 
     air_quality: air_quality.AirQualityResult | None = None
     pm25_ignored: bool = False
@@ -499,6 +503,8 @@ class HubSnapshot:
     forecast: dict[str, Any] | None = None
     # Hydraulic check of the radiator circuit (core/hydraulics.py)
     hydraulics: dict[str, Any] | None = None
+    # Faults of the radiator circuit (core/faults.py).
+    faults: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ClimateMeshHub:
@@ -516,6 +522,7 @@ class ClimateMeshHub:
         self.rooms: dict[str, RoomController] = {}
         self.connections: list[ConfigSubentry] = []
         self.levels: dict[str, int | None] = {}
+        self.fault_state = faults.new_state()
         self.graph: RoomGraph | None = None
         self.flows: list[dict[str, Any]] = []
         self.snapshot = HubSnapshot()
@@ -701,6 +708,7 @@ class ClimateMeshHub:
             flow=None if pump_off else snap.flow_temperature,
             ret=None if pump_off else snap.return_temperature,
             design_outdoor=self.heat_load.house["design_outdoor"],
+            power=None if pump_off else snap.district_heating_power,
         )
         out["pump_off"] = pump_off
         out["missing"] = [
@@ -709,6 +717,29 @@ class ClimateMeshHub:
             if r.radiator is not None and rid not in out["rooms"]
         ]
         snap.hydraulics = out
+
+    def _fault_pass(self, now: datetime) -> None:
+        """Faults of every room and of the radiator circuit."""
+        snap = self.snapshot
+        t = now.timestamp()
+        for room in self.rooms.values():
+            room.find_faults(t, pump_on=snap.heating_pump_on, flow=snap.flow_temperature)
+        if self.district.get(CONF_DH_FLOW_TEMP) and self.district.get(CONF_DH_RETURN_TEMP):
+            faults.record(
+                self.fault_state,
+                t,
+                {
+                    "pump": snap.heating_pump_on is not False,
+                    "flow": snap.flow_temperature,
+                    "ret": snap.return_temperature,
+                },
+            )
+            snap.faults = faults.hub_faults(
+                self.fault_state,
+                t,
+                pump_on=snap.heating_pump_on is not False,
+                outdoor=snap.outdoor_temperature,
+            )
 
     @callback
     def async_stop(self) -> None:
@@ -1229,6 +1260,7 @@ class ClimateMeshHub:
         self._learning_pass(now)
         self._forecast_pass(now)
         self._hydraulics_pass()
+        self._fault_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()
@@ -1267,6 +1299,7 @@ class RoomController:
         self.measurement_cmd: cal.Command | None = None
         self.occupancy_state = occupancy.new()
         self.defrost_state = df.new_machine()
+        self.fault_state = faults.new_state()
         self.split_trim = 0.0
         self.split_assist = False
         self._pv_export = False
@@ -1445,7 +1478,12 @@ class RoomController:
         if snap.temperature is not None and snap.humidity is not None:
             snap.dew_point = psychro.dew_point(snap.temperature, snap.humidity)
             snap.absolute_humidity = psychro.absolute_humidity(snap.temperature, snap.humidity)
-            if outdoor is not None and outdoor < snap.temperature:
+            snap.mould = self._mould(snap.temperature, snap.humidity, outdoor)
+            if snap.mould and snap.mould["wall_humidity"] is not None:
+                # Each surface from its own U value and what lies behind it.
+                snap.wall_surface_humidity = snap.mould["wall_humidity"]
+                snap.mould_risk = snap.mould["level"] in (mould.RISK_LEVEL, mould.WET)
+            elif outdoor is not None and outdoor < snap.temperature:
                 snap.wall_surface_humidity = psychro.surface_relative_humidity(
                     snap.temperature, snap.humidity, outdoor
                 )
@@ -1453,10 +1491,11 @@ class RoomController:
             else:
                 snap.mould_risk = False
 
-        # The highest room humidity that keeps the wall surface below target.
+        # The highest room humidity that keeps the coldest wall below target.
         if snap.temperature is not None and outdoor is not None and outdoor < snap.temperature:
+            factor = (snap.mould or {}).get("factor") or psychro.DEFAULT_F_RSI
             snap.max_humidity = psychro.max_room_humidity(
-                snap.temperature, outdoor, SURFACE_RH_TARGET
+                snap.temperature, outdoor, SURFACE_RH_TARGET, f_rsi=factor
             )
 
         snap.humidity_action = self._humidity_action(snap)
@@ -1778,6 +1817,21 @@ class RoomController:
                 snap.pv_bonus_active = True
         snap.heat_setpoint, snap.cool_setpoint = heat_sp, cool_sp
 
+    def _mould(
+        self, inside: float, humidity: float, outdoor: float | None
+    ) -> dict[str, Any] | None:
+        """Mould risk of every cold surface, when the room's envelope is known."""
+        store = self.hub.heat_load
+        data = store.rooms.get(self.room_id)
+        if data is None or outdoor is None or outdoor >= inside:
+            return None
+        temps = {rid: r.snapshot.temperature for rid, r in self.hub.rooms.items()}
+        temps[self.room_id] = inside
+        try:
+            return mould.assess(data, store.house, inside, humidity, outdoor, temps)
+        except (KeyError, ValueError, ZeroDivisionError):
+            return None
+
     def heat_loss_coefficient(self) -> tuple[float, float, str] | None:
         """UA to outside (W/K), internal gains (W) and where they come from."""
         snap = self.snapshot
@@ -1788,6 +1842,31 @@ class RoomController:
         if calc:
             return calc["h_outside"] + calc["h_ventilation"], 0.0, "calculated"
         return None
+
+    def find_faults(self, t: float, *, pump_on: bool | None, flow: float | None) -> None:
+        """Record this evaluation and find the room's faults (core/faults.py)."""
+        snap = self.snapshot
+        faults.record(
+            self.fault_state,
+            t,
+            {
+                "temp": snap.temperature,
+                "setpoint": snap.heat_setpoint or self.targets.effective_heat_setpoint,
+                "valve": snap.radiator_valve,
+                "window": snap.window_open or snap.exterior_door_open,
+                "cooling": snap.heat_pump_state == "cool",
+            },
+        )
+        main = _flatten([self.sensors.get(CONF_TEMPERATURE)])
+        snap.faults = faults.room_faults(
+            self.fault_state,
+            t,
+            pump_on=pump_on,
+            flow=flow,
+            main_sensor=main[0] if main else None,
+            source=snap.temperature_source,
+            has_radiator=self.radiator is not None and snap.radiator_valve is not None,
+        )
 
     def advise_radiator(self) -> None:
         """What to set a hand-operated valve or thermostatic head to."""

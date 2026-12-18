@@ -74,3 +74,48 @@ def test_gains_lower_the_need_now_but_not_at_design():
     warm = hyd.RoomInput("r", Radiator(1000), 20, 20, gains=100)
     assert warm.demand(0) == plain.demand(0) - 100
     assert warm.demand(-12, design=True) == plain.demand(-12, design=True)
+
+
+def test_own_return_throttles_to_the_demand():
+    rad = Radiator(1000)
+    ret = hyd.own_return(rad, 400, 55, 20)
+    assert 20 < ret < 55
+    assert rad.full_output(55, ret, 20) == pytest.approx(400, rel=1e-4)
+    # A bigger radiator cools the water further for the same demand.
+    assert hyd.own_return(Radiator(2000), 400, 55, 20) < ret
+    assert hyd.own_return(rad, 0, 55, 20) is None
+    assert hyd.own_return(rad, 50_000, 55, 20) == 55
+
+
+def test_return_check_ideal_driver_and_lower_flow():
+    rooms = _rooms()
+    out = hyd.return_check(rooms, outdoor=0, flow=60, ret=None)
+    big, small = out["rooms"]["big"], out["rooms"]["small"]
+    assert small["return"] > big["return"]
+    assert small["flow_rate"] > big["flow_rate"]
+    assert big["return"] < out["ideal"] < small["return"]
+    assert out["driver"] == "small"
+    assert out["drivers"][0]["share"] == 100
+    assert out["verdict"] == hyd.UNKNOWN
+
+    high = hyd.return_check(rooms, outdoor=0, flow=60, ret=out["ideal"] + 8, power=1000)
+    assert high["verdict"] == hyd.TOO_HIGH
+    assert high["meter_flow_rate"] == round(1000 / (4186 * (60 - high["measured"])) * 3600)
+    ok = hyd.return_check(rooms, outdoor=0, flow=60, ret=out["ideal"] + 1)
+    assert ok["verdict"] == hyd.RIGHT
+
+    # Lower flow: valves open further, more water cools less.
+    lower = hyd.return_check(rooms, outdoor=0, flow=60, ret=None, lower_flow=56)
+    assert lower["lower"]["return"] > out["ideal"]
+    assert hyd.return_check(rooms, outdoor=None, flow=60, ret=None) is None
+
+
+def test_check_carries_the_return_check():
+    rooms = _rooms()
+    base = hyd.check(rooms, outdoor=0, flow=None, ret=None, design_outdoor=-12)
+    assert base["return_check"] is None
+    need = base["required_flow"]
+    out = hyd.check(rooms, outdoor=0, flow=need + 10, ret=need, design_outdoor=-12, power=900)
+    rc = out["return_check"]
+    assert rc["lower"]["flow"] == pytest.approx(need + hyd.TOO_LOW_MARGIN, abs=0.1)
+    assert rc["meter_flow_rate"] is not None

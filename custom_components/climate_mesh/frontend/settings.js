@@ -453,6 +453,11 @@ export class SettingsView {
     const link = (rid) => h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: rid }) }, name(rid));
     const rooms = Object.entries(a.rooms ?? {});
     const body = [h("div", { class: "hint" }, t.hy_hint)];
+    // Faults of the circuit (core/faults.py)
+    const faultEnt = this.panel.desc?.hub?.heating_fault;
+    for (const f of this.hass.states[faultEnt]?.attributes?.faults ?? []) {
+      body.push(h("div", { class: "hint" }, h("span", { class: "pill bad" }, t.fault_codes[f.code] ?? f.code), " ", f.reason));
+    }
     if (!rooms.length) {
       body.push(h("div", { class: "hint" }, t.hy_no_rooms));
       return this.card("water-thermometer", t.hy_title, body);
@@ -502,6 +507,26 @@ export class SettingsView {
     if (a.bottleneck) body.push(h("div", { class: "hint" }, t.hy_bottleneck_hint(name(a.bottleneck), a.bottleneck_gain === null ? "–" : fmt(a.bottleneck_gain, 0, " K"))));
     if (a.undersized?.length) body.push(h("div", { class: "hint" }, t.hy_undersized_hint(a.undersized.map(name).join(", "), fmt(a.max_flow, 0, " °C"))));
     if (a.missing?.length) body.push(h("div", { class: "muted small" }, t.hy_missing(a.missing.map(name).join(", "))));
+
+    // Return temperature: ideal (every valve throttled exactly) against measured.
+    const rc = a.return_check;
+    if (rc && !a.pump_off) {
+      const rcCls = { ok: "ok", too_high: "warn", too_low: "" }[rc.verdict] ?? "";
+      const rows = [h("h4", { class: "hy-sub" }, t.hy_ret_title), h("div", { class: "hint" }, t.hy_ret_hint)];
+      const deg = (v) => (v === null || v === undefined ? "–" : fmt(v, 1, " °C"));
+      rows.push(h("div", { class: "hy-verdict" }, h("span", { class: `pill ${rcCls}` }, t.hy_ret_verdict[rc.verdict] ?? rc.verdict),
+        h("span", {}, t.hy_ret_say(deg(rc.measured), deg(rc.ideal), rc.gap === null ? "–" : fmt(rc.gap, 1, " K")))));
+      if (rc.verdict === "too_high") rows.push(h("div", { class: "hint" }, t.hy_ret_high));
+      if (rc.verdict === "too_low") rows.push(h("div", { class: "hint" }, t.hy_ret_low));
+      if (rc.drivers?.length) {
+        rows.push(h("div", { class: "hint" }, t.hy_ret_drivers(rc.drivers.map((d) => `${name(d.room)} (${fmt(d.share, 0, " %")})`).join(", "))));
+      }
+      if (rc.lower) rows.push(h("div", { class: "hint" }, t.hy_ret_lower(deg(rc.lower.flow), deg(rc.lower.return))));
+      if (rc.meter_flow_rate !== null && rc.meter_flow_rate !== undefined) {
+        rows.push(h("div", { class: "muted small" }, t.hy_ret_flow(fmt(rc.meter_flow_rate, 0, " l/h"), fmt(rc.ideal_flow_rate, 0, " l/h"))));
+      }
+      body.push(...rows);
+    }
 
     // Heating curve: flow temperature the index room needs per outdoor temperature.
     const pts = (a.curve ?? []).filter((p) => p.flow !== null);

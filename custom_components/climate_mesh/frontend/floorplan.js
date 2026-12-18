@@ -3,7 +3,7 @@
 // flow as arrows and moving dots. Reads `climate_mesh/heat_load/get`.
 import { create3D } from "./house3d.js";
 import { animatePlan, particlesOn, setParticles } from "./particles.js";
-import { drawFloor, LOSS_SPAN, planRooms, TEMP_SPAN } from "./plan.js";
+import { drawFloor, LOSS_SPAN, MOULD_COLORS, MOULD_LEVELS, planRooms, TEMP_SPAN } from "./plan.js";
 import { cutMap, cutRange, drawSection } from "./section.js";
 import { h, icon } from "./util.js";
 
@@ -103,7 +103,7 @@ export class FloorPlanView {
         seg([["2d", "2D"], ["3d", "3D"], ["cut", t.fp_cut]], view, "climate_mesh_fp_view"),
         view === "cut" ? seg(Object.entries(t.fp_cut_dirs), this.cutAxis(), "climate_mesh_fp_cut") : seg(floorItems, fid, "climate_mesh_fp_floor")),
       h("div", { class: "fp-row" },
-        seg(["temp", "loss", "none"].map((m) => [m, t.pl_modes[m]]), mode, "climate_mesh_pl_mode"),
+        seg(["temp", "loss", "mould", "none"].map((m) => [m, t.pl_modes[m]]), mode, "climate_mesh_pl_mode"),
         view !== "3d" ? chip(arrows, "arrow-expand-horizontal", t.fp_arrows, () => set("climate_mesh_pl_flow", arrows ? "0" : "1")) : null,
         chip(dots, "dots-horizontal", t.fp_particles, () => { setParticles(!dots); this.draw(); }),
         this.data.house.roof && ((view === "3d" && fid === "ALL") || view === "cut") ? chip(roofOn, "home-roof", t.fp_roof, () => set("climate_mesh_fp_roof", roofOn ? "0" : "1")) : null));
@@ -214,6 +214,10 @@ export class FloorPlanView {
     if (mode === "loss") {
       return h("div", { class: "pl-legend" }, h("span", {}, "0"), h("i", { class: "loss" }), h("span", {}, `${LOSS_SPAN} W/m²`),
         h("span", { class: "muted" }, t.pl_legend_loss));
+    }
+    if (mode === "mould") {
+      return h("div", { class: "pl-legend" }, MOULD_LEVELS.map((l) => h("span", { class: "pl-ml" },
+        h("b", { style: `background:${MOULD_COLORS[l]}` }), t.mould_levels[l])), h("span", { class: "muted" }, t.pl_legend_mould));
     }
     return null;
   }

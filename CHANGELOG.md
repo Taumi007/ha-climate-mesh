@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0-beta.28
+
+- **Schimmelrisiko je Bauteil:** Statt eines festen Werts für die ganze Wand
+  schätzt ClimateMesh die Oberflächenfeuchte jeder kalten Fläche aus ihrem
+  U-Wert (DIN 4108-2, Temperaturfaktor), aus dem, was dahinter liegt
+  (außen, Erdreich, kalter Nachbarraum), und wertet Raumecken und Kanten
+  unter kaltem Dach strenger. Stufen: ok, beobachten (ab 70 %), Risiko
+  (ab 80 %), Kondenswasser (ab 100 %, bei Fenstern nur dieses). Der Sensor
+  „Schimmelrisiko“ nennt die kritischsten Flächen und die Begründung.
+- Im **Grundriss** gibt es die Ansicht „Schimmel“: Streifen an den Wänden
+  und Punkte in den Ecken zeigen, wo es feucht wird.
+- **Rücklauf-Analyse** im Hydraulik-Check (Fernwärme): idealer Rücklauf,
+  wenn jedes Ventil nur so weit offen ist wie nötig, gegen den gemessenen.
+  Liegt der gemessene deutlich darüber, deutet das auf Bypass,
+  Überströmventil, zu hohe Pumpenstufe oder fehlenden Abgleich. Dazu die
+  Räume, die den Rücklauf hochtreiben (kleiner Heizkörper, viel
+  Durchfluss), und Durchfluss laut Zähler gegen den nötigen. Ein
+  niedrigerer Vorlauf senkt den idealen Rücklauf übrigens nicht (die
+  Ventile öffnen weiter); er hilft gegen Leitungs- und Bypassverluste.
+- **Störungen erkennen:** Neuer Sensor „Störung“ je Raum: Heizkörper bleibt
+  kalt (Ventil 90 min offen, Raum kommt nicht hoch), Raum kühlt ohne
+  Fensterkontakt ungewöhnlich schnell aus, Ersatz-Temperatursensor in
+  Verwendung, keine Raumtemperatur. Dazu „Heizungsstörung“ fürs Haus:
+  keine Wärme von der Versorgung (Pumpe läuft, Vorlauf bleibt unter
+  30 °C) und vertauschte Vorlauf-/Rücklauffühler. Im Panel als Hinweis auf
+  der Raumkachel, im Raum und im Hydraulik-Check. Es wird nichts
+  geschaltet und keine Benachrichtigung gesendet.
+
 ## 0.6.0-beta.27
 
 - **Thermostat-Offset automatisch übertragen:** Hat ein Heizkörperthermostat

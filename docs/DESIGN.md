@@ -128,6 +128,31 @@ arbeitet mit ±5 % Band.
   Dafür braucht es ein allgemeineres Quellenmodell (Wärmeerzeuger → Speicher →
   Heizkreis → Raum-Übergabe) statt der heutigen festen Gerätearten je Raum.
 
+* **Sonne in Heizlast und Prognose** (vorgemerkt, noch nicht gebaut). Was
+  dabei mitgerechnet werden muss:
+  * Solarer Gewinn je Fenster: Fläche × g-Wert × Strahlung auf die
+    Fassadenrichtung (aus Sonnenstand und Globalstrahlung der Prognose,
+    Diffusanteil auch auf der Nordseite), Rahmenanteil abziehen.
+  * **Jalousien/Rollläden:** wenn eine `cover`-Entität da ist, ihre
+    Position als Abschattung (geschlossen ≈ 0,1–0,3 des Gewinns,
+    Lamellenwinkel wenn bekannt); geschlossen nachts zusätzlich als kleiner
+    Zusatzwiderstand (ΔR ≈ 0,1–0,2 m²K/W) vor dem Fenster. Ohne Entität
+    ein fester Faktor je Fenster.
+  * **Vorhänge:** fester Abschattungsfaktor je Fenster (hell ≈ 0,5, dunkel
+    ≈ 0,3), optional über eine Eingabe/Entität „zugezogen“; als Dämmung
+    vernachlässigbar.
+  * **Mineralwolle hinter dem Ladenfenster:** in den Bauteilschichten schon
+    als Dämmung modelliert (Vorlage „Holzfenster 1960 mit Wolle“). Dort kein
+    Sonnengewinn ins Rauminnere; die Scheibe vor der Wolle wird warm,
+    die Wärme bleibt aber im Zwischenraum. Also: Fenster mit Dämmschicht
+    in den Schichten bekommen den Gewinn 0 (oder nur über einen kleinen
+    Durchgangsanteil).
+  * Lernen: der Sonnenanteil als eigener Parameter im RC-Modell
+    (W je W/m² Strahlung), damit falsch angenommene g-Werte oder
+    Abschattung sich selbst korrigieren.
+  * Steuerung: vorhersehbare Sonne → Vorheizen früher beenden, Splits
+    nicht anwerfen; im Sommer Jalousie-Empfehlung (nur Hinweis).
+
 ## Bekannte Konflikte im bestehenden Setup
 
 Geprüft vor Phase 2 (Schlafzimmer):

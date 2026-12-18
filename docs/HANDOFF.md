@@ -390,6 +390,28 @@ beta.27 (Tado-Offset automatisch, Wunsch Nutzer: „Automatisch“):
 - Bei Nutzer offen: offset_entity je Raum eintragen (nach Installation),
   die Kalibrier-Buttons/Automatik von tado_hijack nicht mehr verwenden.
 
+beta.28 (Schimmel je Bauteil, Rücklauf, Störungen):
+- `core/mould.py`: Temperaturfaktor f = 1 − U·Rsi (Rsi 0,25 Wand, 0,13
+  Fenster), Ecken/Kanten Temperaturabfall ×1,5; Oberflächenfeuchte aus der
+  absoluten Feuchte des Raums. Ersetzt den festen f_Rsi = 0,7 in
+  `mould_risk`/`max_humidity` (Rückfall, wenn keine Hülle eingetragen).
+  Grundriss-Modus „mould“ (`plan.js` `mouldMarks`), WS `heat_load/get` →
+  `mould`.
+- `core/hydraulics.return_check`: idealer Mischrücklauf (jeder Heizkörper
+  auf seinen Bedarf gedrosselt, EN-442-Umkehrung), Abweichung > 5 K →
+  too_high. Physik-Hinweis: ein niedrigerer Vorlauf hebt den idealen
+  Rücklauf (Ventile öffnen weiter); Rücklauftreiber sind kleine
+  Heizkörper. Zählerleistung → Durchfluss gegen den idealen.
+- `core/faults.py`: Raum (cold_radiator, fast_cooling, fallback_sensor,
+  no_temperature) und Haus (no_heat_supply, sensors_swapped), Proben je
+  Minute für 3 h im Speicher (nicht persistiert, nach Neustart lernt es
+  90 min). Entitäten `binary_sensor.<raum>_fault` und
+  `binary_sensor.climatemesh_heating_fault` (nur mit Vor-/Rücklauffühler).
+  Keine Benachrichtigung: CLAUDE.md erlaubt nur die Lüftungserinnerung –
+  bei Wunsch den Nutzer fragen und die Regel anpassen.
+- Sonne mit Jalousien/Vorhängen/Mineralwolle: nur notiert
+  (`docs/DESIGN.md` → Ideen für später), nicht gebaut.
+
 ## Fahrplan (Rest)
 
 Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.

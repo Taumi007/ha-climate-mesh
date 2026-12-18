@@ -19,6 +19,20 @@ minus the circuit's spread. Over all rooms:
   bottleneck that keeps the whole circuit hot;
 * the need at several outdoor temperatures is a heating curve.
 
+Return temperature: a thermostatic valve throttles its radiator until it
+gives just the room's demand, so with the flow temperature fixed every
+radiator has its own return (``own_return``): a large radiator cools the
+water far down, a small one hardly. Their mass flows mix to the return the
+circuit would have if every valve throttled exactly (``ideal_return``). A
+measured return clearly above it means water passes without giving its
+heat: an overflow valve or bypass, a pump set too high, a radiator without
+a working valve, hydraulic balancing missing. District heating wants the
+return low (it pays for the spread); the room that pushes the mix up most
+is the *return driver*, its radiator the one to enlarge. A lower flow
+temperature does not lower the ideal return: every valve opens further and
+more water cools less. It pays off through a system's bypasses and the
+losses of the pipes, not through the radiators.
+
 The check assumes each radiator heats its room alone: a split or heater that
 helps makes the real need smaller.
 """
@@ -41,6 +55,10 @@ TOO_HIGH_MARGIN = 5.0  # K the flow may lie above the need
 BOTTLENECK_GAP = 5.0  # K above the next room that make a room the bottleneck
 TIGHT_VALVE = 0.8  # a radiator that needs more than this is at its limit
 SHORT_VALVE = 1.05  # ... and more than this it cannot give (5 % model tolerance)
+WATER_HEAT = 4186.0  # J/(kg K)
+RETURN_HIGH = 5.0  # K the measured return may lie above the ideal one
+RETURN_LOW = -5.0  # K below it: the model misses heat (another source)
+MIN_DROP = 2.0  # K a fully open radiator still cools the water (caps its flow)
 CURVE_OUTDOOR = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0)
 
 OK, TIGHT, SHORT = "ok", "tight", "short"
@@ -95,6 +113,95 @@ def needed_flow(radiator: Radiator, demand: float, room: float, spread: float) -
     return hi
 
 
+def own_return(radiator: Radiator, demand: float, flow: float, room: float) -> float | None:
+    """Return temperature of a radiator throttled to give ``demand`` at ``flow``.
+
+    None when nothing is needed or the flow is not above the room; the flow
+    temperature itself when even a fully open valve gives too little (the
+    water passes nearly uncooled).
+    """
+    if demand <= 0 or flow <= room + 0.5:
+        return None
+    hi = flow - 0.01
+    if radiator.full_output(flow, hi, room) < demand:
+        return flow
+    lo = room + 0.01
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if radiator.full_output(flow, mid, room) < demand:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def _mix(rooms: list[RoomInput], flow: float, outdoor: float) -> tuple[dict, float | None, float]:
+    """Per room (return, kg/h) and the mixed return and total kg/h."""
+    parts: dict[str, tuple[float, float]] = {}
+    for r in rooms:
+        demand = r.demand(outdoor)
+        ret = own_return(r.radiator, demand, flow, r.setpoint)
+        if ret is None:
+            continue
+        drop = max(flow - ret, MIN_DROP)
+        parts[r.room_id] = (ret, demand / (WATER_HEAT * drop) * 3600.0)
+    total = sum(m for _, m in parts.values())
+    mixed = sum(t * m for t, m in parts.values()) / total if total else None
+    return parts, mixed, total
+
+
+def return_check(
+    rooms: list[RoomInput],
+    *,
+    outdoor: float | None,
+    flow: float | None,
+    ret: float | None,
+    power: float | None = None,
+    lower_flow: float | None = None,
+) -> dict[str, Any] | None:
+    """Ideal against measured return, the return driver, and what helps."""
+    if outdoor is None or flow is None:
+        return None
+    parts, ideal, total = _mix(rooms, flow, outdoor)
+    if ideal is None:
+        return None
+    drivers = sorted(
+        ((m * (t - ideal), rid) for rid, (t, m) in parts.items() if t > ideal),
+        reverse=True,
+    )
+    excess = sum(v for v, _ in drivers)
+    gap = None if ret is None else ret - ideal
+    verdict = UNKNOWN
+    if gap is not None:
+        verdict = TOO_HIGH if gap > RETURN_HIGH else TOO_LOW if gap < RETURN_LOW else RIGHT
+    # What the meter says flows: its power over the measured spread.
+    meter_flow = None
+    if power and ret is not None and flow - ret > 0.5:
+        meter_flow = power / (WATER_HEAT * (flow - ret)) * 3600.0
+    lower = None
+    if lower_flow is not None and lower_flow < flow - 0.5:
+        _, low_ret, low_total = _mix(rooms, lower_flow, outdoor)
+        if low_ret is not None:
+            lower = {"flow": round(lower_flow, 1), "return": round(low_ret, 1)}
+    return {
+        "verdict": verdict,
+        "ideal": round(ideal, 1),
+        "measured": _round(ret),
+        "gap": _round(gap),
+        "ideal_flow_rate": round(total),  # kg/h ≈ l/h
+        "meter_flow_rate": round(meter_flow) if meter_flow is not None else None,
+        "driver": drivers[0][1] if drivers else None,
+        "drivers": [
+            {"room": rid, "share": round(v / excess * 100) if excess else 0}
+            for v, rid in drivers[:3]
+        ],
+        "rooms": {
+            rid: {"return": round(t, 1), "flow_rate": round(m, 1)} for rid, (t, m) in parts.items()
+        },
+        "lower": lower,
+    }
+
+
 def _round(value: float | None, digits: int = 1) -> float | None:
     if value is None or math.isinf(value):
         return None
@@ -108,6 +215,7 @@ def check(
     flow: float | None,
     ret: float | None,
     design_outdoor: float,
+    power: float | None = None,
 ) -> dict[str, Any]:
     """The hydraulic check of one heating circuit (see the module docstring)."""
     spread = spread_of(flow, ret)
@@ -215,4 +323,15 @@ def check(
         "undersized": [rid for rid, e in out_rooms.items() if e["undersized"]],
         "curve": curve,
         "rooms": out_rooms,
+        # The flow the index room needs (plus the margin) lowers the return.
+        "return_check": return_check(
+            rooms,
+            outdoor=outdoor,
+            flow=flow,
+            ret=ret,
+            power=power,
+            lower_flow=required + TOO_LOW_MARGIN
+            if required is not None and not math.isinf(required)
+            else None,
+        ),
     }
