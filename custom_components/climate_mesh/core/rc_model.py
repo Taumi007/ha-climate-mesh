@@ -23,8 +23,10 @@ rather than excluded.
 The parameters are estimated by recursive least squares with a forgetting
 factor from half-hour means: every pair of neighbouring intervals gives one
 sample of the temperature change. Only clean periods count: at night (no
-sun), with windows shut, no neighbour's split blowing in and no heat-loss
-measurement running; a gap or an unclean moment ends the chain.
+sun) or on a dull day (measured solar radiation below ``DULL_RADIATION``
+for the last ``DULL_AFTER`` seconds, see ``daylight_skip``), with windows
+shut, no neighbour's split blowing in and no heat-loss measurement running;
+a gap or an unclean moment ends the chain.
 
 The calculated heat load is the prior: early estimates stay close to it
 and move as soon as the data say otherwise. When heating follows the loss
@@ -61,6 +63,29 @@ DEFAULT_UA = 30.0  # W/K when the room has no envelope entered
 SPLIT_RUNNING = 100.0  # W electric, mean over a half-hour: the split heated
 
 LEARNING, LEARNED = "learning", "learned"
+
+
+DULL_RADIATION = 40.0  # W/m²; below it the sun adds little through the windows
+DULL_AFTER = 3600.0  # s; walls and floors give back stored sun for about an hour
+
+
+def daylight_skip(
+    sun_up: bool, radiation: float | None, bright_at: float | None, now: float
+) -> str | None:
+    """Why a daytime reading is not learned, or None when it can be.
+
+    Without a radiation sensor every daytime reading is skipped. With one, a
+    dull day counts: the radiation is low now and was for the last hour.
+    """
+    if not sun_up:
+        return None
+    if radiation is None:
+        return "day"
+    if radiation >= DULL_RADIATION:
+        return "sun"
+    if bright_at is not None and now - bright_at < DULL_AFTER:
+        return "sun"
+    return None
 
 
 @dataclass(slots=True)

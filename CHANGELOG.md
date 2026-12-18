@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-beta.32
+
+- **Entfeuchten nur bei echter Wärme:** Die Split-Klima entfeuchtet erst,
+  wenn es draußen jetzt *und* im Tagesmittel mindestens 12 °C hat. Vorher
+  reichte ein sonniger Wintermittag mit kurz 12 °C, und die Klima kühlte den
+  Raum beim Entfeuchten spürbar ab.
+- **Lernen an trüben Tagen:** Neue Hausoption *Sonneneinstrahlung*
+  (W/m², z. B. von der Wetterstation). Ist sie gesetzt, lernen die
+  Raummodelle auch tagsüber, solange die Einstrahlung unter 40 W/m² liegt
+  und seit einer Stunde nicht darüber war (Wände geben gespeicherte
+  Sonnenwärme noch eine Weile ab). Ohne Sensor bleibt es beim Lernen nur
+  nachts. Im Lernstatus heißt der Grund jetzt „Sonne“ statt „Tag“, wenn
+  die Einstrahlung zu hoch ist.
+
 ## 0.6.0-beta.31
 
 - **Einstellungen aufgeräumt:** Sie enthalten nur noch, was das Gebäude

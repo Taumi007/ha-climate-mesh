@@ -17,7 +17,8 @@ Split unit
     * the fan speed follows the distance to the setpoint, is quiet during
       quiet hours and one step higher while PV is exported
     * dry mode when the room is too humid, there is no heat demand and it
-      is not cold outside
+      is not cold outside, now and over the last day (a sunny winter noon
+      can pass the threshold for an hour while the house still needs heat)
 
 Radiator (thermostatic valve)
     * the room setpoint when district heating is the source
@@ -127,6 +128,14 @@ class SplitInputs:
     blocked: str | None = None  # e.g. a window open in a room it reaches
     # Neighbouring rooms this split serves: (room name, demand, error in K)
     assists: tuple[tuple[str, Demand, float], ...] = ()
+    outdoor_slow: float | None = None  # outdoor smoothed over about a day
+
+
+def _warm_enough_to_dry(inp: SplitInputs) -> bool:
+    if inp.outdoor is None:
+        return False
+    coldest = inp.outdoor if inp.outdoor_slow is None else min(inp.outdoor, inp.outdoor_slow)
+    return coldest >= DRY_MIN_OUTDOOR
 
 
 def plan_split(inp: SplitInputs, caps: SplitCapabilities) -> SplitCommand:
@@ -177,12 +186,7 @@ def plan_split(inp: SplitInputs, caps: SplitCapabilities) -> SplitCommand:
             return run("heat", inp.heat_setpoint, 0.0, "holding the setpoint")
         if inp.previous_mode == "cool" and inp.room > inp.cool_setpoint - HOLD_BAND:
             return run("cool", inp.cool_setpoint, 0.0, "holding the setpoint")
-        if (
-            inp.dehumidify
-            and "dry" in caps.hvac_modes
-            and inp.outdoor is not None
-            and inp.outdoor >= DRY_MIN_OUTDOOR
-        ):
+        if inp.dehumidify and "dry" in caps.hvac_modes and _warm_enough_to_dry(inp):
             fan = fan_mode(
                 0.0, quiet_hours=inp.quiet_hours, pv_export=False, available=caps.fan_modes
             )

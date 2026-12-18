@@ -11,7 +11,11 @@
               "outdoor_temperature": "Außentemperatur",
               "outdoor_humidity": "Außenluftfeuchtigkeit",
               "outdoor_pm25": "Feinstaub PM2.5 außen",
-              "weather": "Wettervorhersage"
+              "weather": "Wettervorhersage",
+              "solar_radiation": "Sonneneinstrahlung"
+            },
+            "data_description": {
+              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber."
             }
           },
           "district_heating": {
@@ -88,7 +92,11 @@
               "outdoor_temperature": "Außentemperatur",
               "outdoor_humidity": "Außenluftfeuchtigkeit",
               "outdoor_pm25": "Feinstaub PM2.5 außen",
-              "weather": "Wettervorhersage"
+              "weather": "Wettervorhersage",
+              "solar_radiation": "Sonneneinstrahlung"
+            },
+            "data_description": {
+              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber."
             }
           },
           "district_heating": {

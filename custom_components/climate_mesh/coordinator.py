@@ -104,6 +104,7 @@ from .const import (
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
+    CONF_SOLAR_RADIATION,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
@@ -497,6 +498,7 @@ class HubSnapshot:
     # Outdoor temperature smoothed over a day: walls follow it, not the
     # night's low (mould risk, core/mould.py).
     outdoor_slow: float | None = None
+    solar_radiation: float | None = None  # W/m²
     grid_power: float | None = None
     pv_power: float | None = None
     district_heating_power: float | None = None
@@ -533,6 +535,9 @@ class ClimateMeshHub:
         self.connections: list[ConfigSubentry] = []
         self.levels: dict[str, int | None] = {}
         self.fault_state = faults.new_state()
+        # Last time the sun was bright (core/rc_model.daylight_skip). Taken
+        # as now at start, so a restart never learns right after the sun.
+        self.bright_at: float | None = dt_util.utcnow().timestamp()
         self.graph: RoomGraph | None = None
         self.flows: list[dict[str, Any]] = []
         self.snapshot = HubSnapshot()
@@ -567,6 +572,7 @@ class ClimateMeshHub:
                 self.outdoor.get(CONF_OUTDOOR_TEMPERATURE),
                 self.outdoor.get(CONF_OUTDOOR_HUMIDITY),
                 self.outdoor.get(CONF_OUTDOOR_PM25),
+                self.outdoor.get(CONF_SOLAR_RADIATION),
                 self.district.get(CONF_DH_POWER),
                 self.district.get(CONF_DH_PUMP),
                 self.district.get(CONF_DH_FLOW_TEMP),
@@ -961,9 +967,15 @@ class ClimateMeshHub:
             if t is not None and snap.temperature is not None:
                 open_drive += t - snap.temperature
         sun = self.hass.states.get("sun.sun")
-        skip = None
-        if sun is not None and sun.state == "above_horizon":
-            skip = "day"
+        # By day only on a dull one, when the weather station says so.
+        skip = rc.daylight_skip(
+            sun is not None and sun.state == "above_horizon",
+            self.snapshot.solar_radiation,
+            self.bright_at,
+            dt_util.utcnow().timestamp(),
+        )
+        if skip is not None:
+            pass  # the sun's gain is unknown: nothing else matters
         elif snap.window_open or snap.exterior_door_open or snap.draught:
             skip = "window"
         elif any(v for v in snap.neighbour_heat.values()):
@@ -1248,6 +1260,7 @@ class ClimateMeshHub:
             outdoor_temperature=_float(hass, self.outdoor.get(CONF_OUTDOOR_TEMPERATURE), now),
             outdoor_humidity=_float(hass, self.outdoor.get(CONF_OUTDOOR_HUMIDITY), now),
             outdoor_pm25=_float(hass, self.outdoor.get(CONF_OUTDOOR_PM25), now),
+            solar_radiation=_float(hass, self.outdoor.get(CONF_SOLAR_RADIATION), now),
             grid_power=_power_w(hass, self.energy.get(CONF_GRID_POWER), now),
             pv_power=_power_w(hass, self.energy.get(CONF_PV_POWER), now),
             district_heating_power=_power_w(hass, self.district.get(CONF_DH_POWER), now),
@@ -1260,6 +1273,8 @@ class ClimateMeshHub:
             return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
         )
         snap.outdoor_slow = self._smooth_outdoor(snap.outdoor_temperature, now)
+        if snap.solar_radiation is not None and snap.solar_radiation >= rc.DULL_RADIATION:
+            self.bright_at = now.timestamp()
         electricity, electricity_src = self._electricity_price(now)
         feed_in, feed_in_src = self._fixed_or_live(
             CONF_FEED_IN_TARIFF_ENTITY, CONF_FEED_IN_TARIFF, DEFAULT_FEED_IN_TARIFF
@@ -2012,6 +2027,7 @@ class RoomController:
                         previous_mode=previous if snap.heat_pump_allowed else None,
                         blocked=snap.split_blocked,
                         assists=tuple(snap.assists),
+                        outdoor_slow=self.hub.snapshot.outdoor_slow,
                     ),
                     caps,
                 )

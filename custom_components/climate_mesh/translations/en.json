@@ -11,7 +11,11 @@
               "outdoor_temperature": "Outdoor temperature",
               "outdoor_humidity": "Outdoor humidity",
               "outdoor_pm25": "Outdoor PM2.5",
-              "weather": "Weather forecast"
+              "weather": "Weather forecast",
+              "solar_radiation": "Solar radiation"
+            },
+            "data_description": {
+              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day."
             }
           },
           "district_heating": {
@@ -88,7 +92,11 @@
               "outdoor_temperature": "Outdoor temperature",
               "outdoor_humidity": "Outdoor humidity",
               "outdoor_pm25": "Outdoor PM2.5",
-              "weather": "Weather forecast"
+              "weather": "Weather forecast",
+              "solar_radiation": "Solar radiation"
+            },
+            "data_description": {
+              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day."
             }
           },
           "district_heating": {

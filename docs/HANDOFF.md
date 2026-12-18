@@ -419,6 +419,15 @@ beta.28 (Schimmel je Bauteil, Rücklauf, Störungen):
 beta.30: `core/balance.py`, Hub-Sensor `heat_balance`, Karte auf der
 Übersicht (`balanceCard` in climate-mesh-panel.js).
 
+beta.32: Entfeuchten (`actuation._warm_enough_to_dry`) braucht außen jetzt
+und `outdoor_slow` ≥ 12 °C – beta.31 hatte das Schlafzimmer an einem
+Föhn-Mittag (kurz 12,0 °C) entfeuchtet und um 1 K abgekühlt. Neue
+Hausoption `outdoor.solar_radiation` (W/m²): `rc_model.daylight_skip`
+lässt Tageswerte zu, wenn < 40 W/m² und seit 1 h nicht darüber
+(`hub.bright_at`, beim Start = jetzt). Skip-Gründe: `day` (kein Sensor),
+`sun`. Die Wetterstation des Nutzers liegt eher schattig: sonnige
+Mittage um 80–150 W/m², trübe um 30 W/m² – Schwelle 40 passt dazu.
+
 ### Nächste Sitzung: UI aufräumen (Wunsch Nutzer)
 
 Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:

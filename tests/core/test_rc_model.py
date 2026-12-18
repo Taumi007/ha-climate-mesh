@@ -147,3 +147,13 @@ def test_upgrade_keeps_what_a_four_parameter_model_learned() -> None:
     assert state["theta"][0] == learned_a and state["n"] == 30
     assert rc.summary(state)["person"] == pytest.approx(rc.PERSON_PRIOR, rel=0.01)
     rc.step(state, 100.0, rc.Inputs(20.0, 0.0, 0.0))  # steps fine afterwards
+
+
+def test_daylight_skip_allows_dull_days() -> None:
+    now = 100_000.0
+    assert rc.daylight_skip(False, None, None, now) is None  # night
+    assert rc.daylight_skip(True, None, None, now) == "day"  # no sensor
+    assert rc.daylight_skip(True, 120.0, None, now) == "sun"
+    # Dull now, but the sun was out half an hour ago: walls still give it back.
+    assert rc.daylight_skip(True, 20.0, now - 1800, now) == "sun"
+    assert rc.daylight_skip(True, 20.0, now - 2 * rc.DULL_AFTER, now) is None

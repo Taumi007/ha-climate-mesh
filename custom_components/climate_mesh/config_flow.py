@@ -86,6 +86,7 @@ from .const import (
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
+    CONF_SOLAR_RADIATION,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
@@ -232,6 +233,7 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_OUTDOOR_HUMIDITY, outdoor): _sensor("humidity"),
                         _opt(CONF_OUTDOOR_PM25, outdoor): _sensor("pm25"),
                         _opt(CONF_WEATHER, outdoor): _entity("weather"),
+                        _opt(CONF_SOLAR_RADIATION, outdoor): _sensor("irradiance"),
                     }
                 ),
                 {"collapsed": False},

@@ -24,6 +24,7 @@ CONF_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
 CONF_OUTDOOR_HUMIDITY: Final = "outdoor_humidity"
 CONF_OUTDOOR_PM25: Final = "outdoor_pm25"
 CONF_WEATHER: Final = "weather"
+CONF_SOLAR_RADIATION: Final = "solar_radiation"  # W/m², e.g. a weather station
 
 CONF_DH_POWER: Final = "district_heating_power"  # kW or W, meter of the substation
 CONF_DH_PUMP: Final = "heating_circuit_pump"

@@ -95,6 +95,10 @@ def test_split_cools_and_dries() -> None:
     idle = dict(demand=Demand.IDLE, source=Source.NONE, dehumidify=True)
     assert plan_split(_inputs(outdoor=18.0, **idle), CAPS).hvac_mode == "dry"
     assert plan_split(_inputs(outdoor=5.0, **idle), CAPS).hvac_mode == "off"
+    # A sunny winter noon: warm for an hour, cold over the day.
+    noon = _inputs(outdoor=12.5, outdoor_slow=4.0, **idle)
+    assert plan_split(noon, CAPS).hvac_mode == "off"
+    assert plan_split(_inputs(outdoor=18.0, outdoor_slow=16.0, **idle), CAPS).hvac_mode == "dry"
 
 
 def test_trim_integrates_and_clamps() -> None:
