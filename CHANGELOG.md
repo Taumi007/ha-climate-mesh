@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0-beta.1
+
+Erster Schritt des UI-Umbaus.
+
+- **Neuer Tab „Daten“** für alles, was ClimateMesh berechnet, gelernt und
+  gemessen hat: *Übersicht* (Wärmebilanz, Heizlast und Zufuhr je Raum,
+  Zonen), *Wärmebedarf 24 h*, *Hydraulik* (Hydraulik-Check, bisher bei der
+  Fernwärme) und *Gelernt und gemessen* je Raum (Raummodell,
+  Split-Effizienz, Abtauen, Wärmeverlust-Messung). Ein Klick auf einen Raum
+  in der Übersicht öffnet seine Heizlast in den Einstellungen.
+- **Heizlast schlanker:** nur noch Grundlagen, Bauteile und die Räume. Der
+  Grundriss steht im Raumplan-Tab.
+- **Plan bearbeiten** liegt jetzt unter *Einstellungen → Räume*, mit den
+  Etagen und dem Dach darunter, und ist auch vom Raumplan-Tab aus
+  erreichbar (iPad oder Computer).
+
 ## 0.6.0
 
 Erste stabile Version. Sie fasst die Betas 0.6.0-beta.1 bis beta.32

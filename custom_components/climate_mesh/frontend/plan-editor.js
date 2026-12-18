@@ -176,7 +176,7 @@ export class PlanEditor {
     if (!floors.some((f) => f.id === this.floorId)) this.floorId = (used[0] ?? floors[0])?.id ?? null;
     const out = this.hl.head(t.le_title, t.le_sub, [
       h("button", { class: "chip act", disabled: !this.undo.length || this.busy, onclick: () => this.revert() }, icon("undo"), t.le_undo),
-      h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "house" }) }, icon("close"), t.le_close),
+      h("button", { class: "chip act", onclick: () => s.go("rooms") }, icon("close"), t.le_close),
     ]);
     const m = this.current();
     if (!m) return [...out, h("p", { class: "empty" }, t.pl_no_floors)];

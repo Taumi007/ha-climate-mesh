@@ -50,13 +50,19 @@ custom_components/climate_mesh/
   ws_heat_load.py  Heizlast-/Mess-API, Übersicht (_results)
   websocket.py     climate_mesh/get, Presets, Zeitpläne
   frontend/        Panel, ES-Module ohne Build-Schritt
-    climate-mesh-panel.js  Hauptansicht (Räume, Netz, Raumplan), Kopfzeile
+    climate-mesh-panel.js  Hauptansicht (Räume, Zeitpläne, Netz, Raumplan,
+                   Daten), Kopfzeile
+    data.js        Tab „Daten“: erbt SettingsView (gleiches Layout), Kategorien
+                   Übersicht, Wärmebedarf 24 h, Hydraulik, Gelernt und
+                   gemessen; nutzt die Karten aus heat-load.js
     floorplan.js, house3d.js, section.js, particles.js, plan.js
                    Raumplan: 2D, 3D, Schnitt, Partikel
     sheet.js       Raumblatt
     settings.js    Einstellungen (Kategorien, Räume, Geräte, Verschieben,
                    Bereichs-Warnung, Seitenleiste/Tableiste)
-    heat-load.js   Heizlast-Editor + Übersicht + Messung
+    heat-load.js   Heizlast-Editor (Grundlagen, Bauteile, Räume), Plan-Seite
+                   (Editor + Etagen/Dach) und die Daten-Karten (Übersicht,
+                   Vorhersage, Lernen, Messung)
     presets.js, schedules.js, net.js, radiator-assistant.js, i18n.js, style.js
 ```
 
@@ -492,6 +498,13 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   dieselben Daten wie im Raum.
 - Klimaanlagen nur unter Erzeugung/Kühlung. iPhone: Heizlast-Reiter als
   Zusammenfassung, Bearbeiten auf iPad/Desktop.
+- **Erledigt in 0.7.0-beta.1 (Paket 1):** Tab „Daten“ (`data.js`),
+  Heizlast nur noch Grundlagen/Bauteile/Räume (Raumseite ohne Lern- und
+  Messkarten), Grundriss-Karte entfernt; Etagen und Dach jetzt unter dem
+  Plan-Editor (`hl.planPage`, `floorsCard`), erreichbar unter Einstellungen →
+  Räume → „Plan bearbeiten“ (nicht am iPhone) und vom Raumplan-Tab.
+  Hydraulik-Check von der Fernwärme-Seite in die Daten. Links aus den Daten
+  in die Einstellungen über `panel.openSettings(cat, sel)`.
 - Reihenfolge der Releases: (1) Daten-Tab, Heizlast verschlanken,
   Plan-Editor verschieben; (2) Haus und Räume mit Reitern und
   zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.

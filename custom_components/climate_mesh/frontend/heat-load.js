@@ -2,7 +2,7 @@
 // envelope, calculated by core/heat_load.py through
 // `climate_mesh/heat_load/*`. Saved in .storage, no reload.
 import { h, icon } from "./util.js";
-import { drawFloor, planRooms, roomArea, SIDE_KEYS, LOSS_SPAN, TEMP_SPAN } from "./plan.js";
+import { drawFloor, planRooms, roomArea, SIDE_KEYS } from "./plan.js";
 import { PlanEditor } from "./plan-editor.js";
 
 const KINDS = ["wall", "window", "door", "ceiling", "floor", "roof"];
@@ -232,8 +232,6 @@ export class HeatLoadView {
       h("button", { class: `st-node ${active("house") ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "house" }) },
         icon("home-thermometer-outline"), h("span", { class: "grow name" }, t.hl_house),
         h("span", { class: "pct" }, total ? this.W(total) : "")),
-      this.data.house.floors?.length ? h("button", { class: `st-node ${active("plan") ? "active" : ""}`, onclick: () => s.go("heat_load", { kind: "plan" }) },
-        icon("floor-plan"), h("span", { class: "grow name" }, t.le_title)) : null,
       h("h4", {}, t.hl_constructions, h("span", { class: "grow" }),
         h("button", { class: "mini", title: t.hl_add_construction, onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"))),
     ];
@@ -268,7 +266,6 @@ export class HeatLoadView {
     const kind = this.sel.kind;
     if (kind === "construction") return this.constructionPage();
     if (kind === "room") return this.roomPage();
-    if (kind === "plan") return this.editor.page();
     return this.housePage();
   }
 
@@ -296,9 +293,6 @@ export class HeatLoadView {
     const d = this.draft;
     const set = (key) => (v) => { d[key] = v; this.change(); };
     const out = this.head(t.hl_house, t.hl_house_sub);
-    out.push(this.overview());
-    out.push(this.planCard());
-    out.push(this.forecastCard());
     out.push(this.s.card("home-thermometer-outline", t.hl_basics, [
       this.s.row(t.hl_design_outdoor, this.num(d.design_outdoor, set("design_outdoor"), { step: 1, min: -40, max: 10, unit: "°C", k: "do" }), t.hl_design_outdoor_help),
       this.s.row(t.hl_bridge, h("div", { class: "hl-inline" },
@@ -642,10 +636,6 @@ export class HeatLoadView {
         h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "construction", id: null }) }, icon("plus"), t.hl_add_construction)));
     }
     out.push(this.summary(d));
-    out.push(this.measureCard(id, d));
-    out.push(this.learnCard(id));
-    out.push(this.copCard(id));
-    out.push(this.defrostCard(id));
     // Geometry
     const comfort = this.data.design_inside[id];
     const set = (key) => (v) => { d[key] = v; this.change(); };
@@ -1120,41 +1110,27 @@ export class HeatLoadView {
     };
   }
 
-  legend(mode) {
+  // Settings → rooms → edit plan: the editor (plan-editor.js), below it the
+  // floors and the roof. The editor saves every step and reloads the plan,
+  // so changed floors are saved (or discarded) first.
+  planPage() {
     const t = this.t;
-    if (mode === "temp") {
-      return h("div", { class: "pl-legend" }, h("span", {}, `−${TEMP_SPAN} K`), h("i", { class: "temp" }), h("span", {}, `+${TEMP_SPAN} K`),
-        h("span", { class: "muted" }, t.pl_legend_temp));
+    const s = this.s;
+    if (!this.data) {
+      if (!this._loading) this._loading = this.load().finally(() => (this._loading = null));
+      return [h("p", { class: "empty" }, t.loading)];
     }
-    if (mode === "loss") {
-      return h("div", { class: "pl-legend" }, h("span", {}, "0"), h("i", { class: "loss" }), h("span", {}, `${LOSS_SPAN} W/m²`),
-        h("span", { class: "muted" }, t.pl_legend_loss));
-    }
-    return null;
+    if (!this.draft) this.startDraft();
+    if (s.dirty) return [...this.head(t.le_title, t.le_sub), h("div", { class: "st-note" }, icon("information-outline"), t.le_save_first), this.floorsCard()];
+    return [...this.editor.page(), this.floorsCard()];
   }
 
-  // House page: one floor at a time, coloured, with the heat flow.
-  planCard() {
+  floorsCard() {
     const t = this.t;
     const s = this.s;
     const d = this.draft;
     d.floors ??= [];
     const floors = d.floors;
-    const rooms = this.planRooms();
-    // Refresh the live figures every minute while the plan is on screen.
-    clearInterval(this._planTimer);
-    this._planTimer = setInterval(() => {
-      if (!this._planEl?.isConnected) clearInterval(this._planTimer);
-      else if (!document.hidden && !s.dirty) this.refreshData();
-    }, 60000);
-    const mode = localStorage.getItem("climate_mesh_pl_mode") ?? "temp";
-    const flow = localStorage.getItem("climate_mesh_pl_flow") !== "0";
-    const used = floors.filter((f) => rooms.some((r) => r.layout?.floor === f.id) || f.spaces?.length);
-    const fid = floors.some((f) => f.id === this._floor) ? this._floor : (used[0] ?? floors[0])?.id;
-    const floor = floors.find((f) => f.id === fid);
-    const pick = (key, v) => { localStorage.setItem(key, v); s.rerender(); };
-    const drawing = floor ? drawFloor(this.planOpts({ floor, rooms, mode, flow, onRoom: (id) => s.go("heat_load", { kind: "room", id }) })) : null;
-    this._planEl = h("div", { class: "pl-view" }, drawing ?? h("p", { class: "empty" }, floors.length ? t.pl_empty_floor : t.pl_no_floors));
     const set = (f, key) => (v) => { f[key] = v; this.change(); };
     const floorRows = floors.map((f, i) => h("div", { class: "pl-floor" },
       h("span", { class: "muted small pl-fid" }, f.id),
@@ -1169,23 +1145,14 @@ export class HeatLoadView {
       let n = floors.length + 1;
       while (floors.some((f) => f.id === `F${n}`)) n++;
       floors.push({ id: `F${n}`, name: `${t.pl_floor} ${n}`, wall: 0.3, spaces: [] });
-      this._floor = `F${n}`;
+      this.editor.floorId = `F${n}`;
       this.change();
     };
-    return s.card("floor-plan", t.pl_title, [
-      h("div", { class: "hint" }, t.pl_hint),
-      floors.length ? h("div", { class: "pl-ctl" },
-        h("div", { class: "segment small" }, floors.map((f) => h("button", { class: f.id === fid ? "active" : "", onclick: () => { this._floor = f.id; s.rerender(); } }, f.name))),
-        h("div", { class: "segment small" }, ["temp", "loss", "none"].map((m) => h("button", { class: mode === m ? "active" : "", onclick: () => pick("climate_mesh_pl_mode", m) }, t.pl_modes[m]))),
-        h("button", { class: `chip ${flow ? "on" : ""}`, "aria-pressed": String(flow), onclick: () => pick("climate_mesh_pl_flow", flow ? "0" : "1") }, icon("arrow-expand-horizontal"), t.pl_flow),
-        h("button", { class: "chip act", disabled: s.dirty, title: s.dirty ? t.le_save_first : "", onclick: () => { this.editor.floorId = fid; s.go("heat_load", { kind: "plan" }); } }, icon("pencil-ruler"), t.le_open)) : null,
-      this._planEl,
-      drawing ? this.legend(mode) : null,
-      h("details", { class: "pl-floors", open: !floors.length },
-        h("summary", {}, t.pl_floors),
-        floorRows,
-        h("button", { class: "chip", onclick: addFloor }, icon("plus"), t.pl_add_floor),
-        floors.length ? this.roofRows(d) : null),
+    return s.card("layers-triple-outline", t.le_floors, [
+      h("div", { class: "hint" }, t.le_floors_hint),
+      floorRows,
+      h("button", { class: "chip", onclick: addFloor }, icon("plus"), t.pl_add_floor),
+      floors.length ? this.roofRows(d) : null,
     ]);
   }
 
@@ -1229,7 +1196,7 @@ export class HeatLoadView {
     const floors = this.data.house.floors ?? [];
     if (!floors.length) {
       return s.card("floor-plan", t.pl_layout, [h("div", { class: "hint" }, t.pl_no_floors),
-        h("button", { class: "chip act", onclick: () => s.go("heat_load", { kind: "house" }) }, icon("home-outline"), t.hl_house)]);
+        h("button", { class: "chip act", onclick: () => s.go("rooms", { kind: "plan" }) }, icon("pencil-ruler"), t.le_open)]);
     }
     const lay = d.layout;
     const setFloor = (v) => {

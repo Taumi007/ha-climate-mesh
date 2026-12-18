@@ -1,5 +1,6 @@
 // ClimateMesh panel: rooms by floor, the room network, and a sheet per room.
 import { texts } from "./i18n.js";
+import { DataView } from "./data.js";
 import { formatter, powerText, roomInfo } from "./model.js";
 import { FloorPlanView } from "./floorplan.js";
 import { renderNet } from "./net.js";
@@ -28,6 +29,7 @@ class ClimateMeshPanel extends HTMLElement {
     this.presets = new PresetsView(this);
     this.schedules = new SchedulesView(this);
     this.settings = new SettingsView(this);
+    this.dataView = new DataView(this);
     this.floorplan = new FloorPlanView(this);
     this.overlay = null; // an editor shown in the sheet instead of a room
     this.flowOn = localStorage.getItem("climate_mesh_flow") === "1";
@@ -168,7 +170,7 @@ class ClimateMeshPanel extends HTMLElement {
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
-      h("nav", { class: "tabs" }, tab("rooms", t.rooms, "view-grid-outline"), tab("plans", t.plans_tab, "calendar-clock"), tab("network", t.network, "transit-connection-variant"), tab("floorplan", t.fp_tab, "floor-plan")),
+      h("nav", { class: "tabs" }, tab("rooms", t.rooms, "view-grid-outline"), tab("plans", t.plans_tab, "calendar-clock"), tab("network", t.network, "transit-connection-variant"), tab("floorplan", t.fp_tab, "floor-plan"), tab("data", t.data_tab, "chart-box-outline")),
       h("span", { class: "grow" }),
       (this.outdoorEl = h("button", { class: "outdoor", title: t.outdoor, onclick: () => moreInfo(this, this.desc?.outdoor?.temperature) })),
       this.gear);
@@ -203,16 +205,24 @@ class ClimateMeshPanel extends HTMLElement {
     });
   }
 
-  // Settings opened at a category, e.g. from the room sheet's plan line.
-  openSettings(cat) {
-    if (this.view === "settings" && !this.settings.leave()) return;
+  // Settings opened at a category (and a page), e.g. from the room sheet,
+  // the floor plan or a link in the data tab.
+  openSettings(cat, sel = null) {
+    if (!this.leaveView("settings")) return;
     this.select(null);
-    this.settings.go(cat);
+    if (!this.settings.leave()) return;
+    this.settings.go(cat, sel);
     this.setView("settings");
   }
 
+  // The settings and the data tab keep unsaved changes until decided.
+  leaveView(next) {
+    const cur = this.view === "settings" ? this.settings : this.view === "data" ? this.dataView : null;
+    return !cur || this.view === next || cur.leave();
+  }
+
   setView(view) {
-    if (this.view === "settings" && view !== "settings" && !this.settings.leave()) return;
+    if (!this.leaveView(view)) return;
     this.view = view;
     for (const [k, el] of Object.entries(this.tabs)) el.classList.toggle("active", k === view);
     this.gear.classList.toggle("active", view === "settings");
@@ -233,10 +243,11 @@ class ClimateMeshPanel extends HTMLElement {
   update() {
     if (!this.shell) return;
     if (this.desc) this.renderOutdoor();
-    if (this.view === "settings") {
-      // The settings view redraws itself; state changes must not reset forms.
-      if (!this.settings.root?.isConnected) this.main.replaceChildren(h("div", { class: "view st-view" }, this.settings.render()));
-      else if (this.settings.live) this.settings.rerender();
+    if (this.view === "settings" || this.view === "data") {
+      // These views redraw themselves; state changes must not reset forms.
+      const sv = this.view === "data" ? this.dataView : this.settings;
+      if (!sv.root?.isConnected) this.main.replaceChildren(h("div", { class: "view st-view" }, sv.render()));
+      else if (sv.live) sv.rerender();
       if (!this.overlay?.static) this.renderSheet();
       return;
     }

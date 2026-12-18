@@ -113,12 +113,34 @@ export class SettingsView {
 
   // The category edits rooms (the room tree or a heat-source device list).
   get partCat() {
-    const key = CATS.find((c) => c.key === this.cat)?.part;
+    const key = this.cats.find((c) => c.key === this.cat)?.part;
     return key ? PARTS.find((p) => p.key === key) : null;
   }
 
   get roomCat() {
     return this.cat === "rooms" || !!this.partCat;
+  }
+
+  // The data tab (data.js) shows other categories in the same layout.
+  get cats() {
+    return CATS;
+  }
+
+  get title() {
+    return this.t.settings;
+  }
+
+  catLabel(key) {
+    return this.t[`st_cat_${key}`];
+  }
+
+  catSub(key) {
+    return this.t[`st_cat_${key}_sub`];
+  }
+
+  // The floor plan editor (heat-load.js → plan-editor.js) under the rooms.
+  get planPage() {
+    return this.cat === "rooms" && this.sel?.kind === "plan";
   }
 
   get t() {
@@ -201,7 +223,7 @@ export class SettingsView {
     this.shown = new Set();
     this.added = new Set();
     this._mode = null;
-    if (this.cat === "heat_load") {
+    if (this.cat === "heat_load" || this.planPage) {
       this.draft = null;
       this.hl.startDraft();
       return;
@@ -237,7 +259,8 @@ export class SettingsView {
 
   go(cat, sel = null, level = null) {
     if (!this.leave()) return;
-    if (cat === "heat_load" && this.cat !== "heat_load") this.hl.data = null; // fresh results
+    // Fresh heat-load results when the editor or the plan opens.
+    if ((cat === "heat_load" && this.cat !== "heat_load") || (sel?.kind === "plan" && !this.planPage)) this.hl.data = null;
     this.cat = cat;
     this.sel = sel;
     this.level = level ?? (this.roomCat ? (sel ? 3 : 2) : 3);
@@ -281,7 +304,7 @@ export class SettingsView {
     const heat = this.cat === "heat_load" && !this.compact;
     const flat = !this.roomCat && !heat;
     this.root.classList.toggle("flat", flat);
-    this.root.classList.toggle("hl", heat);
+    this.root.classList.toggle("hl", heat || (this.planPage && !this.compact));
     for (const m of LAYOUTS) this.root.classList.toggle(`lay-${m}`, !this.compact && this.layout === m && m !== "side");
     this.root.append(this.categories());
     if (heat) this.root.append(this.hl.tree());
@@ -293,12 +316,12 @@ export class SettingsView {
   categories() {
     const t = this.t;
     return h("nav", { class: "st-col st-cats" },
-      h("div", { class: "st-title" }, t.settings),
-      CATS.filter((c) => !c.desktop || !this.compact).flatMap((c, i, all) => [
+      h("div", { class: "st-title" }, this.title),
+      this.cats.filter((c) => !c.desktop || !this.compact).flatMap((c, i, all) => [
         c.group && all[i - 1]?.group !== c.group ? h("div", { class: "st-group" }, t[`st_group_${c.group}`]) : null,
         h("button", { class: `st-cat ${c.group ? "in-group" : ""} ${this.cat === c.key ? "active" : ""}`, onclick: () => this.go(c.key) },
           icon(c.icon),
-          h("span", { class: "grow" }, t[`st_cat_${c.key}`], h("span", { class: "sub" }, t[`st_cat_${c.key}_sub`])),
+          h("span", { class: "grow" }, this.catLabel(c.key), h("span", { class: "sub" }, this.catSub(c.key))),
           icon("chevron-right", "ico chev"))]),
       this.compact ? null : this.layoutButton());
   }
@@ -320,7 +343,7 @@ export class SettingsView {
 
   back(level) {
     return h("button", { class: "st-back", onclick: () => { if (this.leave()) { this.level = level; this.rerender(); } } },
-      icon("chevron-left"), level === 1 ? this.t.settings : this.t[`st_cat_${this.cat}`]);
+      icon("chevron-left"), level === 1 ? this.title : this.catLabel(this.cat));
   }
 
   // Rooms grouped by floor, each with the connections it starts.
@@ -330,6 +353,11 @@ export class SettingsView {
     const groups = [...this.floors.map((f) => ({ id: f.floor_id, name: f.name })), { id: null, name: t.no_floor }];
     const out = [this.back(1)];
     const active = (kind, id) => this.sel?.kind === kind && this.sel.id === id;
+    // The floor plan editor needs room: tablets and desktops only.
+    if (!this.compact) {
+      out.push(h("button", { class: `st-node ${this.planPage ? "active" : ""}`, onclick: () => this.go("rooms", { kind: "plan" }) },
+        icon("pencil-ruler"), h("span", { class: "grow name" }, t.le_open)));
+    }
     for (const g of groups) {
       const rooms = this.cfg.rooms.filter((r) => (areaFloor.get(r.data.area) ?? null) === g.id)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -366,7 +394,8 @@ export class SettingsView {
     else body.append(this.back(1));
     if (this.busy) body.append(h("div", { class: "st-note busy" }, h("ha-circular-progress", { indeterminate: true, size: "small" }), this.busy));
     let page;
-    if (this.cat === "rooms" && this.sel?.kind === "room") page = this.roomPage();
+    if (this.planPage) page = this.compact ? [h("p", { class: "empty" }, this.t.le_tablet_only)] : this.hl.planPage();
+    else if (this.cat === "rooms" && this.sel?.kind === "room") page = this.roomPage();
     else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
     else if (this.partCat) page = this.sel?.id ? this.devicePage(this.partCat) : this.sourceOverview(this.partCat);
@@ -396,7 +425,7 @@ export class SettingsView {
   // ── House-wide pages ───────────────────────────────────────────────────
   hubPage() {
     const t = this.t;
-    const cat = CATS.find((c) => c.key === this.cat);
+    const cat = this.cats.find((c) => c.key === this.cat);
     const sec = cat.section;
     const schema = fields(this.cfg.schema.hub, sec);
     const data = (this.draft[sec] ??= {});
@@ -404,7 +433,6 @@ export class SettingsView {
     if (sec === "energy") return [...out, ...this.energyPage(schema, data)];
     out.push(this.card(cat.icon, this.L(`options.step.init.sections.${sec}.name`, t[`st_cat_${cat.key}`]),
       schema.map((f) => this.field("hub", sec, f, data))));
-    if (sec === "district_heating") out.push(this.hydraulicsCard());
     return out;
   }
 

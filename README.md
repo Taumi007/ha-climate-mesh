@@ -159,8 +159,11 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   die Raumhöhe); Fenster, Türen, Balkontüren und Glasbausteine direkt unter
   ihrer Wand anlegen, ihre Fläche wird abgezogen. Das Ergebnis: Heizlast bei
   Norm-Außentemperatur, Verlust jetzt und Verlust nach außen in W/K.
-  Gespeichert ohne Neuladen.
-* **Wärmeverlust messen** (im Heizlast-Editor je Raum): ein Heizlüfter hält
+  Gespeichert ohne Neuladen. Die Übersicht aller Räume und der Wärmebedarf
+  der nächsten 24 Stunden stehen im Tab **Daten**, der Plan-Editor mit Etagen
+  und Dach unter *Einstellungen → Räume → Plan bearbeiten* (iPad oder
+  Computer).
+* **Wärmeverlust messen** (Tab *Daten* → Gelernt und gemessen, je Raum): ein Heizlüfter hält
   den Raum auf einer Zieltemperatur, alle anderen Wärmequellen des Raums sind
   aus. Nach dem Aufheizen und Einschwingen der Wände wird gemittelt:
   zugeführte Wärme ÷ (innen − außen) = Verlust in W/K, abzüglich des Anteils

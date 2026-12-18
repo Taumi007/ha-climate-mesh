@@ -80,7 +80,7 @@ export class FloorPlanView {
       this.ctl.replaceChildren();
       this.foot.replaceChildren();
       this.stage.replaceChildren(h("div", { class: "empty fp-empty" }, h("p", {}, t.fp_empty),
-        this.p.hass.user?.is_admin ? h("button", { class: "chip act", onclick: () => this.p.openSettings("heat_load") }, icon("home-thermometer-outline"), t.fp_open_editor) : null));
+        this.p.hass.user?.is_admin ? h("button", { class: "chip act", onclick: () => this.p.openSettings("rooms", { kind: "plan" }) }, icon("pencil-ruler"), t.le_open) : null));
       return;
     }
     const view = this.view();
@@ -106,7 +106,10 @@ export class FloorPlanView {
         seg(["temp", "loss", "mould", "none"].map((m) => [m, t.pl_modes[m]]), mode, "climate_mesh_pl_mode"),
         view !== "3d" ? chip(arrows, "arrow-expand-horizontal", t.fp_arrows, () => set("climate_mesh_pl_flow", arrows ? "0" : "1")) : null,
         chip(dots, "dots-horizontal", t.fp_particles, () => { setParticles(!dots); this.draw(); }),
-        this.data.house.roof && ((view === "3d" && fid === "ALL") || view === "cut") ? chip(roofOn, "home-roof", t.fp_roof, () => set("climate_mesh_fp_roof", roofOn ? "0" : "1")) : null));
+        this.data.house.roof && ((view === "3d" && fid === "ALL") || view === "cut") ? chip(roofOn, "home-roof", t.fp_roof, () => set("climate_mesh_fp_roof", roofOn ? "0" : "1")) : null,
+        // The editor needs a tablet or a desktop; admins only, like the settings.
+        this.p.hass.user?.is_admin && !this.p.settings.compact
+          ? h("button", { class: "chip fp-chip", onclick: () => this.p.openSettings("rooms", { kind: "plan" }) }, icon("pencil-ruler"), t.le_open) : null));
     const fmtT = (v) => this.p.fmt(v, 1, " °C");
     if (view === "cut") {
       this.stop3D();
