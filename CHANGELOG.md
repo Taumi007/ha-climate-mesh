@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0-beta.9
+
+- **Wärmeverlust-Messung endet automatisch, sobald sie stabil ist**
+  (Schalter „Automatisch beenden“, Standard an). Jede gezählte Stunde gibt
+  einen eigenen W/K-Wert (eine Stunde endet erst, wenn der Heizlüfter
+  wieder einschaltet, damit nur ganze Takte zählen). Stimmen die letzten
+  drei Stunden je für sich auf ±5 % überein, ist die Messung fertig, und
+  das Ergebnis kommt nur aus diesen Stunden: frühere, in denen die Wände
+  noch Wärme aufnahmen, fallen weg. Kleine Räume mit schnell taktendem
+  Heizlüfter sind so oft nach 3–4 h fertig; die Messdauer ist die
+  Obergrenze. Während der Messung stehen die Stundenwerte im Panel.
+- **Kurzes Einschwingen:** Ist der Raum schon auf der Zieltemperatur, schlägt
+  das Formular 1 h Einschwingen vor (nur der Heizkörper muss abkühlen).
+- **Benachrichtigung, wenn eine Messung fertig ist** (oder abgebrochen):
+  in Home Assistant (Glocke) und, wenn eingestellt, über den
+  Benachrichtigungsdienst, mit W/K, Vergleich zur Rechnung und
+  Wärmespeicher. Dazu das Ereignis `climate_mesh_measurement_done`.
+- **Benachrichtigungsdienst zum Auswählen:** Statt eines Textfelds eine
+  Liste der Dienste von Home Assistant (z. B. die Companion-App am Handy);
+  ein anderer Dienst oder ein Skript lässt sich weiter eintippen.
+
 ## 0.7.0-beta.8
 
 - **Wärmebilanz über eine Stunde gemittelt:** Thermostate schalten ihre

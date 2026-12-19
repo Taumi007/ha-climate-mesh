@@ -6,6 +6,16 @@ hours: at a steady temperature it equals what the room loses. Divided by
 the mean inside–outside difference it gives the room's loss coefficient in
 W/K, which the heat-load calculation is checked against.
 
+With ``auto_stop`` the measurement ends early once its result is stable:
+every counted hour gives a value of its own, and once the last
+``STABLE_BLOCKS`` hours each lie within ``STABLE_BAND`` of their mean, the
+result is taken from those hours alone. Walls still taking or giving heat
+make the hours drift apart, so the earlier, unsettled hours never count;
+that is also why a room already held at the target for hours needs little
+settling (only the radiator that heated it must cool down). Small rooms,
+where the heater cycles quickly, are done sooner; ``measure_h`` is then the
+most it takes.
+
 Optionally a cool-down follows: the heater stays off with the doors shut
 and the room is left to cool. After the first hour (air and the heater
 body cool fast) the heat the room loses — the measured coefficient times
@@ -38,6 +48,11 @@ RESETTLE = 3600.0  # s to wait after a window or door was open
 MAX_TOTAL = 48 * 3600.0
 MIN_VALID = 3 * 3600.0  # what a result needs at least
 MIN_DELTA = 5.0  # K inside–outside: below that the result is meaningless
+
+BLOCK = 3600.0  # s counted at least per block of the stability check
+BLOCK_MAX = 2 * 3600.0  # ... and at most, when the heater does not cycle
+STABLE_BLOCKS = 3  # blocks the result must have held for
+STABLE_BAND = 0.05  # each of them within this of their mean
 
 COOL_SKIP = 3600.0  # s: air and heater body cool fast at first, not counted
 COOL_MIN = 1.5 * 3600.0  # s counted at least for a cool-down result
@@ -75,6 +90,7 @@ def new(
     measure_h: float,
     night_only: bool,
     cool_h: float = 0.0,
+    auto_stop: bool = False,
 ) -> dict:
     return {
         "phase": HEAT_UP,
@@ -101,6 +117,10 @@ def new(
         "reason": None,  # why it ended
         "cool_h": cool_h,  # cool-down after the measurement (0: none)
         "cool": None,  # its sums while it runs
+        "auto_stop": auto_stop,  # end early once the result is stable
+        "block_start": None,  # sums at the start of the current block
+        "block_sums": [],  # sums at the start of the last blocks
+        "blocks": [],  # [result of the block alone, running result] per block
     }
 
 
@@ -203,16 +223,84 @@ def step(state: dict, now: float, x: Inputs) -> Command:
         s["outdoor"] += x.outdoor * dt
         for rid, temp in x.neighbours.items():
             s["neighbours"][rid] = s["neighbours"].get(rid, 0.0) + (x.inside - temp) * dt
-    if state["sums"]["seconds"] >= state["measure_h"] * 3600:
+    stable = state.get("auto_stop") and _blocks(state, x.h_rooms, on)
+    if stable or state["sums"]["seconds"] >= state["measure_h"] * 3600:
+        reason = "stable" if stable else "complete"
         if state.get("cool_h") and (result := evaluate(state, x.h_rooms)) is not None:
+            result["stable"] = bool(stable)
             state["result"] = result
             state["phase"], state["phase_since"] = COOL, now
             state["heater_on"] = False
             state["cool"] = _new_cool(x.inside)
             return Command(False, "measurement: heater off, cooling down")
-        finish(state, now, "complete", x.h_rooms)
+        finish(state, now, reason, x.h_rooms)
+        if state.get("result") is not None:
+            state["result"]["stable"] = bool(stable)
         return Command(False, "measurement complete")
     return Command(on, "measurement: measuring")
+
+
+def _copy_sums(s: dict) -> dict:
+    return {**s, "neighbours": dict(s["neighbours"])}
+
+
+def _blocks(state: dict, h_rooms: dict[str, float] | None, on: bool) -> bool:
+    """Close a block about every counted hour; True once the result is stable.
+
+    A block ends when the heater switches on again, so it holds whole
+    on/off cycles: a cut cycle would bias its value.
+    """
+    sums = state["sums"]
+    start = state.get("block_start")
+    switched_on = on and not state.get("block_on", True)
+    state["block_on"] = on
+    if start is None:
+        if switched_on:
+            state["block_start"] = _copy_sums(sums)
+        return False
+    counted = sums["seconds"] - start["seconds"]
+    if counted < BLOCK or (not switched_on and counted < BLOCK_MAX):
+        return False
+    diff = {
+        k: sums[k] - start[k]
+        for k in ("seconds", "energy", "other", "delta_out", "inside", "outdoor", "estimated")
+    }
+    diff["neighbours"] = {
+        rid: v - start["neighbours"].get(rid, 0.0) for rid, v in sums["neighbours"].items()
+    }
+    alone = evaluate({"sums": diff}, h_rooms, min_seconds=0.0)
+    running = evaluate(state, h_rooms, min_seconds=0.0)
+    blocks = state.setdefault("blocks", [])
+    blocks.append(
+        [
+            alone["h_outside"] if alone else None,
+            running["h_outside"] if running else None,
+        ]
+    )
+    starts = state.setdefault("block_sums", [])
+    starts.append(start)
+    del starts[:-STABLE_BLOCKS]
+    state["block_start"] = _copy_sums(sums)
+    if not _stable(blocks) or sums["seconds"] < MIN_VALID:
+        return False
+    # The result from the hours that agree; the unsettled ones before drop out.
+    first = starts[0]
+    state["sums_all"] = state["sums"]
+    window = {k: sums[k] - first[k] for k in diff if k != "neighbours"}
+    window["neighbours"] = {
+        rid: v - first["neighbours"].get(rid, 0.0) for rid, v in sums["neighbours"].items()
+    }
+    state["sums"] = window
+    return True
+
+
+def _stable(blocks: list) -> bool:
+    """The last hours each within ``STABLE_BAND`` of their mean."""
+    last = [a for a, _ in blocks[-STABLE_BLOCKS:]]
+    if len(last) < STABLE_BLOCKS or any(a is None for a in last):
+        return False
+    mean = sum(last) / len(last)
+    return mean > 0 and all(abs(a - mean) <= STABLE_BAND * mean for a in last)
 
 
 def _cool_step(state: dict, now: float, dt: float, x: Inputs) -> Command:

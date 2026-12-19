@@ -54,6 +54,7 @@ CONF_REMINDER_LEVEL: Final = "reminder_level"
 CONF_REMINDER_INTERVAL: Final = "reminder_interval"
 
 EVENT_VENTILATION_REMINDER: Final = "climate_mesh_ventilation_reminder"
+EVENT_MEASUREMENT_DONE: Final = "climate_mesh_measurement_done"
 
 # Hub option sections (config flow UI grouping)
 SECTION_OUTDOOR: Final = "outdoor"

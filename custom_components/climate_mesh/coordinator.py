@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import (
     STATE_OFF,
@@ -130,6 +131,7 @@ from .const import (
     DEFAULT_SETBACK_PRESET,
     DEFAULT_TARGET_HUMIDITY,
     DOMAIN,
+    EVENT_MEASUREMENT_DONE,
     EVENT_VENTILATION_REMINDER,
     HP_KIND_COOL_ONLY,
     HUMIDIFIER_DROPLET_SECONDS,
@@ -456,6 +458,40 @@ def _reminder_text(language: str, room: str, level: str, pollutants: list[str]) 
     return room, f"Air quality {level_text} ({what}) – please open a window."
 
 
+def _measurement_text(language: str, room: str, run: dict[str, Any]) -> tuple[str, str]:
+    """Title and text of the message when a heat-loss measurement ended."""
+    de = language.lower().startswith("de")
+    r = run.get("result")
+    if run["phase"] != cal.DONE or not r:
+        reason = run.get("reason") or "?"
+        if de:
+            return f"Wärmeverlust {room}", f"Messung abgebrochen ({reason}), kein Ergebnis."
+        return f"Heat loss {room}", f"Measurement aborted ({reason}), no result."
+
+    def num(v: float, d: int = 1) -> str:
+        text = f"{v:.{d}f}"
+        return text.replace(".", ",") if de else text
+
+    parts = [f"{num(r['h_outside'])} W/K"]
+    if r.get("h_calc"):
+        parts.append(
+            f"{'berechnet' if de else 'calculated'} {num(r['h_calc'])} W/K"
+            f" ({round(r['h_outside'] / r['h_calc'] * 100)} %)"
+        )
+    cool = r.get("cool_down") or {}
+    if cool.get("capacity"):
+        parts.append(
+            f"{'Wärmespeicher' if de else 'heat capacity'} {num(cool['capacity'], 2)} kWh/K, "
+            f"τ {num(cool['tau'])} h"
+        )
+    hours = num(r["hours"])
+    if de:
+        how = "stabil, automatisch beendet" if r.get("stable") else "fertig"
+        return f"Wärmeverlust {room}", f"Messung {how} nach {hours} h: " + " · ".join(parts)
+    how = "stable, stopped automatically" if r.get("stable") else "done"
+    return f"Heat loss {room}", f"Measurement {how} after {hours} h: " + " · ".join(parts)
+
+
 def _flatten(values: Iterable[Any]) -> list[str]:
     out: list[str] = []
     for value in values:
@@ -485,6 +521,9 @@ def measurement_summary(run: dict[str, Any]) -> dict[str, Any]:
         "heater_on": run["heater_on"],
         "result": run.get("result"),
         "cool_h": run.get("cool_h", 0.0),
+        "auto_stop": run.get("auto_stop", False),
+        # W/K of each counted hour on its own and of the run so far
+        "blocks": run.get("blocks") or [],
         "cool": _cool_summary(run.get("cool")),
     }
 
@@ -957,6 +996,7 @@ class ClimateMeshHub:
             store.stepped(rid, before, room.snapshot.heat_loss_now)
             if run["phase"] not in cal.RUNNING:
                 room.measurement_cmd = None
+                self.notify_measurement(room, run)
         for rid, room in self.rooms.items():
             run = store.runs.get(rid)
             room.snapshot.measurement = None if run is None else measurement_summary(run)
@@ -1261,6 +1301,37 @@ class ClimateMeshHub:
                 _LOGGER.warning("ClimateMesh could not send the reminder via %s: %s", service, err)
 
         self.spawn(_send(), "climate_mesh reminder")
+
+    def notify_measurement(self, room: RoomController, run: dict[str, Any]) -> None:
+        """A heat-loss measurement ended: an event, a notification in Home
+        Assistant and, when configured, the notify service."""
+        title, message = _measurement_text(self.hass.config.language, room.name, run)
+        self.hass.bus.async_fire(
+            EVENT_MEASUREMENT_DONE,
+            {
+                "room": room.name,
+                "subentry_id": room.subentry.subentry_id,
+                "phase": run["phase"],
+                "reason": run.get("reason"),
+                "result": run.get("result"),
+            },
+        )
+        persistent_notification.async_create(
+            self.hass, message, title, f"{DOMAIN}_measurement_{room.room_id}"
+        )
+        service = self.notify.get(CONF_NOTIFY_SERVICE)
+        if not service:
+            return
+        domain, name = service.strip().split(".", 1)
+        data = {**(self.notify.get(CONF_NOTIFY_DATA) or {}), "title": title, "message": message}
+
+        async def _send() -> None:
+            try:
+                await self.hass.services.async_call(domain, name, data, blocking=True)
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("ClimateMesh could not send the message via %s: %s", service, err)
+
+        self.spawn(_send(), "climate_mesh measurement done")
 
     def spawn(self, coro: Any, name: str) -> None:
         """Run a device command in the background, tied to the entry."""

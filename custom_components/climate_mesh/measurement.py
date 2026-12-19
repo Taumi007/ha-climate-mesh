@@ -62,10 +62,13 @@ class MeasurementStore:
         measure_h: float,
         night_only: bool,
         cool_h: float = 0.0,
+        auto_stop: bool = False,
     ) -> None:
         if self.running(room_id):
             raise MeasurementError("already_running")
-        self.runs[room_id] = cal.new(target, now, settle_h, measure_h, night_only, cool_h)
+        self.runs[room_id] = cal.new(
+            target, now, settle_h, measure_h, night_only, cool_h, auto_stop
+        )
         self._save(now=True)
 
     def dismiss(self, room_id: str) -> None:

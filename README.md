@@ -180,6 +180,13 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   einen Neustart; das Ergebnis steht neben der Rechnung, mit dem Luftwechsel,
   der den Unterschied erklären würde.
 
+  Mit **Automatisch beenden** (Standard) endet die Messung, sobald die
+  letzten drei gezählten Stunden je für sich auf ±5 % übereinstimmen; das
+  Ergebnis kommt dann nur aus diesen Stunden. Ist der Raum schon auf der
+  Zieltemperatur, reicht 1 h Einschwingen. Ist die Messung fertig, kommt
+  eine Benachrichtigung (Home Assistant und, wenn eingestellt, der
+  Benachrichtigungsdienst).
+
   Auf Wunsch folgt ein **Auskühlen** (Standard 4 h): die Heizung bleibt aus,
   die Türen zu. Ab der zweiten Stunde wird der Verlust (gemessener W/K-Wert
   mal Abstand nach außen, plus Nachbarräume) aufsummiert und durch den

@@ -148,3 +148,51 @@ def test_cool_down_stops_before_the_room_gets_too_cold() -> None:
     cool = state["result"]["cool_down"]
     assert cool["ended"] == "drop_limit"
     assert cool["end"] <= 17.0
+
+
+def test_auto_stop_ends_once_the_result_is_stable() -> None:
+    state = cal.new(20.0, 0.0, settle_h=2, measure_h=12, night_only=False, auto_stop=True)
+    _run(state, 30)
+    assert state["phase"] == cal.DONE
+    assert state["reason"] == "stable"
+    r = state["result"]
+    assert r["stable"] is True
+    assert 3 <= r["hours"] < 6  # well before the 12 h
+    assert r["h_outside"] == pytest.approx(UA, rel=0.05)
+
+
+def test_without_auto_stop_the_full_time_is_measured() -> None:
+    state = cal.new(20.0, 0.0, settle_h=2, measure_h=8, night_only=False)
+    _run(state, 30)
+    assert state["result"]["hours"] == pytest.approx(8, abs=0.1)
+    assert state["result"]["stable"] is False
+
+
+def test_a_result_still_moving_is_not_stable() -> None:
+    # Walls still taking heat: each hour gives less.
+    drifting = [[60.0, 60.0], [55.0, 57.5], [50.0, 55.0], [45.0, 52.5]]
+    assert not cal._stable(drifting)
+    steady = [[51.0, 50.5], [49.0, 50.0], [50.5, 50.2]]
+    assert cal._stable(steady)
+    noisy = [[30.0, 50.0], [70.0, 50.0], [50.0, 50.0]]  # one hour far off
+    assert not cal._stable(noisy)
+
+
+def test_unsettled_hours_drop_out_of_the_result() -> None:
+    # No settling: the first hours the walls still take heat. The heater
+    # gives 40 % more than the loss at first, fading over three hours.
+    state = cal.new(20.0, 0.0, settle_h=0, measure_h=12, night_only=False, auto_stop=True)
+    now, t_in = _run(state, 8)  # heating up
+    assert state["phase"] == cal.MEASURE
+    start = now
+
+    def walls(at, x):
+        extra = 0.4 * max(0.0, 1 - (at - start) / (3 * 3600))
+        x.heater_power = (UA * 20 + H_NEIGHBOUR * 5) * (1 + extra)
+
+    _run(state, 12, start=now, t_in=t_in, extra=walls)
+    r = state["result"]
+    assert state["reason"] == "stable"
+    # Only the hours that agree count, not the unsettled ones before.
+    assert r["hours"] < state["sums_all"]["seconds"] / 3600 - 1
+    assert r["h_outside"] == pytest.approx(UA, rel=0.06)

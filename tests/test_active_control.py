@@ -662,3 +662,26 @@ async def test_settled_offset_moves_into_the_thermostat(
     assert record["value"] == -0.5 and record["amount"] is None
     assert _heating_hours(hub, room) == 0.0
     assert all(c.data["value"] != -0.5 for c in set_value)
+
+
+def test_measurement_message() -> None:
+    from custom_components.climate_mesh.coordinator import _measurement_text
+
+    run = {
+        "phase": "done",
+        "result": {
+            "h_outside": 12.34,
+            "h_calc": 15.0,
+            "hours": 3.5,
+            "stable": True,
+            "cool_down": {"capacity": 0.82, "tau": 40.1},
+        },
+    }
+    title, text = _measurement_text("de", "Klo OG", run)
+    assert title == "Wärmeverlust Klo OG"
+    assert text == (
+        "Messung stabil, automatisch beendet nach 3,5 h: 12,3 W/K · berechnet 15,0 W/K (82 %)"
+        " · Wärmespeicher 0,82 kWh/K, τ 40,1 h"
+    )
+    _, text = _measurement_text("en", "Loo", {"phase": "aborted", "reason": "door"})
+    assert text == "Measurement aborted (door), no result."

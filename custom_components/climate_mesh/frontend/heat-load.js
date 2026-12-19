@@ -910,6 +910,8 @@ export class HeatLoadView {
           cooling && run.cool ? `${this.fmt(run.cool.start, 1)} → ${this.fmt(run.cool.inside, 1, " °C")}` : null,
           run.pause ? `${t.ms_paused}: ${t.ms_pause[run.pause] ?? run.pause}` : null,
         ].filter(Boolean).join(" · ")),
+        run.phase === "measure" && run.blocks?.length ? h("div", { class: "muted small" },
+          `${t.ms_blocks}: ${run.blocks.map(([a]) => (a === null ? "–" : this.fmt(a, 1))).join(" · ")} W/K${run.auto_stop ? ` · ${t.ms_auto_on}` : ""}`) : null,
         cooling && run.result ? h("div", { class: "muted small" }, `${t.ms_measured} ${this.fmt(run.result.h_outside, 1, " W/K")}`) : null,
         h("div", { class: "hint" }, cooling ? t.ms_cool_running : t.ms_running_hint)));
       body.push(h("div", { class: "chips" }, s.deleteButton(t.ms_stop, () => this.measure("stop"), "stop")));
@@ -924,18 +926,24 @@ export class HeatLoadView {
         ready.manual_radiator ? check(false, t.ms_manual_radiator, true) : null,
         ready.split ? check(true, t.ms_split_off) : null,
         check(true, t.ms_doors)));
-      const f = (this._measureForm ??= { target: null, settle_h: 2, measure_h: 8, night_only: true, cool_h: 4 });
+      const f = (this._measureForm ??= { target: null, settle_h: 2, measure_h: 8, night_only: true, cool_h: 4, auto_stop: true });
       const target = f.target ?? Math.round((ready.comfort ?? 21) * 2) / 2;
       const can = ready.heater && ready.active && ready.power;
       body.push(
         s.row(t.ms_target, this.num(target, (v) => { f.target = v; }, { step: 0.5, min: 10, max: 26, unit: "°C", width: "short", k: "mt" }), t.ms_target_help),
         s.row(t.ms_settle, this.num(f.settle_h, (v) => { f.settle_h = v ?? 2; }, { step: 0.5, min: 0, max: 12, unit: "h", width: "short", k: "ms" }), t.ms_settle_help),
+        ready.temperature !== null && ready.temperature !== undefined && Math.abs(ready.temperature - target) <= 0.5 && f.settle_h > 1
+          ? h("div", { class: "st-note" }, icon("lightbulb-on-outline"), h("span", { class: "grow" }, t.ms_settle_short(this.fmt(ready.temperature, 1, " °C"))),
+            h("button", { class: "chip act", onclick: () => { f.settle_h = 1; f.auto_stop = true; s.rerender(); } }, t.ms_settle_short_apply))
+          : null,
         s.row(t.ms_duration, this.num(f.measure_h, (v) => { f.measure_h = v ?? 8; }, { step: 1, min: 3, max: 36, unit: "h", width: "short", k: "md" }), t.ms_duration_help),
         s.row(t.ms_night, h("div", { class: "segment small" },
           [[true, t.ms_night_yes], [false, t.ms_night_no]].map(([v, l]) => h("button", { class: f.night_only === v ? "active" : "", onclick: () => { f.night_only = v; s.rerender(); } }, l))), t.ms_night_help),
+        s.row(t.ms_auto, h("div", { class: "segment small" },
+          [[true, t.ms_night_yes], [false, t.ms_night_no]].map(([v, l]) => h("button", { class: f.auto_stop === v ? "active" : "", onclick: () => { f.auto_stop = v; s.rerender(); } }, l))), t.ms_auto_help),
         s.row(t.ms_cool, this.num(f.cool_h, (v) => { f.cool_h = v ?? 0; }, { step: 1, min: 0, max: 12, unit: "h", width: "short", k: "mc" }), t.ms_cool_help),
         h("div", { class: "chips" }, h("button", { class: "chip act primary", disabled: !can, onclick: () => this.measure("start", {
-          target, settle_h: f.settle_h, measure_h: f.measure_h, night_only: f.night_only, cool_h: f.cool_h }) }, icon("play"), t.ms_start)));
+          target, settle_h: f.settle_h, measure_h: f.measure_h, night_only: f.night_only, cool_h: f.cool_h, auto_stop: f.auto_stop }) }, icon("play"), t.ms_start)));
     }
     const history = (m.results ?? []).slice(run?.result ? 1 : 0);
     if (history.length) {
@@ -967,6 +975,7 @@ export class HeatLoadView {
         h("div", {}, h("div", { class: "muted small" }, t.ms_calc), h("div", { class: "big" }, r.h_calc ? this.fmt(r.h_calc, 1, " W/K") : "–"),
           h("div", { class: "muted small" }, ratio !== null ? `${t.ms_ratio} ${ratio} %` : t.ms_no_calc))),
       r.estimated ? h("div", { class: "hint" }, t.ms_estimated) : null,
+      r.stable ? h("div", { class: "hint" }, t.ms_stable(this.fmt(r.hours, 1))) : null,
       this.coolResult(r.cool_down),
       r.air_change !== undefined ? h("div", { class: "st-note" }, icon("weather-windy"),
         h("span", { class: "grow" }, `${t.ms_air_change} ${this.fmt(r.air_change, 2)} /h (${t.ms_now} ${this.fmt(d.air_change, 2)})`),

@@ -1206,7 +1206,8 @@ export class SettingsView {
       else this.dirty = true;
     };
     let ctl;
-    if (sel.entity) ctl = this.entityControl(sel.entity, data[name], set);
+    if (name === "notify_service") ctl = this.notifyControl(data[name], set);
+    else if (sel.entity) ctl = this.entityControl(sel.entity, data[name], set);
     else if (sel.number) {
       const n = sel.number;
       ctl = h("div", { class: "num" },
@@ -1243,6 +1244,38 @@ export class SettingsView {
         onchange: (e) => set(e.target.value.trim() || null) });
     }
     return h("div", { class: "st-field" }, h("label", {}, label), h("div", { class: "ctl" }, ctl, below), help ? h("div", { class: "help" }, help) : null);
+  }
+
+  // The notify services Home Assistant offers (the phone's companion app,
+  // groups ...) to pick from; anything else can still be typed.
+  notifyControl(value, set) {
+    const t = this.t;
+    const names = Object.keys(this.hass.services?.notify ?? {})
+      .filter((n) => n !== "send_message" && n !== "persistent_notification")
+      .map((n) => `notify.${n}`)
+      .sort();
+    if (value && !names.includes(value)) names.unshift(value);
+    const label = (svc) => {
+      const n = svc.replace(/^notify\./, "");
+      const phone = n.match(/^mobile_app_(.+)$/);
+      const pretty = (s) => s.replace(/_/g, " ");
+      return phone ? `${t.st_notify_app} ${pretty(phone[1])}` : pretty(n);
+    };
+    this._notifyCustom ??= false;
+    if (this._notifyCustom) {
+      return h("div", { class: "row grow" },
+        h("input", { class: "text grow", value: value ?? "", placeholder: "notify.mobile_app_…",
+          onchange: (e) => set(e.target.value.trim() || null) }),
+        h("button", { class: "chip", onclick: () => { this._notifyCustom = false; this.rerender(); } }, t.st_notify_list));
+    }
+    return h("div", { class: "row grow" },
+      h("select", { class: "text grow", onchange: (e) => {
+        if (e.target.value === "__custom") { this._notifyCustom = true; this.rerender(); return; }
+        set(e.target.value || null);
+      } },
+        h("option", { value: "", selected: !value }, t.st_notify_none),
+        names.map((n) => h("option", { value: n, selected: n === value }, `${label(n)}  (${n})`)),
+        h("option", { value: "__custom" }, t.st_notify_custom)));
   }
 
   entityControl(conf, value, set) {
