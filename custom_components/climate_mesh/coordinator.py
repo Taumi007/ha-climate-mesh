@@ -1048,6 +1048,10 @@ class ClimateMeshHub:
             snap = room.snapshot
             design = snap.heat_loss_design
             prior = design["h_outside"] + design["h_ventilation"] if design else None
+            # A heater measurement beats the calculation as the start value.
+            measured = snap.measured or {}
+            if measured.get("h_outside") and not measured.get("estimated"):
+                prior = measured["h_outside"]
             area = (self.heat_load.rooms.get(rid) or {}).get("area")
             state = store.learner(rid, prior, area, ts)
             rc.step(state, ts, self.learning_inputs(room))

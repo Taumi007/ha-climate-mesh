@@ -157,3 +157,44 @@ def test_daylight_skip_allows_dull_days() -> None:
     # Dull now, but the sun was out half an hour ago: walls still give it back.
     assert rc.daylight_skip(True, 20.0, now - 1800, now) == "sun"
     assert rc.daylight_skip(True, 20.0, now - 2 * rc.DULL_AFTER, now) is None
+
+
+def _held(state: dict, *, ua: float, capacity: float, nights: int, seed: int = 3) -> None:
+    """A thermostat holds 20.7 °C; the radiator heat is a rough valve estimate."""
+    rng = random.Random(seed)
+    temp, now = 20.7, 0.0
+    for night in range(nights):
+        bias = 1 + rng.uniform(-0.3, 0.3)
+        for minute in range(10 * 60):
+            outdoor = 1.0 + 1.5 * math.cos(minute / 600 * math.pi) - night % 2
+            heat = max(0.0, min(1500.0, ua * (20.7 - outdoor) + 800 * (20.7 - temp)))
+            temp += (ua * (outdoor - temp) + heat + 40) / (capacity * 1000) * STEP / 3600
+            estimate = heat * bias * (1 + rng.gauss(0, 0.35))
+            now += STEP
+            rc.step(state, now, rc.Inputs(round(temp + rng.gauss(0, 0.03), 1), outdoor, estimate))
+        now += 14 * 3600
+        rc.step(state, now, rc.Inputs(21.0, 5.0, 0.0, skip="sun"))
+
+
+def test_a_held_temperature_does_not_drift_off() -> None:
+    # Live in a kitchen: UA ran off to 1900 W/K and C to 79 kWh/K.
+    state = rc.new(ua_prior=30.8, area=12.0, now=0.0)
+    _held(state, ua=30.0, capacity=1.5, nights=30)
+    out = rc.summary(state)
+    assert 30.8 / rc.UA_RANGE <= out["ua"] <= 30.8 * rc.UA_RANGE
+    assert out["ua"] == pytest.approx(30.0, rel=0.5)
+    assert out["capacity"] <= 0.72 * rc.CAPACITY_RANGE + 0.01
+    assert out["gains"] <= rc.GAINS_RANGE[1]
+    assert out["status"] == rc.LEARNING  # C cannot be told from a held temperature
+
+
+def test_a_saved_learner_that_drifted_off_starts_over() -> None:
+    state = rc.new(ua_prior=30.8, area=12.0, now=0.0)
+    del state["p0"]  # saved before the bounds
+    state["theta"][1] = state["theta"][1] / 100  # C 100 × the prior
+    state["n"] = 53
+    assert rc.upgrade(state) is False
+    plausible = rc.new(ua_prior=30.8, area=12.0, now=0.0)
+    del plausible["p0"]
+    assert rc.upgrade(plausible) is True
+    assert plausible["p0"]

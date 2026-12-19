@@ -437,6 +437,18 @@ lässt Tageswerte zu, wenn < 40 W/m² und seit 1 h nicht darüber
 `sun`. Die Wetterstation des Nutzers liegt eher schattig: sonnige
 Mittage um 80–150 W/m², trübe um 30 W/m² – Schwelle 40 passt dazu.
 
+0.7.0-beta.6 (Raummodell begrenzt): `rc_model._cap` (Varianz ≤ Prior,
+„bounded-covariance forgetting“) und `_project` (C ¼–4×, UA ⅕–5× des
+Priors, Gewinne −300…1000 W, Austausch ≤ 500 W/K, Person ≤ 300 W).
+Anlass: Küche/Wohnzimmer liefen bei vom Thermostat gehaltener Temperatur
+davon (Küche UA 1897, C 79, Gewinne 40 kW; Test
+`test_a_held_temperature_does_not_drift_off` bildet das nach). Alte
+Zustände ohne `p0`: plausibel → behalten, sonst neu. Prior = Heizlüfter-
+Messung, falls vorhanden. Erkenntnis 19.12.: nach ~2,5 Nächten ist noch
+kein Raum „learned“; Messung Dachboden 29,9 W/K gegen Rechnung 85,5 (35 %),
+Wohnzimmer 23,8 gegen 31,9 (75 %), Computerraum 25,5 gegen 25 (102 %) –
+die Dachbodenhülle ist zu pessimistisch eingetragen.
+
 ### Nächste Sitzung: UI aufräumen (Wunsch Nutzer)
 
 Der Reihe nach alle UI-Elemente durchgehen und anpassen. Vorgaben:

@@ -58,6 +58,15 @@ GAIN_PRIOR = 0.3  # K/h: spread of the gains term in the prior
 OPEN_PRIOR = 30.0  # W/K exchanged through one open connection, a start value
 PERSON_PRIOR = 90.0  # W a person gives off at rest, a start value
 PARAMS = 5
+# Physical bounds around the prior. A thermostat holding the room steady
+# makes supply, outside drive and gains nearly collinear; without bounds the
+# estimate then drifts off along that line (seen live: UA 1900 W/K, C 79
+# kWh/K in a kitchen).
+CAPACITY_RANGE = 4.0  # C within prior / 4 … prior × 4
+UA_RANGE = 5.0  # UA within prior / 5 … prior × 5
+GAINS_RANGE = (-300.0, 1000.0)  # W of unexplained gains (fridge, cooking …)
+OPEN_MAX = 500.0  # W/K through all open connections together
+PERSON_MAX = 300.0  # W for an occupied room
 DEFAULT_CAPACITY_M2 = 0.06  # kWh/(K·m²) effective heat capacity, a start value
 DEFAULT_UA = 30.0  # W/K when the room has no envelope entered
 SPLIT_RUNNING = 100.0  # W electric, mean over a half-hour: the split heated
@@ -122,6 +131,7 @@ def new(ua_prior: float | None, area: float | None, now: float) -> dict:
     return {
         "theta": [a, b, 0.0, d, e],
         "P": [[var[i] / NOISE**2 if i == j else 0.0 for j in k] for i in k],
+        "p0": [var[i] / NOISE**2 for i in k],
         "n": 0,
         "since": now,
         "prior": {"ua": ua, "capacity": capacity},
@@ -141,7 +151,7 @@ def upgrade(state: dict) -> bool:
     so what the room learned so far is kept. False when it cannot be.
     """
     if len(state["theta"]) == PARAMS:
-        return True
+        return _bounded(state)
     if len(state["theta"]) != 4:
         return False
     capacity = state["prior"]["capacity"]
@@ -153,6 +163,24 @@ def upgrade(state: dict) -> bool:
     state.setdefault("occupied_h", 0.0)
     if state.get("acc") is not None and "oc" not in state["acc"]:
         state["acc"] = state["prev"] = None
+    return _bounded(state)
+
+
+def _prior_var(state: dict) -> list[float]:
+    """The prior's variances (P scale), also for learners saved without them."""
+    fresh = new(state["prior"]["ua"], state["prior"]["capacity"] / DEFAULT_CAPACITY_M2, 0.0)
+    return fresh["p0"]
+
+
+def _bounded(state: dict) -> bool:
+    """Saved learners from before the bounds: keep them only when plausible."""
+    if "p0" in state:
+        return True
+    theta = state["theta"]
+    if theta != _project(state, theta):
+        return False  # drifted off: start over from the prior
+    state["p0"] = _prior_var(state)
+    _cap(state)
     return True
 
 
@@ -247,11 +275,42 @@ def _update(state: dict, phi: list[float], y: float) -> None:
     denom = FORGET + sum(phi[i] * p_phi[i] for i in k)
     gain = [v / denom for v in p_phi]
     err = y - sum(theta[i] * phi[i] for i in k)
-    state["theta"] = [theta[i] + gain[i] * err for i in k]
+    state["theta"] = _project(state, [theta[i] + gain[i] * err for i in k])
     state["P"] = [[(p[i][j] - gain[i] * p_phi[j]) / FORGET for j in k] for i in k]
+    _cap(state)
     state["n"] += 1
     # Smoothed squared residual (a priori error): the noise actually seen.
     state["resid"] = 0.95 * state["resid"] + 0.05 * err * err
+
+
+def _cap(state: dict) -> None:
+    """Keep every variance at or below the prior's.
+
+    Forgetting inflates the covariance in directions the data do not
+    excite; capped, the prior keeps holding them instead of letting the
+    estimate wander (bounded-covariance forgetting).
+    """
+    p, p0 = state["P"], state.get("p0")
+    if not p0:
+        return
+    for i in range(PARAMS):
+        if p[i][i] > p0[i] > 0:
+            f = math.sqrt(p0[i] / p[i][i])
+            for j in range(PARAMS):
+                p[i][j] *= f
+                p[j][i] *= f
+
+
+def _project(state: dict, theta: list[float]) -> list[float]:
+    """The parameters clipped to physically plausible values around the prior."""
+    a, b, c, d, e = theta
+    ua0, c0 = state["prior"]["ua"] / 1000.0, state["prior"]["capacity"]
+    b = min(max(b, 1.0 / (c0 * CAPACITY_RANGE)), CAPACITY_RANGE / c0)
+    a = min(max(a, b * ua0 / UA_RANGE), b * ua0 * UA_RANGE)
+    c = min(max(c, b * GAINS_RANGE[0] / 1000.0), b * GAINS_RANGE[1] / 1000.0)
+    d = min(max(d, 0.0), b * OPEN_MAX / 1000.0)
+    e = min(max(e, 0.0), b * PERSON_MAX / 1000.0)
+    return [a, b, c, d, e]
 
 
 def summary(state: dict) -> dict:

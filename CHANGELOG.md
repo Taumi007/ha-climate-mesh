@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0-beta.6
+
+- **Raummodell lief davon (Küche, Wohnzimmer):** Hält ein Thermostat die
+  Temperatur nachts konstant, sind Zufuhr, Außentemperatur und
+  Grundgewinne kaum zu unterscheiden; mit dem Vergessensfaktor wuchs die
+  Unsicherheit in genau dieser Richtung, und das Modell driftete (Küche:
+  UA 1.900 W/K, C 79 kWh/K, Gewinne 40 kW). Jetzt bleibt die Unsicherheit
+  höchstens so groß wie beim Startwert (der Startwert hält, wo die Daten
+  nichts sagen), und die Werte bleiben in physikalischen Grenzen um den
+  Startwert: C ¼–4×, UA ⅕–5×, Gewinne −300…1.000 W, Austausch 0–500 W/K,
+  Person 0–300 W. Gespeicherte Modelle außerhalb dieser Grenzen beginnen
+  neu, die übrigen bleiben erhalten.
+- Startwert des Raummodells ist die Heizlüfter-Messung, wenn es eine gibt
+  (sonst die berechnete Heizlast).
+
 ## 0.7.0-beta.5
 
 - **Gerät im Raum verschwand beim Zuklappen:** Das „X“ oben rechts in einer
