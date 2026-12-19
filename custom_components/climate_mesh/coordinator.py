@@ -570,6 +570,8 @@ class ClimateMeshHub:
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
         self.measurement = MeasurementStore(hass, entry.entry_id)
+        # Readings of the heat balance over the last hour (core/balance.py).
+        self._balance_history: list = []
         self.learning = LearningStore(hass, entry.entry_id)
 
     @callback
@@ -789,7 +791,12 @@ class ClimateMeshHub:
                     loss_source=source,
                 )
             )
-        snap.balance = bal.balance(rooms, meter=snap.district_heating_power)
+        snap.balance = bal.balance(
+            rooms,
+            meter=snap.district_heating_power,
+            history=self._balance_history,
+            now=dt_util.utcnow().timestamp(),
+        )
 
     def _fault_pass(self, now: datetime) -> None:
         """Faults of every room and of the radiator circuit."""

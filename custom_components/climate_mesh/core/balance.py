@@ -15,6 +15,11 @@ minus loss is the balance: above zero the house stores heat (warms up) or
 loses more than estimated; below zero it cools down or gains heat that is
 not measured (sun, people, cooking).
 
+Thermostats switch their radiators on and off, so the readings jump from
+minute to minute. With a ``history`` every total is averaged over the last
+hour (time-weighted, each reading held until the next one); the readings of
+the moment are kept under ``now``.
+
 Pure Python on plain values.
 """
 
@@ -22,6 +27,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+
+WINDOW = 3600.0  # s averaged over
+TOTALS = ("district", "radiators", "heat", "cooling", "electric", "heaters", "loss")
 
 
 @dataclass(slots=True)
@@ -44,16 +52,70 @@ def _r(value: float | None) -> float | None:
     return None if value is None else round(value)
 
 
-def balance(rooms: list[RoomHeat], *, meter: float | None) -> dict:
-    """Sources, loss and balance in W; per room what it gets and loses."""
+def average(
+    history: list, now: float, values: dict[str, float | None], window: float = WINDOW
+) -> tuple[dict[str, float | None], float]:
+    """Add ``values`` at ``now``; each one's time-weighted mean over ``window``.
+
+    ``history`` is a list of ``[time, values]`` kept by the caller (it is
+    trimmed here). A value that was unknown for a while is averaged over the
+    time it was known. Also returns the seconds the history covers.
+    """
+    if history and now < history[-1][0]:
+        history.clear()  # clock went back
+    history.append([now, dict(values)])
+    start = now - window
+    while len(history) > 1 and history[1][0] <= start:
+        history.pop(0)
+    sums: dict[str, float] = {}
+    secs: dict[str, float] = {}
+    for i, (t, vals) in enumerate(history):
+        t0 = max(t, start)
+        t1 = history[i + 1][0] if i + 1 < len(history) else now
+        dt = max(t1 - t0, 0.0)
+        for key, v in vals.items():
+            if v is None:
+                continue
+            sums[key] = sums.get(key, 0.0) + v * dt
+            secs[key] = secs.get(key, 0.0) + dt
+    out: dict[str, float | None] = {}
+    for key, v in values.items():
+        out[key] = sums[key] / secs[key] if secs.get(key) else v
+    return out, now - max(history[0][0], start)
+
+
+def balance(
+    rooms: list[RoomHeat],
+    *,
+    meter: float | None,
+    history: list | None = None,
+    now: float | None = None,
+) -> dict:
+    """Sources, loss and balance in W; averaged over an hour with a history."""
     radiators = _sum(r.radiator for r in rooms)
-    heat = _sum(max(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None)
-    cooling = _sum(min(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None)
-    electric = _sum(r.heat_pump_electric for r in rooms)
-    heaters = _sum(r.heater for r in rooms)
-    district = meter if meter is not None else radiators
+    current = {
+        "district": meter if meter is not None else radiators,
+        "radiators": radiators,
+        "heat": _sum(max(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None),
+        "cooling": _sum(min(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None),
+        "electric": _sum(r.heat_pump_electric for r in rooms),
+        "heaters": _sum(r.heater for r in rooms),
+        "loss": _sum(r.loss for r in rooms),
+    }
+    covered = 0.0
+    totals = current
+    if history is not None and now is not None:
+        totals, covered = average(history, now, current)
+    district, radiators = totals["district"], totals["radiators"]
+    heat, cooling = totals["heat"], totals["cooling"]
+    electric, heaters, loss = totals["electric"], totals["heaters"], totals["loss"]
     supply = _sum([district, heat, heaters])
-    loss = _sum(r.loss for r in rooms)
+    now_supply = _sum([current["district"], current["heat"], current["heaters"]])
+    now_net = (
+        None
+        if now_supply is None or current["loss"] is None
+        else now_supply + (current["cooling"] or 0.0) - current["loss"]
+    )
     missing = [r.room_id for r in rooms if r.loss is None]
     learned = [r.room_id for r in rooms if r.loss is not None and r.loss_source == "learned"]
     net = None if supply is None or loss is None else supply + (cooling or 0.0) - loss
@@ -94,4 +156,7 @@ def balance(rooms: list[RoomHeat], *, meter: float | None) -> dict:
         "missing": missing,
         "learned": learned,
         "reason": reason,
+        # Minutes the averages cover (0: readings of the moment).
+        "averaged_min": round(covered / 60),
+        "now": {"supply": _r(now_supply), "loss": _r(current["loss"]), "balance": _r(now_net)},
     }

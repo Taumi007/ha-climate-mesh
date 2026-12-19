@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0-beta.8
+
+- **Wärmebilanz über eine Stunde gemittelt:** Thermostate schalten ihre
+  Heizkörper ein und aus, die Werte sprangen von Minute zu Minute. Zufuhr,
+  Verlust und Bilanz sind jetzt das zeitgewichtete Mittel der letzten
+  Stunde (auch der Verlauf des Sensors). Die Karte zeigt, über wie viele
+  Minuten gemittelt ist (nach einem Neustart füllt sich die Stunde erst),
+  und unter der Bilanz den Wert des Augenblicks.
+
 ## 0.7.0-beta.7
 
 - **Auskühlen nach der Wärmeverlust-Messung:** Auf Wunsch bleibt die

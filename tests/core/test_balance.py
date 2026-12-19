@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.climate_mesh.core import balance as bal
 
 
@@ -38,3 +40,29 @@ def test_nothing_known() -> None:
     out = bal.balance([bal.RoomHeat("a")], meter=None)
     assert out["balance"] is None
     assert out["reason"] == "No heat loss calculated yet"
+
+
+def test_a_switching_thermostat_is_averaged_over_the_hour() -> None:
+    history: list = []
+    out = None
+    # A radiator switching 2000 W on and off every ten minutes, loss 1000 W.
+    for minute in range(0, 121):
+        power = 2000.0 if (minute // 10) % 2 == 0 else 0.0
+        rooms = [bal.RoomHeat("a", radiator=power, loss=1000.0)]
+        out = bal.balance(rooms, meter=None, history=history, now=minute * 60.0)
+    assert out is not None
+    assert out["averaged_min"] == 60
+    assert out["supply"] == pytest.approx(1000, abs=40)
+    assert out["balance"] == pytest.approx(0, abs=40)
+    assert out["now"]["supply"] in (0, 2000)
+    # Only the last hour is kept (plus the reading before it).
+    assert len(history) <= 62
+
+
+def test_a_value_unknown_for_a_while_is_averaged_over_the_known_time() -> None:
+    history: list = []
+    bal.balance([bal.RoomHeat("a", heater=None, loss=500.0)], meter=None, history=history, now=0.0)
+    out = bal.balance(
+        [bal.RoomHeat("a", heater=800.0, loss=500.0)], meter=None, history=history, now=600.0
+    )
+    assert out["heater"]["power"] == 800

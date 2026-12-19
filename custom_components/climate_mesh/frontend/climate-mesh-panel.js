@@ -380,9 +380,10 @@ class ClimateMeshPanel extends HTMLElement {
     rows.push(row("home-thermometer-outline", t.bl_loss, w(a.loss), [a.learned?.length ? t.bl_learned(a.learned.length) : null, a.missing?.length ? t.bl_missing(a.missing.length) : null].filter(Boolean).join(" · ") || null));
     const net = a.balance;
     const cls = net === null || net === undefined ? "" : Math.abs(net) < (a.loss || 0) * 0.1 ? "ok" : net > 0 ? "plus" : "minus";
-    rows.push(row("scale-balance", t.bl_balance, net === null || net === undefined ? "–" : (net > 0 ? "+" : "") + w(net), null, `sum ${cls}`));
+    const signed = (v) => (v === null || v === undefined ? "–" : (v > 0 ? "+" : "") + w(v));
+    rows.push(row("scale-balance", t.bl_balance, signed(net), a.averaged_min && a.now ? t.bl_now(signed(a.now.balance)) : null, `sum ${cls}`));
     return h("button", { class: "balance", onclick: () => moreInfo(this, ent) },
-      h("div", { class: "bl-head" }, t.bl_title),
+      h("div", { class: "bl-head" }, `${t.bl_title} · ${t.bl_avg(a.averaged_min ?? 0)}`),
       ...rows,
       h("div", { class: "bl-reason" }, t.bl_reason[cls] ?? ""));
   }
