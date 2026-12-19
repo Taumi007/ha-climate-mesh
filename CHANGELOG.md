@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0-beta.7
+
+- **Auskühlen nach der Wärmeverlust-Messung:** Auf Wunsch bleibt die
+  Heizung nach dem Messen einige Stunden aus (Standard 4 h, Türen zu).
+  Ab der zweiten Stunde wird der Verlust (gemessener W/K-Wert × Abstand
+  nach außen, plus Nachbarräume) aufsummiert und durch den
+  Temperaturabfall geteilt: **Wärmespeicher** (kWh/K) und **Zeitkonstante**
+  (h) des Raums. Beides steht beim Ergebnis und in den früheren Messungen
+  und ist der Startwert des gelernten Raummodells. Tür, Fenster, Sonne oder
+  jemand im Raum beenden das Auskühlen, ebenso 3 K unter dem Ziel; der
+  gemessene Verlust bleibt in jedem Fall erhalten.
+
 ## 0.7.0-beta.6
 
 - **Raummodell lief davon (Küche, Wohnzimmer):** Hält ein Thermostat die

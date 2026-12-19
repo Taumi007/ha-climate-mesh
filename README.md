@@ -180,6 +180,15 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   einen Neustart; das Ergebnis steht neben der Rechnung, mit dem Luftwechsel,
   der den Unterschied erklären würde.
 
+  Auf Wunsch folgt ein **Auskühlen** (Standard 4 h): die Heizung bleibt aus,
+  die Türen zu. Ab der zweiten Stunde wird der Verlust (gemessener W/K-Wert
+  mal Abstand nach außen, plus Nachbarräume) aufsummiert und durch den
+  Temperaturabfall geteilt: das ergibt den Wärmespeicher des Raums (kWh/K)
+  und mit dem Verlust die Zeitkonstante (wie schnell er auskühlt, wie früh
+  vorgeheizt werden muss). Beides ist der Startwert des gelernten
+  Raummodells. Eine geöffnete Tür, Sonne oder jemand im Raum beendet das
+  Auskühlen, ebenso 3 K unter dem Ziel; der gemessene Verlust bleibt.
+
 ## Entwicklung
 
 ```bash

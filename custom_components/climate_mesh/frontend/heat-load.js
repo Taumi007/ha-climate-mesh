@@ -890,22 +890,28 @@ export class HeatLoadView {
     const m = this.data.measurements?.[roomId] ?? { ready: {}, results: [] };
     const ready = m.ready ?? {};
     const run = this.run(roomId);
-    const running = run && ["heat_up", "settle", "measure"].includes(run.phase);
+    const running = run && ["heat_up", "settle", "measure", "cool_down"].includes(run.phase);
     const body = [];
     const check = (ok, text, warn = false) => h("div", { class: `ms-check ${ok ? "ok" : warn ? "warn" : "bad"}` },
       icon(ok ? "check-circle-outline" : warn ? "alert-outline" : "close-circle-outline"), h("span", {}, text));
     if (running) {
       const pct = run.progress ?? 0;
+      const cooling = run.phase === "cool_down";
+      const counted = run.phase === "measure"
+        ? `${this.fmt(run.hours, 1)} / ${this.fmt(run.measure_h, 0)} h`
+        : cooling && run.cool ? `${this.fmt(run.cool.hours, 1)} / ${this.fmt(run.cool_h, 0)} h` : "";
       body.push(h("div", { class: "ms-status" },
         h("div", { class: "row" }, h("b", { class: "grow" }, t.ms_phase[run.phase]),
-          h("span", { class: "muted small" }, run.phase === "measure" ? `${this.fmt(run.hours, 1)} / ${this.fmt(run.measure_h, 0)} h` : "")),
-        h("span", { class: "ms-track" }, h("i", { style: { width: `${run.phase === "measure" ? pct : 0}%` } })),
+          h("span", { class: "muted small" }, counted)),
+        h("span", { class: "ms-track" }, h("i", { style: { width: `${run.phase === "measure" || cooling ? pct : 0}%` } })),
         h("div", { class: "muted small" }, [
           `${t.ms_target} ${this.fmt(run.target, 1, " °C")}`,
           `${t.ms_heater} ${run.heater_on ? t.ms_on : t.ms_off}`,
+          cooling && run.cool ? `${this.fmt(run.cool.start, 1)} → ${this.fmt(run.cool.inside, 1, " °C")}` : null,
           run.pause ? `${t.ms_paused}: ${t.ms_pause[run.pause] ?? run.pause}` : null,
         ].filter(Boolean).join(" · ")),
-        h("div", { class: "hint" }, t.ms_running_hint)));
+        cooling && run.result ? h("div", { class: "muted small" }, `${t.ms_measured} ${this.fmt(run.result.h_outside, 1, " W/K")}`) : null,
+        h("div", { class: "hint" }, cooling ? t.ms_cool_running : t.ms_running_hint)));
       body.push(h("div", { class: "chips" }, s.deleteButton(t.ms_stop, () => this.measure("stop"), "stop")));
     } else {
       if (run && (run.phase === "done" || run.phase === "aborted")) body.push(this.measureResult(run, d), h("div", { class: "chips" },
@@ -918,7 +924,7 @@ export class HeatLoadView {
         ready.manual_radiator ? check(false, t.ms_manual_radiator, true) : null,
         ready.split ? check(true, t.ms_split_off) : null,
         check(true, t.ms_doors)));
-      const f = (this._measureForm ??= { target: null, settle_h: 2, measure_h: 8, night_only: true });
+      const f = (this._measureForm ??= { target: null, settle_h: 2, measure_h: 8, night_only: true, cool_h: 4 });
       const target = f.target ?? Math.round((ready.comfort ?? 21) * 2) / 2;
       const can = ready.heater && ready.active && ready.power;
       body.push(
@@ -927,19 +933,22 @@ export class HeatLoadView {
         s.row(t.ms_duration, this.num(f.measure_h, (v) => { f.measure_h = v ?? 8; }, { step: 1, min: 3, max: 36, unit: "h", width: "short", k: "md" }), t.ms_duration_help),
         s.row(t.ms_night, h("div", { class: "segment small" },
           [[true, t.ms_night_yes], [false, t.ms_night_no]].map(([v, l]) => h("button", { class: f.night_only === v ? "active" : "", onclick: () => { f.night_only = v; s.rerender(); } }, l))), t.ms_night_help),
+        s.row(t.ms_cool, this.num(f.cool_h, (v) => { f.cool_h = v ?? 0; }, { step: 1, min: 0, max: 12, unit: "h", width: "short", k: "mc" }), t.ms_cool_help),
         h("div", { class: "chips" }, h("button", { class: "chip act primary", disabled: !can, onclick: () => this.measure("start", {
-          target, settle_h: f.settle_h, measure_h: f.measure_h, night_only: f.night_only }) }, icon("play"), t.ms_start)));
+          target, settle_h: f.settle_h, measure_h: f.measure_h, night_only: f.night_only, cool_h: f.cool_h }) }, icon("play"), t.ms_start)));
     }
     const history = (m.results ?? []).slice(run?.result ? 1 : 0);
     if (history.length) {
       body.push(h("h4", { class: "ms-h" }, t.ms_history), h("table", { class: "hl-table" },
-        h("thead", {}, h("tr", {}, [t.ms_when, t.ms_measured, t.ms_calc, t.ms_delta, t.ms_power].map((c, i) => h("th", { class: i ? "n" : "" }, c)))),
+        h("thead", {}, h("tr", {}, [t.ms_when, t.ms_measured, t.ms_calc, t.ms_delta, t.ms_power, t.ms_capacity, t.ms_tau].map((c, i) => h("th", { class: i ? "n" : "" }, c)))),
         h("tbody", {}, history.map((r) => h("tr", {},
           h("td", {}, new Date(r.ended * 1000).toLocaleDateString(s.hass.language)),
           h("td", { class: "n" }, this.fmt(r.h_outside, 1, " W/K")),
           h("td", { class: "n" }, r.h_calc ? this.fmt(r.h_calc, 1, " W/K") : "–"),
           h("td", { class: "n" }, this.fmt(r.delta, 1, " K")),
-          h("td", { class: "n" }, this.W(r.power)))))));
+          h("td", { class: "n" }, this.W(r.power)),
+          h("td", { class: "n" }, r.cool_down?.capacity ? this.fmt(r.cool_down.capacity, 2, " kWh/K") : "–"),
+          h("td", { class: "n" }, r.cool_down?.tau ? this.fmt(r.cool_down.tau, 1, " h") : "–"))))));
     }
     return s.card("chart-bell-curve-cumulative", t.ms_title, body);
   }
@@ -958,9 +967,26 @@ export class HeatLoadView {
         h("div", {}, h("div", { class: "muted small" }, t.ms_calc), h("div", { class: "big" }, r.h_calc ? this.fmt(r.h_calc, 1, " W/K") : "–"),
           h("div", { class: "muted small" }, ratio !== null ? `${t.ms_ratio} ${ratio} %` : t.ms_no_calc))),
       r.estimated ? h("div", { class: "hint" }, t.ms_estimated) : null,
+      this.coolResult(r.cool_down),
       r.air_change !== undefined ? h("div", { class: "st-note" }, icon("weather-windy"),
         h("span", { class: "grow" }, `${t.ms_air_change} ${this.fmt(r.air_change, 2)} /h (${t.ms_now} ${this.fmt(d.air_change, 2)})`),
         h("button", { class: "chip act", onclick: () => { d.air_change = r.air_change; this.change(); } }, t.ms_apply)) : null);
+  }
+
+  // The cool-down after a measurement: heat capacity and time constant.
+  coolResult(c) {
+    if (!c) return null;
+    const t = this.t;
+    const seen = `${this.fmt(c.start, 1)} → ${this.fmt(c.end, 1, " °C")} · ${this.fmt(c.hours, 1, " h")}`;
+    if (c.reason) {
+      return h("div", { class: "st-note warn" }, icon("thermometer-minus"),
+        h("span", {}, `${t.ms_cool_none}: ${t.ms_cool_reason[c.reason] ?? c.reason}${c.ended !== "complete" ? ` (${t.ms_cool_ended[c.ended] ?? c.ended})` : ""} · ${seen}`));
+    }
+    return h("div", { class: "hl-big" },
+      h("div", {}, h("div", { class: "muted small" }, t.ms_capacity), h("div", { class: "big" }, this.fmt(c.capacity, 2, " kWh/K")),
+        h("div", { class: "muted small" }, seen)),
+      h("div", {}, h("div", { class: "muted small" }, t.ms_tau), h("div", { class: "big" }, this.fmt(c.tau, 1, " h")),
+        h("div", { class: "muted small" }, t.ms_tau_help)));
   }
 
   summary(d) {

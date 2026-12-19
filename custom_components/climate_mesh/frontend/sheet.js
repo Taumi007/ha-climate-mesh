@@ -486,9 +486,10 @@ export class RoomSheet {
     const t = this.p.t;
     const fmt = this.p.fmt;
     const m = state(this.hass, room.entities.heat_loss)?.attributes?.measurement;
-    if (!m || !["heat_up", "settle", "measure"].includes(m.phase)) return null;
+    if (!m || !["heat_up", "settle", "measure", "cool_down"].includes(m.phase)) return null;
     const sub = [t.ms_phase[m.phase],
       m.phase === "measure" ? `${fmt(m.hours, 1)} / ${fmt(m.measure_h, 0)} h` : null,
+      m.phase === "cool_down" && m.cool ? `${fmt(m.cool.hours, 1)} / ${fmt(m.cool_h, 0)} h · −${fmt(m.cool.drop, 1, " K")}` : null,
       m.pause ? `${t.ms_paused}: ${t.ms_pause[m.pause] ?? m.pause}` : null].filter(Boolean).join(" · ");
     const armed = this._stopArmed === room.id;
     return h("div", { class: "item" },

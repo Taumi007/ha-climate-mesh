@@ -117,10 +117,22 @@ class Inputs:
     skip: str | None = None
 
 
-def new(ua_prior: float | None, area: float | None, now: float) -> dict:
-    """A fresh learner, its prior from the calculated UA (W/K) and the floor area."""
+def new(
+    ua_prior: float | None,
+    area: float | None,
+    now: float,
+    capacity_prior: float | None = None,
+) -> dict:
+    """A fresh learner, its prior from the UA (W/K) and the heat capacity.
+
+    The capacity (kWh/K) comes from a cool-down measurement when there is
+    one, else from the floor area.
+    """
     ua = ua_prior if ua_prior and ua_prior > 0 else DEFAULT_UA
-    capacity = max((area or 0.0) * DEFAULT_CAPACITY_M2, 0.3)  # kWh/K
+    if capacity_prior and capacity_prior > 0:
+        capacity = max(capacity_prior, 0.3)
+    else:
+        capacity = max((area or 0.0) * DEFAULT_CAPACITY_M2, 0.3)  # kWh/K
     a, b = ua / 1000.0 / capacity, 1.0 / capacity
     d = OPEN_PRIOR / 1000.0 / capacity
     e = PERSON_PRIOR / 1000.0 / capacity
@@ -168,7 +180,7 @@ def upgrade(state: dict) -> bool:
 
 def _prior_var(state: dict) -> list[float]:
     """The prior's variances (P scale), also for learners saved without them."""
-    fresh = new(state["prior"]["ua"], state["prior"]["capacity"] / DEFAULT_CAPACITY_M2, 0.0)
+    fresh = new(state["prior"]["ua"], None, 0.0, state["prior"]["capacity"])
     return fresh["p0"]
 
 

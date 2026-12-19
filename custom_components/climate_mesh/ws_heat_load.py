@@ -337,6 +337,7 @@ def ws_learning_reset(
             vol.Coerce(float), vol.Range(min=3, max=36)
         ),
         vol.Optional("night_only", default=True): bool,
+        vol.Optional("cool_h", default=0.0): vol.All(vol.Coerce(float), vol.Range(min=0, max=12)),
     }
 )
 @websocket_api.require_admin
@@ -363,6 +364,7 @@ def ws_measure_start(
             msg["settle_h"],
             msg["measure_h"],
             msg["night_only"],
+            msg["cool_h"],
         )
     except MeasurementError as err:
         connection.send_error(msg["id"], err.code, err.code)

@@ -107,3 +107,44 @@ def test_someone_in_the_room_pauses_the_measurement() -> None:
     _run(state, 1, start=now, t_in=t_in, extra=person)
     assert state["sums"]["seconds"] == before
     assert state["pause"] == "occupied"
+
+
+def test_cool_down_measures_the_heat_capacity() -> None:
+    state = cal.new(20.0, 0.0, settle_h=2, measure_h=6, night_only=False, cool_h=5)
+    now, t_in = _run(state, 30)
+    assert state["phase"] == cal.DONE
+    r = state["result"]
+    assert r["h_outside"] == pytest.approx(UA, rel=0.05)
+    cool = r["cool_down"]
+    assert cool["reason"] is None
+    assert cool["drop"] > 1.0
+    # A single-node room: the capacity comes out as simulated.
+    assert cool["capacity"] == pytest.approx(CAP / 3.6e6, rel=0.1)
+    assert cool["tau"] == pytest.approx(CAP / r["ua_raw"] / 3600, rel=0.1)
+
+
+def test_cool_down_keeps_the_loss_when_a_door_opens() -> None:
+    state = cal.new(20.0, 0.0, settle_h=2, measure_h=6, night_only=False, cool_h=5)
+    _run(state, 14)
+    assert state["phase"] == cal.COOL
+
+    def door(at, x):
+        x.door_open = True
+
+    _run(state, 0.5, start=14 * 3600, extra=door)
+    assert state["phase"] == cal.DONE
+    assert state["result"]["h_outside"] == pytest.approx(UA, rel=0.05)
+    assert state["result"]["cool_down"]["reason"] == "too_short"
+    assert state["result"]["cool_down"]["ended"] == "door"
+
+
+def test_cool_down_stops_before_the_room_gets_too_cold() -> None:
+    # A light room cools fast: stop at 3 K below the target.
+    state = cal.new(20.0, 0.0, settle_h=2, measure_h=6, night_only=False, cool_h=12)
+    _run(state, 14)
+    assert state["phase"] == cal.COOL
+    _run(state, 12, start=14 * 3600, t_in=state["cool"]["inside"])
+    assert state["phase"] == cal.DONE
+    cool = state["result"]["cool_down"]
+    assert cool["ended"] == "drop_limit"
+    assert cool["end"] <= 17.0

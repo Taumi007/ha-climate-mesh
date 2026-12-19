@@ -484,6 +484,20 @@ def measurement_summary(run: dict[str, Any]) -> dict[str, Any]:
         "reason": run.get("reason"),
         "heater_on": run["heater_on"],
         "result": run.get("result"),
+        "cool_h": run.get("cool_h", 0.0),
+        "cool": _cool_summary(run.get("cool")),
+    }
+
+
+def _cool_summary(cool: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The running cool-down: hours since the heater went off, drop so far."""
+    if not cool:
+        return None
+    return {
+        "hours": round(cool["elapsed"] / 3600, 2),
+        "start": cool["start"],
+        "inside": cool["inside"],
+        "drop": round(cool["start"] - cool["inside"], 2),
     }
 
 
@@ -1052,8 +1066,10 @@ class ClimateMeshHub:
             measured = snap.measured or {}
             if measured.get("h_outside") and not measured.get("estimated"):
                 prior = measured["h_outside"]
+            # ... and its cool-down the heat capacity.
+            capacity = (measured.get("cool_down") or {}).get("capacity")
             area = (self.heat_load.rooms.get(rid) or {}).get("area")
-            state = store.learner(rid, prior, area, ts)
+            state = store.learner(rid, prior, area, ts, capacity)
             rc.step(state, ts, self.learning_inputs(room))
             if (sample := rc.take_cop_sample(state)) is not None:
                 store.add_cop_sample(rid, sample, ts)

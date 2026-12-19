@@ -135,6 +135,9 @@ geladen sind (sonst fehlt `floors` – nur ein Harness-Effekt).
   ihrer Wand (Wand als Bruttofläche, Raumhöhe übernommen).
 - **Wärmeverlust-Messung** mit Heizlüfter (Co-Heating), übersteht Neustarts,
   nur im Modus Aktiv; Ergebnis W/K, Vergleich mit Rechnung, Luftwechsel-Vorschlag.
+  Optional danach Auskühlen (Phase `cool_down`, Heizung aus): Wärmespeicher
+  = Σ Verlust ÷ Temperaturabfall ab Stunde 2, Zeitkonstante = C ÷ UA; beides
+  Startwert des Raummodells (`rc.new(..., capacity_prior)`).
 - **Übersicht** nebeneinander: Fläche · Heizlast Norm (−12/Auslegung) ·
   heute außen/Auslegung innen · heute außen/Soll · Zufuhr Ø 1 h (Recorder) ·
   Abweichung W/% · W/K berechnet/gemessen/Abweichung; nach Etage gruppiert

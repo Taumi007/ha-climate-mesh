@@ -6,6 +6,14 @@ hours: at a steady temperature it equals what the room loses. Divided by
 the mean inside–outside difference it gives the room's loss coefficient in
 W/K, which the heat-load calculation is checked against.
 
+Optionally a cool-down follows: the heater stays off with the doors shut
+and the room is left to cool. After the first hour (air and the heater
+body cool fast) the heat the room loses — the measured coefficient times
+the difference to outdoors, plus what goes to the neighbours — is summed
+up and divided by the temperature drop. That is the room's effective heat
+capacity (kWh/K), and with the coefficient its time constant: how fast it
+cools down and how early it has to be heated up.
+
 The state is a plain dict so it can be stored and survive a restart; every
 call of :func:`step` advances it by the time since the last call. Gaps
 longer than ``MAX_GAP`` (a restart) are skipped, not counted.
@@ -19,8 +27,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-HEAT_UP, SETTLE, MEASURE, DONE, ABORTED = "heat_up", "settle", "measure", "done", "aborted"
-RUNNING = (HEAT_UP, SETTLE, MEASURE)
+HEAT_UP, SETTLE, MEASURE, COOL = "heat_up", "settle", "measure", "cool_down"
+DONE, ABORTED = "done", "aborted"
+RUNNING = (HEAT_UP, SETTLE, MEASURE, COOL)
 
 BAND = 0.15  # K: heater on below target − BAND, off above target + BAND
 MAX_GAP = 600.0  # s: longer gaps between samples are not counted
@@ -29,6 +38,11 @@ RESETTLE = 3600.0  # s to wait after a window or door was open
 MAX_TOTAL = 48 * 3600.0
 MIN_VALID = 3 * 3600.0  # what a result needs at least
 MIN_DELTA = 5.0  # K inside–outside: below that the result is meaningless
+
+COOL_SKIP = 3600.0  # s: air and heater body cool fast at first, not counted
+COOL_MIN = 1.5 * 3600.0  # s counted at least for a cool-down result
+COOL_MIN_DROP = 0.5  # K: a smaller drop is lost in the sensor's resolution
+COOL_MAX_DROP = 3.0  # K below the target: stop, the room gets too cold
 
 
 @dataclass(slots=True)
@@ -54,7 +68,14 @@ class Command:
     reason: str
 
 
-def new(target: float, now: float, settle_h: float, measure_h: float, night_only: bool) -> dict:
+def new(
+    target: float,
+    now: float,
+    settle_h: float,
+    measure_h: float,
+    night_only: bool,
+    cool_h: float = 0.0,
+) -> dict:
     return {
         "phase": HEAT_UP,
         "target": target,
@@ -78,6 +99,20 @@ def new(target: float, now: float, settle_h: float, measure_h: float, night_only
             "estimated": 0.0,  # s with the heater power estimated
         },
         "reason": None,  # why it ended
+        "cool_h": cool_h,  # cool-down after the measurement (0: none)
+        "cool": None,  # its sums while it runs
+    }
+
+
+def _new_cool(inside: float) -> dict:
+    return {
+        "start": inside,  # °C when the heater went off
+        "first": None,  # °C when counting began (after COOL_SKIP)
+        "inside": inside,  # °C latest
+        "seconds": 0.0,  # counted
+        "elapsed": 0.0,  # since the heater went off
+        "loss": 0.0,  # J lost to outdoors and neighbours while counted
+        "delta_out": 0.0,  # K·s inside − outside while counted
     }
 
 
@@ -111,6 +146,8 @@ def step(state: dict, now: float, x: Inputs) -> Command:
     if x.inside is None:
         state["pause"] = "no_temperature"
         return Command(False, "measurement: room temperature unknown")
+    if state["phase"] == COOL:
+        return _cool_step(state, now, dt, x)
     if not x.heater_available:
         _end(state, ABORTED, "heater_unavailable", now)
         return Command(False, "measurement aborted: heater unavailable")
@@ -167,13 +204,67 @@ def step(state: dict, now: float, x: Inputs) -> Command:
         for rid, temp in x.neighbours.items():
             s["neighbours"][rid] = s["neighbours"].get(rid, 0.0) + (x.inside - temp) * dt
     if state["sums"]["seconds"] >= state["measure_h"] * 3600:
+        if state.get("cool_h") and (result := evaluate(state, x.h_rooms)) is not None:
+            state["result"] = result
+            state["phase"], state["phase_since"] = COOL, now
+            state["heater_on"] = False
+            state["cool"] = _new_cool(x.inside)
+            return Command(False, "measurement: heater off, cooling down")
         finish(state, now, "complete", x.h_rooms)
         return Command(False, "measurement complete")
     return Command(on, "measurement: measuring")
 
 
+def _cool_step(state: dict, now: float, dt: float, x: Inputs) -> Command:
+    """The heater stays off; sum up what the room loses while it cools."""
+    cool = state["cool"]
+    state["heater_on"] = False
+    stop = None
+    if x.window_open:
+        stop = "window"
+    elif x.door_open:
+        stop = "door"
+    elif x.occupied:
+        stop = "occupied"
+    elif state["night_only"] and x.sun_up:
+        stop = "sun"
+    if stop is not None:
+        finish(state, now, stop, x.h_rooms)
+        return Command(False, f"cool-down ended: {stop}")
+    if x.outdoor is None:
+        state["pause"] = "no_outdoor"
+        return Command(False, "cool-down: outdoor temperature unknown")
+    state["pause"] = None
+    cool["elapsed"] += dt
+    cool["inside"] = x.inside
+    if cool["elapsed"] >= COOL_SKIP:
+        if cool["first"] is None:
+            cool["first"] = x.inside
+        elif dt:
+            h_out = state["result"]["h_outside"]
+            to_rooms = sum(
+                (x.h_rooms or {}).get(rid, 0.0) * (x.inside - t) for rid, t in x.neighbours.items()
+            )
+            loss = h_out * (x.inside - x.outdoor) + to_rooms - max(x.other_heat, 0.0)
+            cool["loss"] += loss * dt
+            cool["delta_out"] += (x.inside - x.outdoor) * dt
+            cool["seconds"] += dt
+    if cool["elapsed"] >= state["cool_h"] * 3600:
+        finish(state, now, "complete", x.h_rooms)
+        return Command(False, "cool-down complete")
+    if x.inside <= state["target"] - COOL_MAX_DROP:
+        finish(state, now, "drop_limit", x.h_rooms)
+        return Command(False, "cool-down ended: the room got too cold")
+    return Command(False, "cool-down: heater off")
+
+
 def finish(state: dict, now: float, reason: str, h_rooms: dict[str, float] | None = None) -> None:
     """End now: done with a result if enough was measured, else aborted."""
+    if state["phase"] == COOL:
+        result = state["result"]
+        result["cool_down"] = evaluate_cool(state, reason)
+        _end(state, DONE, reason, now)
+        return
     result = evaluate(state, h_rooms)
     if result is None:
         _end(state, ABORTED, "too_short" if reason == "complete" else reason, now)
@@ -221,11 +312,52 @@ def evaluate(
     }
 
 
+def evaluate_cool(state: dict, reason: str = "complete") -> dict[str, Any]:
+    """Heat capacity and time constant from the cool-down.
+
+    Without a usable result only ``reason`` (why not) and what was seen.
+    """
+    cool = state.get("cool") or {}
+    sec = cool.get("seconds", 0.0)
+    first, last = cool.get("first"), cool.get("inside")
+    drop = (first - last) if first is not None and last is not None else 0.0
+    out: dict[str, Any] = {
+        "hours": round(cool.get("elapsed", 0.0) / 3600, 1),
+        "counted": round(sec / 3600, 1),
+        "start": cool.get("start"),
+        "end": last,
+        "drop": round(drop, 2),
+        "ended": reason,
+    }
+    if sec < COOL_MIN:
+        return {**out, "reason": "too_short"}
+    if drop < COOL_MIN_DROP:
+        return {**out, "reason": "too_little_drop"}
+    loss = cool["loss"]
+    if loss <= 0:
+        return {**out, "reason": "gains"}
+    capacity = loss / drop  # J/K
+    h_out = state["result"]["h_outside"]
+    # Time constant against everything the room loses per K inside − outside
+    # (as measured: neighbours at their average share).
+    h_total = state["result"]["ua_raw"] or h_out
+    return {
+        **out,
+        "reason": None,
+        "capacity": round(capacity / 3.6e6, 2),  # kWh/K
+        "tau": round(capacity / h_total / 3600, 1) if h_total > 0 else None,  # h
+        "loss": round(loss / sec),  # W on average
+    }
+
+
 def progress(state: dict) -> float:
     """0..1 for the panel."""
     phase = state["phase"]
     if phase in (DONE, ABORTED):
         return 1.0
+    if phase == COOL:
+        cool = state.get("cool") or {}
+        return min(cool.get("elapsed", 0.0) / (state["cool_h"] * 3600), 1.0)
     if phase != MEASURE:
         return 0.0
     return min(state["sums"]["seconds"] / (state["measure_h"] * 3600), 1.0)

@@ -105,7 +105,7 @@ export class DataView extends SettingsView {
       out.push(h("h4", {}, g.name));
       for (const r of rooms) {
         const l = this.hl.data ? this.hl.learned(r.id) : null;
-        const running = this.hl.data && ["heat_up", "settle", "measure"].includes(this.hl.run(r.id)?.phase);
+        const running = this.hl.data && ["heat_up", "settle", "measure", "cool_down"].includes(this.hl.run(r.id)?.phase);
         out.push(h("button", { class: `st-node ${this.sel?.id === r.id ? "active" : ""}`, onclick: () => this.go("learning", { kind: "room", id: r.id }) },
           h("span", { class: "grow name" }, r.name),
           running ? icon("chart-bell-curve-cumulative") : null,

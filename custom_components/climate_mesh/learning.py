@@ -94,10 +94,15 @@ class LearningStore:
             self._save(1.0)
 
     def learner(
-        self, room_id: str, ua_prior: float | None, area: float | None, now: float
+        self,
+        room_id: str,
+        ua_prior: float | None,
+        area: float | None,
+        now: float,
+        capacity: float | None = None,
     ) -> dict[str, Any]:
         state = self.rooms.get(room_id)
-        fresh = rc.new(ua_prior, area, now)
+        fresh = rc.new(ua_prior, area, now, capacity)
         # Nothing learned yet: follow the prior (the envelope may come later).
         if (
             state is None
