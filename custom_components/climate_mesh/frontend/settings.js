@@ -620,16 +620,25 @@ export class SettingsView {
       body.push(...rows);
     }
 
-    // Heating curve: flow temperature the index room needs per outdoor temperature.
+    // Heating curve: flow temperature the index room needs per outdoor temperature,
+    // the curve without undersized rooms, and the controller's (core/heating_curve.py).
+    const hc = this.hass.states[this.panel.desc?.hub?.heating_curve]?.attributes;
     const pts = (a.curve ?? []).filter((p) => p.flow !== null);
     if (pts.length >= 2) {
       const W = 720, H = 170, L = 34, R = 10, T = 10, B = 24;
+      const ctrl = (hc?.points ?? []).filter((p) => p.now !== null);
+      const sugg = (hc?.points ?? []).filter((p) => p.suggested !== null && p.suggested !== undefined);
+      const served = (a.curve ?? []).filter((p) => p.served !== null && p.served !== undefined);
       const xs = pts.map((p) => p.outdoor), ys = pts.map((p) => p.flow);
+      ys.push(...ctrl.map((p) => p.now), ...sugg.map((p) => p.suggested), ...served.map((p) => p.served));
       if (a.flow !== null && a.flow !== undefined) ys.push(a.flow);
       const x0 = Math.min(...xs), x1 = Math.max(...xs);
       const y0 = Math.floor((Math.min(...ys) - 3) / 5) * 5, y1 = Math.ceil((Math.max(...ys) + 3) / 5) * 5;
       const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
       const Y = (v) => H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
+      const line = (list, key, color, dash = "") => (list.length >= 2
+        ? `<polyline fill="none" stroke="${color}" stroke-width="2" ${dash ? `stroke-dasharray="${dash}"` : ""} points="${list.map((p) => `${X(p.outdoor)},${Y(p[key])}`).join(" ")}"/>`
+        : "");
       let svg = "";
       for (let v = y0; v <= y1; v += 10) {
         svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--divider-color)" stroke-width="1"/>`;
@@ -638,13 +647,32 @@ export class SettingsView {
       for (const p of pts) svg += `<text x="${X(p.outdoor)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${fmt(p.outdoor, 0)}</text>`;
       svg += `<polyline fill="none" stroke="var(--cm-heat)" stroke-width="2.5" points="${pts.map((p) => `${X(p.outdoor)},${Y(p.flow)}`).join(" ")}"/>`;
       for (const p of pts) svg += `<circle cx="${X(p.outdoor)}" cy="${Y(p.flow)}" r="3" fill="var(--cm-heat)"><title>${fmt(p.outdoor, 0)} °C → ${fmt(p.flow, 1)} °C</title></circle>`;
+      svg += line(served, "served", "var(--cm-heat)", "5 4");
+      svg += line(ctrl, "now", "var(--primary-color)");
+      svg += line(sugg, "suggested", "var(--success-color, #43a047)", "2 3");
       if (a.flow !== null && a.flow !== undefined && a.outdoor !== null && a.outdoor !== undefined && a.outdoor >= x0 && a.outdoor <= x1) {
         svg += `<circle cx="${X(a.outdoor)}" cy="${Y(a.flow)}" r="5" fill="var(--primary-color)"><title>${t.hy_measured}: ${fmt(a.outdoor, 1)} °C → ${fmt(a.flow, 1)} °C</title></circle>`;
       }
       const chart = h("div", { class: "fc-chart" });
       chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="${H}">${svg}</svg>`;
+      const legend = [h("span", { class: "fc-key bar" }), t.hy_curve_line];
+      if (served.length >= 2) legend.push(h("span", { class: "fc-key dash" }), t.hy_curve_served);
+      if (ctrl.length >= 2) legend.push(h("span", { class: "fc-key line" }), t.hc_controller(fmt(hc.current, 1)));
+      if (sugg.length >= 2) legend.push(h("span", { class: "fc-key sugg" }), t.hc_suggested(fmt(hc.candidate, 1)));
+      legend.push(h("span", { class: "fc-key dot" }), t.hy_measured);
       body.push(h("h4", { class: "hy-sub" }, t.hy_curve), h("div", { class: "hint" }, t.hy_curve_hint(fmt(a.spread, 0, " K"))), chart,
-        h("div", { class: "muted small fc-legend" }, h("span", { class: "fc-key bar" }), t.hy_curve_line, h("span", { class: "fc-key dot" }), t.hy_measured));
+        h("div", { class: "muted small fc-legend" }, ...legend));
+    }
+    if (hc) {
+      const cls = hc.suggested !== null && hc.suggested !== undefined ? "warn" : hc.candidate !== null && hc.candidate !== undefined ? "ok" : "";
+      body.push(h("h4", { class: "hy-sub" }, t.hc_title),
+        h("div", { class: "hy-verdict" }, h("span", { class: `pill ${cls}` }, hc.current === null || hc.current === undefined ? "–" : fmt(hc.current, 1)),
+          h("span", {}, hc.reason)),
+        h("div", { class: "muted small" }, hc.automatic ? t.hc_auto_on : t.hc_auto_off));
+      const scls = hc.summer === true ? "warn" : hc.summer === false ? "bad" : "";
+      body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
+        h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),
+        h("div", { class: "muted small" }, t.hc_summer_hint(fmt(hc.summer_limit, 1, " °C"), hc.outdoor_slow === null || hc.outdoor_slow === undefined ? "–" : fmt(hc.outdoor_slow, 1, " °C"), hc.summer_automatic)));
     }
     return this.card("water-thermometer", t.hy_title, body);
   }

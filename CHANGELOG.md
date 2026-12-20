@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0-beta.17
+
+- **Heizkurve am Regler:** neuer Fernwärme-Eintrag *Heizkreis-Regler* (z. B.
+  ECL310) und *Heizkurven-Zahl*. ClimateMesh lernt, wie der Regler die Kurve
+  umsetzt, und schlägt eine passende Steigung vor (Sensor *Passende
+  Heizkurve*, Reparaturhinweis nach 24 h). Optional automatisch, höchstens
+  ±0,1 pro Tag.
+- **Sommerbetrieb:** über der Heizgrenze (Tagesmittel, Standard 16 °C) und
+  ohne Wärmebedarf Vorschlag Frostschutz, darunter zurück auf Zeitprogramm.
+  Optional automatisch; ein von Hand gesetzter Frostschutz bleibt.
+- Hydraulik-Diagramm: Kurve ohne zu kleine Heizkörper, Regler-Kurve und
+  Vorschlag.
+
 ## 0.7.0-beta.16
 
 - **Luftreiniger nach Außen-Feinstaub:** liegt der Außen-PM2.5-Sensor über

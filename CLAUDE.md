@@ -10,7 +10,9 @@
   ventilation reminder and the "measurement done" message (a notification the
   user configured, plus a Home Assistant notification) are sent in any mode,
   and the hub reads the hourly forecast (`weather.get_forecasts`, read only)
-  (`tests/test_integration.py::test_no_service_calls_in_shadow_mode`). Device
+  (`tests/test_integration.py::test_no_service_calls_in_shadow_mode`). The
+  heating-controller automatics (curve step, summer preset) call the
+  controller only when their opt-in options are on (default off). Device
   plans are pure functions in `core/actuation.py`; `control.py` executes them
   only for rooms in active mode.
 - Code, comments and commit messages in English; UI strings in `strings.json`,

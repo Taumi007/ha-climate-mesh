@@ -34,10 +34,20 @@
               "district_heating_power": "Heat meter power",
               "heating_circuit_pump": "Heating circuit pump",
               "heating_circuit_flow_temperature": "Heating circuit flow temperature",
-              "heating_circuit_return_temperature": "Heating circuit return temperature"
+              "heating_circuit_return_temperature": "Heating circuit return temperature",
+              "heating_controller": "Heating controller (climate)",
+              "heating_curve_entity": "Heating curve slope (number)",
+              "heating_curve_auto": "Adjust heating curve automatically",
+              "summer_limit": "Heating limit (summer mode)",
+              "summer_auto": "Switch summer mode automatically"
             },
             "data_description": {
-              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442)."
+              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
+              "heating_controller": "Climate entity of the controller (ECL310) with heat_curve, flow_target and presets. ClimateMesh learns its curve and suggests a slope.",
+              "heating_curve_entity": "Needed only for the automatic adjustment.",
+              "heating_curve_auto": "At most one step of 0.1 per day, only after a suggestion has held for a day. Off: suggestion only (repair notice).",
+              "summer_limit": "Above this day mean outdoor temperature the heating circuit can go to frost protection (warm water keeps running); back on 2 K below.",
+              "summer_auto": "Off: suggestion only (repair notice)."
             }
           },
           "energy": {
@@ -125,10 +135,20 @@
               "district_heating_power": "Heat meter power",
               "heating_circuit_pump": "Heating circuit pump",
               "heating_circuit_flow_temperature": "Heating circuit flow temperature",
-              "heating_circuit_return_temperature": "Heating circuit return temperature"
+              "heating_circuit_return_temperature": "Heating circuit return temperature",
+              "heating_controller": "Heating controller (climate)",
+              "heating_curve_entity": "Heating curve slope (number)",
+              "heating_curve_auto": "Adjust heating curve automatically",
+              "summer_limit": "Heating limit (summer mode)",
+              "summer_auto": "Switch summer mode automatically"
             },
             "data_description": {
-              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442)."
+              "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
+              "heating_controller": "Climate entity of the controller (ECL310) with heat_curve, flow_target and presets. ClimateMesh learns its curve and suggests a slope.",
+              "heating_curve_entity": "Needed only for the automatic adjustment.",
+              "heating_curve_auto": "At most one step of 0.1 per day, only after a suggestion has held for a day. Off: suggestion only (repair notice).",
+              "summer_limit": "Above this day mean outdoor temperature the heating circuit can go to frost protection (warm water keeps running); back on 2 K below.",
+              "summer_auto": "Off: suggestion only (repair notice)."
             }
           },
           "energy": {
@@ -708,6 +728,9 @@
       },
       "heat_balance": {
         "name": "Heat balance"
+      },
+      "heating_curve": {
+        "name": "Fitting heating curve"
       }
     },
     "select": {
@@ -837,6 +860,20 @@
   "exceptions": {
     "no_fan_room": {
       "message": "None of these fans belongs to a ClimateMesh room."
+    }
+  },
+  "issues": {
+    "heat_curve": {
+      "title": "Heating curve: slope {suggested} suggested",
+      "description": "The heating controller runs slope {current}. From the room models, slope {suggested} fits better ({reason}). Change it on the controller, or turn on the automatic adjustment in the ClimateMesh options."
+    },
+    "summer_on": {
+      "title": "Heating circuit: summer mode possible",
+      "description": "{reason}. Set the heating circuit of the controller to {preset}, or turn on the automatic summer mode in the ClimateMesh options."
+    },
+    "summer_off": {
+      "title": "Heating circuit: heating needed again",
+      "description": "{reason}. Set the heating circuit of the controller back to {preset}, or turn on the automatic summer mode in the ClimateMesh options."
     }
   }
 }

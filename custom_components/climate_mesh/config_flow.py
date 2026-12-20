@@ -23,10 +23,15 @@ from .const import (
     CONF_AREA,
     CONF_CO2,
     CONF_CONTACT,
+    CONF_DH_CONTROLLER,
+    CONF_DH_CURVE_AUTO,
+    CONF_DH_CURVE_ENTITY,
     CONF_DH_FLOW_TEMP,
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SUMMER_AUTO,
+    CONF_DH_SUMMER_LIMIT,
     CONF_DISTRICT_HEAT_PRICE,
     CONF_DISTRICT_HEAT_PRICE_ENTITY,
     CONF_DOORS,
@@ -144,6 +149,7 @@ from .const import (
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
+from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.ventilation import PURPOSES as VENT_PURPOSES
 
@@ -270,6 +276,18 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_DH_PUMP, dh): _entity("binary_sensor"),
                         _opt(CONF_DH_FLOW_TEMP, dh): _sensor("temperature"),
                         _opt(CONF_DH_RETURN_TEMP, dh): _sensor("temperature"),
+                        _opt(CONF_DH_CONTROLLER, dh): _entity("climate"),
+                        _opt(CONF_DH_CURVE_ENTITY, dh): _entity("number"),
+                        vol.Optional(
+                            CONF_DH_CURVE_AUTO, default=dh.get(CONF_DH_CURVE_AUTO, False)
+                        ): selector.BooleanSelector(),
+                        vol.Optional(
+                            CONF_DH_SUMMER_LIMIT,
+                            default=dh.get(CONF_DH_SUMMER_LIMIT, DEFAULT_SUMMER_LIMIT),
+                        ): _number(10, 22, 0.5, "°C"),
+                        vol.Optional(
+                            CONF_DH_SUMMER_AUTO, default=dh.get(CONF_DH_SUMMER_AUTO, False)
+                        ): selector.BooleanSelector(),
                     }
                 ),
                 {"collapsed": False},

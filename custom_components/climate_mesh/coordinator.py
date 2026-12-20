@@ -36,6 +36,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
@@ -46,10 +47,15 @@ from .const import (
     CONF_AREA,
     CONF_CO2,
     CONF_CONTACT,
+    CONF_DH_CONTROLLER,
+    CONF_DH_CURVE_AUTO,
+    CONF_DH_CURVE_ENTITY,
     CONF_DH_FLOW_TEMP,
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SUMMER_AUTO,
+    CONF_DH_SUMMER_LIMIT,
     CONF_DISTRICT_HEAT_PRICE,
     CONF_DISTRICT_HEAT_PRICE_ENTITY,
     CONF_DOORS,
@@ -180,6 +186,7 @@ from .core import balance as bal
 from .core import calibration as cal
 from .core import defrost as df
 from .core import forecast as fc
+from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import rc_model as rc
 from .core import thermostat_offset as tof
@@ -590,6 +597,8 @@ class HubSnapshot:
     faults: list[dict[str, Any]] = field(default_factory=list)
     # Heat sources against the house's heat loss (core/balance.py).
     balance: dict[str, Any] | None = None
+    # Heating controller: curve suggestion and summer mode (core/heating_curve.py)
+    heat_curve: dict[str, Any] | None = None
 
 
 class ClimateMeshHub:
@@ -652,6 +661,7 @@ class ClimateMeshHub:
                 self.district.get(CONF_DH_PUMP),
                 self.district.get(CONF_DH_FLOW_TEMP),
                 self.district.get(CONF_DH_RETURN_TEMP),
+                self.district.get(CONF_DH_CONTROLLER),
                 self.energy.get(CONF_GRID_POWER),
                 self.energy.get(CONF_PV_POWER),
                 self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY),
@@ -827,6 +837,170 @@ class ClimateMeshHub:
             if r.radiator is not None and rid not in out["rooms"]
         ]
         snap.hydraulics = out
+
+    @property
+    def has_controller(self) -> bool:
+        return bool(self.district.get(CONF_DH_CONTROLLER))
+
+    def _curve_pass(self, now: datetime) -> None:
+        """Heating curve of the controller and summer mode (core/heating_curve.py)."""
+        if not self.has_controller:
+            return
+        hass, snap = self.hass, self.snapshot
+        ctrl = hass.states.get(self.district[CONF_DH_CONTROLLER])
+        attrs = ctrl.attributes if ctrl is not None else {}
+        house = self.learning.house
+        state = house.setdefault("heat_curve", hc.new_state())
+        t = now.timestamp()
+
+        def num(key: str) -> float | None:
+            try:
+                return float(attrs[key])
+            except (KeyError, TypeError, ValueError):
+                return None
+
+        slope = num("heat_curve")
+        preset = attrs.get("preset_mode")
+        outdoor = num("outdoor_temperature")
+        if outdoor is None:
+            outdoor = snap.outdoor_temperature
+        running = ctrl is not None and ctrl.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN, "off")
+        learned = running and hc.learn_gain(
+            state,
+            outdoor=outdoor,
+            flow_target=num("flow_target"),
+            room=num("temperature"),
+            slope=slope,
+        )
+        if learned:
+            self.learning.stepped()
+        comfort = num("comfort_setpoint") or num("temperature")
+        hyd_out = snap.hydraulics or {}
+        auto = bool(self.district.get(CONF_DH_CURVE_AUTO)) and bool(
+            self.district.get(CONF_DH_CURVE_ENTITY)
+        )
+        advice = hc.advise(
+            state,
+            now=t,
+            slope=slope,
+            room=comfort,
+            curve=None if hyd_out.get("pump_off") else hyd_out.get("curve"),
+            auto=auto and preset != hc.SUMMER_PRESET,
+        )
+        heat_wanted = any(
+            r.radiator is not None
+            and r.snapshot.temperature is not None
+            and (sp := r.snapshot.heat_setpoint or r.targets.effective_heat_setpoint) is not None
+            and r.snapshot.temperature < sp - 1.5
+            for r in self.rooms.values()
+        )
+        limit = float(self.district.get(CONF_DH_SUMMER_LIMIT) or hc.DEFAULT_SUMMER_LIMIT)
+        summer = hc.plan_summer(
+            outdoor_slow=snap.outdoor_slow,
+            preset=preset,
+            limit=limit,
+            heat_wanted=heat_wanted,
+            by_us=bool(state.get("summer_by_us")),
+        )
+        if (
+            preset is not None
+            and preset != hc.SUMMER_PRESET
+            and state.get("summer_by_us")
+            and t - (state.get("summer_call_at") or 0.0) >= 600
+        ):
+            state["summer_by_us"] = False  # someone switched it back on
+        snap.heat_curve = {
+            "current": advice.current,
+            "suggested": advice.suggested,
+            "candidate": advice.candidate,
+            "reason": advice.reason,
+            "points": list(advice.points),
+            "gains": {b: v[0] for b, v in (state.get("gains") or {}).items()},
+            "samples": {b: v[1] for b, v in (state.get("gains") or {}).items()},
+            "automatic": auto,
+            "preset": preset,
+            "summer": summer.summer,
+            "summer_preset": summer.preset,
+            "summer_reason": summer.reason,
+            "summer_limit": limit,
+            "summer_automatic": bool(self.district.get(CONF_DH_SUMMER_AUTO)),
+            "outdoor_slow": snap.outdoor_slow,
+        }
+
+        # Automatic: only when the user turned it on (default off).
+        if advice.auto_step is not None:
+            state["auto_at"] = t
+            self.learning.stepped()
+            self.hass.async_create_task(
+                self._controller_call(
+                    "number",
+                    "set_value",
+                    self.district[CONF_DH_CURVE_ENTITY],
+                    {"value": advice.auto_step},
+                )
+            )
+        if (
+            summer.preset is not None
+            and self.district.get(CONF_DH_SUMMER_AUTO)
+            and t - (state.get("summer_call_at") or 0.0) >= 600
+        ):
+            state["summer_call_at"] = t
+            state["summer_by_us"] = summer.summer is True
+            self.learning.stepped()
+            self.hass.async_create_task(
+                self._controller_call(
+                    "climate",
+                    "set_preset_mode",
+                    self.district[CONF_DH_CONTROLLER],
+                    {"preset_mode": summer.preset},
+                )
+            )
+        self._curve_issues(advice, summer, auto)
+
+    async def _controller_call(
+        self, domain: str, service: str, entity_id: str, data: dict[str, Any]
+    ) -> None:
+        try:
+            await self.hass.services.async_call(
+                domain, service, {"entity_id": entity_id, **data}, blocking=True
+            )
+        except (HomeAssistantError, ValueError) as err:
+            _LOGGER.warning("Heating controller %s.%s failed: %s", domain, service, err)
+
+    def _curve_issues(self, advice: hc.CurveAdvice, summer: hc.SummerAdvice, auto: bool) -> None:
+        """Repair notices for a suggestion the user applies by hand."""
+        hass = self.hass
+        if advice.suggested is not None and not auto:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                "heat_curve",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="heat_curve",
+                translation_placeholders={
+                    "current": f"{advice.current:.1f}",
+                    "suggested": f"{advice.suggested:.1f}",
+                    "reason": advice.reason,
+                },
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, "heat_curve")
+        if summer.preset is not None and not self.district.get(CONF_DH_SUMMER_AUTO):
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                "summer_mode",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="summer_on" if summer.summer else "summer_off",
+                translation_placeholders={
+                    "reason": summer.reason,
+                    "preset": summer.preset,
+                },
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, "summer_mode")
 
     def _smooth_outdoor(self, value: float | None, now: datetime) -> float | None:
         """Outdoor temperature averaged with a time constant of a day."""
@@ -1483,6 +1657,7 @@ class ClimateMeshHub:
         self._learning_pass(now)
         self._forecast_pass(now)
         self._hydraulics_pass()
+        self._curve_pass(now)
         self._fault_pass(now)
         self._balance_pass()
 

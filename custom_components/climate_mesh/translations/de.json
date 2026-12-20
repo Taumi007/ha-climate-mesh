@@ -34,10 +34,20 @@
               "district_heating_power": "Leistung Wärmezähler",
               "heating_circuit_pump": "Heizkreispumpe",
               "heating_circuit_flow_temperature": "Heizkreis Vorlauftemperatur",
-              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur"
+              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur",
+              "heating_controller": "Heizungsregler (Climate)",
+              "heating_curve_entity": "Heizkurve Steigung (Number)",
+              "heating_curve_auto": "Heizkurve automatisch anpassen",
+              "summer_limit": "Heizgrenze (Sommerbetrieb)",
+              "summer_auto": "Sommerbetrieb automatisch schalten"
             },
             "data_description": {
-              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442)."
+              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
+              "heating_controller": "Climate-Entität des Reglers (ECL310) mit heat_curve, flow_target und Presets. ClimateMesh lernt seine Kurve und schlägt eine Steigung vor.",
+              "heating_curve_entity": "Nur für die automatische Anpassung nötig.",
+              "heating_curve_auto": "Höchstens ein Schritt um 0,1 pro Tag, erst wenn ein Vorschlag einen Tag lang gilt. Aus: nur Vorschlag (Reparaturhinweis).",
+              "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
+              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis)."
             }
           },
           "energy": {
@@ -125,10 +135,20 @@
               "district_heating_power": "Leistung Wärmezähler",
               "heating_circuit_pump": "Heizkreispumpe",
               "heating_circuit_flow_temperature": "Heizkreis Vorlauftemperatur",
-              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur"
+              "heating_circuit_return_temperature": "Heizkreis Rücklauftemperatur",
+              "heating_controller": "Heizungsregler (Climate)",
+              "heating_curve_entity": "Heizkurve Steigung (Number)",
+              "heating_curve_auto": "Heizkurve automatisch anpassen",
+              "summer_limit": "Heizgrenze (Sommerbetrieb)",
+              "summer_auto": "Sommerbetrieb automatisch schalten"
             },
             "data_description": {
-              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442)."
+              "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
+              "heating_controller": "Climate-Entität des Reglers (ECL310) mit heat_curve, flow_target und Presets. ClimateMesh lernt seine Kurve und schlägt eine Steigung vor.",
+              "heating_curve_entity": "Nur für die automatische Anpassung nötig.",
+              "heating_curve_auto": "Höchstens ein Schritt um 0,1 pro Tag, erst wenn ein Vorschlag einen Tag lang gilt. Aus: nur Vorschlag (Reparaturhinweis).",
+              "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
+              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis)."
             }
           },
           "energy": {
@@ -708,6 +728,9 @@
       },
       "heat_balance": {
         "name": "Wärmebilanz"
+      },
+      "heating_curve": {
+        "name": "Passende Heizkurve"
       }
     },
     "select": {
@@ -837,6 +860,20 @@
   "exceptions": {
     "no_fan_room": {
       "message": "Keiner dieser Lüfter gehört zu einem ClimateMesh-Raum."
+    }
+  },
+  "issues": {
+    "heat_curve": {
+      "title": "Heizkurve: Steigung {suggested} empfohlen",
+      "description": "Der Heizungsregler läuft mit Steigung {current}. Nach den Raummodellen passt Steigung {suggested} besser ({reason}). Am Regler ändern oder in den ClimateMesh-Optionen die automatische Anpassung einschalten."
+    },
+    "summer_on": {
+      "title": "Heizkreis: Sommerbetrieb möglich",
+      "description": "{reason}. Den Heizkreis am Regler auf {preset} stellen oder in den ClimateMesh-Optionen den automatischen Sommerbetrieb einschalten."
+    },
+    "summer_off": {
+      "title": "Heizkreis: wieder heizen",
+      "description": "{reason}. Den Heizkreis am Regler wieder auf {preset} stellen oder in den ClimateMesh-Optionen den automatischen Sommerbetrieb einschalten."
     }
   }
 }

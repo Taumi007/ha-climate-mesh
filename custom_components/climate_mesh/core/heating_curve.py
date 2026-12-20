@@ -1,0 +1,238 @@
+"""Heating curve of the district-heating controller (ECL310) and summer mode.
+
+The controller sets the flow temperature from the outdoor temperature along
+its heating curve. ClimateMesh does not assume the controller's formula; it
+learns it. For a curve of slope ``s`` and a wanted room temperature ``r`` the
+controller's flow target ``f`` at outdoor ``o`` is written as
+
+    f = r + s · k(o) · (r − o)
+
+and the gain ``k`` is learned per 5-K band of outdoor temperature from the
+controller's own flow target (a Danfoss curve is slightly bent, so ``k``
+differs a little between bands).
+
+The hydraulic check (core/hydraulics.py) gives the flow each outdoor
+temperature needs so the rooms hold their setpoints, without the rooms whose
+radiator is undersized or holds the house up (those need other heat). The
+slope that fits that curve best (least squares over −15 … +10 °C) is the
+suggestion. It is offered only when it differs by a full step (0.1) and has
+held for a day, so a cold night or a warm afternoon does not move it.
+
+Summer mode: when the outdoor temperature smoothed over a day stays above the
+heating limit and no room needs heat, the heating circuit can go to frost
+protection; warm water is a separate circuit and keeps running. Below the
+limit minus 2 K (or when a room needs heat) it goes back to the schedule, but
+only if ClimateMesh switched it off: a manual frost protection is left alone.
+
+Pure functions; the hub writes to the controller only when the user turned
+on the automatic option for it.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+BAND = 5.0  # K, width of the outdoor bands of the learned gain
+MIN_SPREAD = 5.0  # K, room − outdoor below which the gain is not learned
+GAIN_SAMPLES = 50  # moving-average length of the gain
+MIN_SAMPLES = 10  # samples before the learned gain counts
+FIT_OUTDOOR = (-15.0, 10.0)  # outdoor range the slope is fitted over
+STEP = 0.1  # smallest slope change on the controller
+SLOPE_MIN, SLOPE_MAX = 0.2, 3.0
+HOLD = 24 * 3600.0  # s a suggestion must hold before it is offered
+AUTO_EVERY = 24 * 3600.0  # s between two automatic steps
+
+DEFAULT_SUMMER_LIMIT = 16.0  # °C, day-smoothed outdoor temperature
+SUMMER_HYSTERESIS = 2.0  # K
+SUMMER_PRESET = "frost_protection"
+WINTER_PRESET = "scheduled"
+
+
+def new_state() -> dict[str, Any]:
+    return {"gains": {}, "suggested": None, "since": None, "auto_at": None, "summer_by_us": False}
+
+
+def _band(outdoor: float) -> str:
+    return str(int(math.floor(outdoor / BAND) * BAND))
+
+
+def learn_gain(
+    state: dict[str, Any],
+    *,
+    outdoor: float | None,
+    flow_target: float | None,
+    room: float | None,
+    slope: float | None,
+) -> float | None:
+    """Add one reading of the controller; returns the gain it implies."""
+    if None in (outdoor, flow_target, room, slope) or slope <= 0:
+        return None
+    spread = room - outdoor
+    if spread < MIN_SPREAD or flow_target <= room:
+        return None
+    k = (flow_target - room) / (slope * spread)
+    if not 0.2 <= k <= 5.0:  # limited target (max/min flow) or nonsense
+        return None
+    gains = state.setdefault("gains", {})
+    mean, n = gains.get(_band(outdoor), (k, 0))
+    n = min(n + 1, GAIN_SAMPLES)
+    mean += (k - mean) / n
+    gains[_band(outdoor)] = [round(mean, 4), n]
+    return k
+
+
+def gain(state: dict[str, Any], outdoor: float) -> float | None:
+    """Learned gain at this outdoor temperature (nearest learned band)."""
+    usable = {float(b): v[0] for b, v in (state.get("gains") or {}).items() if v[1] >= MIN_SAMPLES}
+    if not usable:
+        return None
+    key = float(_band(outdoor))
+    if key in usable:
+        return usable[key]
+    return usable[min(usable, key=lambda b: abs(b - key))]
+
+
+def controller_flow(
+    state: dict[str, Any], slope: float, room: float, outdoor: float
+) -> float | None:
+    """Flow target the controller would set with this slope."""
+    k = gain(state, outdoor)
+    if k is None:
+        return None
+    return room + slope * k * max(room - outdoor, 0.0)
+
+
+def fit_slope(
+    state: dict[str, Any], room: float, curve: list[dict[str, Any]]
+) -> tuple[float | None, list[dict[str, Any]]]:
+    """Slope whose controller curve fits the needed curve best."""
+    num = den = 0.0
+    used = []
+    for p in curve:
+        out, need = p.get("outdoor"), p.get("served")
+        if out is None or need is None or not FIT_OUTDOOR[0] <= out <= FIT_OUTDOOR[1]:
+            continue
+        k = gain(state, out)
+        if k is None:
+            continue
+        x = k * max(room - out, 0.0)
+        num += x * (need - room)
+        den += x * x
+        used.append({"outdoor": out, "need": need, "k": k})
+    if den <= 0 or len(used) < 2:
+        return None, used
+    slope = min(max(num / den, SLOPE_MIN), SLOPE_MAX)
+    return round(round(slope / STEP) * STEP, 1), used
+
+
+@dataclass(slots=True, frozen=True)
+class CurveAdvice:
+    current: float | None
+    suggested: float | None  # offered (held for a day), else None
+    candidate: float | None  # what fits now
+    reason: str
+    points: tuple[dict[str, Any], ...] = ()
+    auto_step: float | None = None  # slope to write now (automatic mode)
+
+
+def advise(
+    state: dict[str, Any],
+    *,
+    now: float,
+    slope: float | None,
+    room: float | None,
+    curve: list[dict[str, Any]] | None,
+    auto: bool = False,
+) -> CurveAdvice:
+    """Suggestion for the controller's slope (see the module docstring)."""
+    if slope is None or room is None:
+        return CurveAdvice(slope, None, None, "controller curve unknown")
+    candidate, used = fit_slope(state, room, curve or [])
+    points = tuple(
+        {
+            "outdoor": u["outdoor"],
+            "need": round(u["need"], 1),
+            "now": round(room + slope * u["k"] * max(room - u["outdoor"], 0.0), 1),
+            "suggested": round(room + candidate * u["k"] * max(room - u["outdoor"], 0.0), 1)
+            if candidate is not None
+            else None,
+        }
+        for u in used
+    )
+    if candidate is None:
+        state["suggested"] = state["since"] = None
+        if not any(v[1] >= MIN_SAMPLES for v in (state.get("gains") or {}).values()):
+            return CurveAdvice(slope, None, None, "learning the controller's curve", points)
+        return CurveAdvice(slope, None, None, "no needed curve from the rooms yet", points)
+    if abs(candidate - slope) < STEP - 1e-6:
+        state["suggested"] = state["since"] = None
+        return CurveAdvice(slope, None, candidate, f"slope {slope:.1f} fits the rooms", points)
+    # Same direction as before: keep the start of the hold.
+    prev = state.get("suggested")
+    if prev is None or (prev - slope) * (candidate - slope) <= 0:
+        state["since"] = now
+    state["suggested"] = candidate
+    since = state.get("since")
+    held = now - (now if since is None else since)
+    direction = "higher" if candidate > slope else "lower"
+    if held < HOLD:
+        left = (HOLD - held) / 3600
+        return CurveAdvice(
+            slope,
+            None,
+            candidate,
+            f"slope {candidate:.1f} would fit ({direction}); checking for another {left:.0f} h",
+            points,
+        )
+    reason = f"slope {slope:.1f} → {candidate:.1f} ({direction}) fits the rooms"
+    step = None
+    if auto and (state.get("auto_at") is None or now - state["auto_at"] >= AUTO_EVERY):
+        step = round(slope + (STEP if candidate > slope else -STEP), 1)
+        reason += f"; automatic: one step to {step:.1f}"
+    return CurveAdvice(slope, candidate, candidate, reason, points, step)
+
+
+@dataclass(slots=True, frozen=True)
+class SummerAdvice:
+    summer: bool | None  # True: heating circuit off, False: back on, None: leave
+    preset: str | None
+    reason: str
+
+
+def plan_summer(
+    *,
+    outdoor_slow: float | None,
+    preset: str | None,
+    limit: float = DEFAULT_SUMMER_LIMIT,
+    heat_wanted: bool = False,
+    by_us: bool = False,
+) -> SummerAdvice:
+    """Summer (heating circuit in frost protection) or winter."""
+    if outdoor_slow is None or preset is None:
+        return SummerAdvice(None, None, "outdoor temperature or controller mode unknown")
+    in_summer = preset == SUMMER_PRESET
+    if in_summer:
+        if not by_us:
+            return SummerAdvice(None, None, "frost protection set by hand: left alone")
+        if heat_wanted:
+            return SummerAdvice(False, WINTER_PRESET, "a room needs heat: heating back on")
+        if outdoor_slow < limit - SUMMER_HYSTERESIS:
+            return SummerAdvice(
+                False,
+                WINTER_PRESET,
+                f"day mean {outdoor_slow:.1f} °C below {limit - SUMMER_HYSTERESIS:.0f} °C: "
+                "heating back on",
+            )
+        return SummerAdvice(None, None, f"summer mode (day mean {outdoor_slow:.1f} °C)")
+    if outdoor_slow >= limit and not heat_wanted:
+        return SummerAdvice(
+            True,
+            SUMMER_PRESET,
+            f"day mean {outdoor_slow:.1f} °C at or above {limit:.0f} °C: heating circuit can "
+            "go to summer mode (warm water keeps running)",
+        )
+    if outdoor_slow >= limit:
+        return SummerAdvice(None, None, "warm outside, but a room still needs heat")
+    return SummerAdvice(None, None, f"heating season (day mean {outdoor_slow:.1f} °C)")

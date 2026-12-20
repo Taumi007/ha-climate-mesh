@@ -181,6 +181,8 @@ main { flex: 1; min-height: 0; position: relative; }
 .fc-key { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-left: 8px; }
 .fc-key.bar { background: var(--cm-heat); opacity: .75; }
 .fc-key.line { height: 2px; background: var(--primary-color); }
+.fc-key.dash { height: 0; border-top: 2px dashed var(--cm-heat); border-radius: 0; }
+.fc-key.sugg { height: 0; border-top: 2px dotted var(--success-color, #43a047); border-radius: 0; }
 .fc-key.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary-color); }
 .hy-verdict { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
 .df-events { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }

@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.climate_mesh.const import DOMAIN, SUBENTRY_ROOM
@@ -84,6 +85,7 @@ async def _setup(
     notifications: dict | None = None,
     radiator: dict | None = None,
     extra: dict | None = None,
+    district: dict | None = None,
 ) -> MockConfigEntry:
     room = {**BEDROOM, "schedule": {**BEDROOM["schedule"], **(schedule or {})}}
     if radiator is not None:
@@ -93,7 +95,11 @@ async def _setup(
         domain=DOMAIN,
         title="ClimateMesh",
         unique_id=DOMAIN,
-        options={**HUB_OPTIONS, "notifications": notifications or {}},
+        options={
+            **HUB_OPTIONS,
+            "notifications": notifications or {},
+            "district_heating": {**HUB_OPTIONS["district_heating"], **(district or {})},
+        },
         subentries_data=[
             ConfigSubentryData(
                 data=room,
@@ -529,3 +535,66 @@ async def test_thermostat_offset_is_learned(hass: HomeAssistant, freezer) -> Non
         if e.unique_id.endswith("_thermostat_offset")
     )
     assert abs(float(hass.states.get(sensor).state) - 0.8) < 0.05
+
+
+ECL = {
+    "hvac_modes": ["heat", "off"],
+    "preset_modes": ["manual", "scheduled", "comfort", "setback", "frost_protection"],
+    "preset_mode": "scheduled",
+    "temperature": 22,
+    "comfort_setpoint": 22,
+    "heat_curve": 0.8,
+    "outdoor_temperature": -4.7,
+    "flow_target": round(22 + 0.8 * 1.5 * (22 + 4.7), 1),
+}
+
+
+async def test_heating_controller_curve_and_summer(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import issue_registry as ir
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    entry = await _setup(hass, district={"heating_controller": "climate.ecl"})
+    hub = entry.runtime_data
+    calls = async_mock_service(hass, "climate", "set_preset_mode")
+    for _ in range(12):
+        hub.async_evaluate()
+    await hass.async_block_till_done()
+    curve = hub.snapshot.heat_curve
+    assert curve["current"] == 0.8 and curve["automatic"] is False
+    assert abs(curve["gains"]["-5"] - 1.5) < 0.01 and curve["samples"]["-5"] >= 10
+    registry = er.async_get(hass)
+    assert any(
+        e.unique_id.endswith("heating_curve")
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+    )
+
+    # Warm for days: summer mode suggested as a repair notice, nothing switched
+    hass.states.async_set("sensor.outdoor_temperature", "20", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.bedroom_temperature", "21.0", {"unit_of_measurement": "°C"})
+    hub.learning.house["outdoor_slow"] = [20.0, dt_util.utcnow().timestamp()]
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert hub.snapshot.heat_curve["summer"] is True
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "summer_mode") is not None
+    assert not calls
+
+
+async def test_summer_mode_automatic(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass, **{"sensor.outdoor_temperature": "5", "sensor.bedroom_temperature": "21.0"})
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    entry = await _setup(hass, district={"heating_controller": "climate.ecl", "summer_auto": True})
+    hub = entry.runtime_data
+    calls = async_mock_service(hass, "climate", "set_preset_mode")
+    hass.states.async_set("sensor.outdoor_temperature", "20", {"unit_of_measurement": "°C"})
+    hub.learning.house["outdoor_slow"] = [20.0, dt_util.utcnow().timestamp()]
+    hub.async_evaluate()
+    hub.async_evaluate()  # no second call right after the first
+    await hass.async_block_till_done()
+    assert [c.data for c in calls] == [
+        {"entity_id": "climate.ecl", "preset_mode": "frost_protection"}
+    ]
+    assert hub.learning.house["heat_curve"]["summer_by_us"] is True

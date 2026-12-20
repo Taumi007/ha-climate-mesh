@@ -108,6 +108,22 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
   60 min Vorrang.
 
+### Heizkurve und Sommerbetrieb (Fernwärme-Regler)
+
+* Unter *Fernwärme* den **Heizkreis-Regler** (Klima-Entität, z. B. ECL310)
+  und optional die **Heizkurven-Zahl** wählen. ClimateMesh lernt aus Vorlauf,
+  Außen- und Raumtemperatur, wie der Regler die Kurve umsetzt, und vergleicht
+  sie mit der Kurve aus den Raummodellen (zu kleine Heizkörper ausgenommen).
+* Passt eine andere Steigung 24 h lang, erscheint ein **Reparaturhinweis**;
+  mit *Heizkurve automatisch* stellt ClimateMesh höchstens einmal am Tag um
+  ±0,1 nach.
+* **Sommerbetrieb**: liegt das Tagesmittel draußen über der Heizgrenze und
+  braucht kein Raum Wärme, wird Frostschutz vorgeschlagen (oder mit
+  *Sommerbetrieb automatisch* gesetzt); unter Heizgrenze − 2 K oder bei
+  Wärmebedarf zurück auf Zeitprogramm. Ein von Hand gesetzter Frostschutz
+  bleibt.
+* Beide Automatiken sind standardmäßig aus.
+
 ### Zeitpläne, PV und Tarife
 
 * **Zeitplan** je Raum: ein Zeitplan-Helfer (oder `input_boolean`). An =

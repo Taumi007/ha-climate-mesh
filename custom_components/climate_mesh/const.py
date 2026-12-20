@@ -30,6 +30,12 @@ CONF_DH_POWER: Final = "district_heating_power"  # kW or W, meter of the substat
 CONF_DH_PUMP: Final = "heating_circuit_pump"
 CONF_DH_FLOW_TEMP: Final = "heating_circuit_flow_temperature"
 CONF_DH_RETURN_TEMP: Final = "heating_circuit_return_temperature"
+# Heating controller (ECL310 climate entity: heat_curve, flow_target, preset)
+CONF_DH_CONTROLLER: Final = "heating_controller"
+CONF_DH_CURVE_ENTITY: Final = "heating_curve_entity"  # number entity of the slope
+CONF_DH_CURVE_AUTO: Final = "heating_curve_auto"
+CONF_DH_SUMMER_LIMIT: Final = "summer_limit"
+CONF_DH_SUMMER_AUTO: Final = "summer_auto"
 
 CONF_GRID_POWER: Final = "grid_power"  # + import / - export
 CONF_PV_POWER: Final = "pv_power"

@@ -352,10 +352,26 @@ def check(
         verdict = TOO_LOW
 
     curve = []
+    # Without the rooms whose radiator cannot do it at any flow (undersized)
+    # or holds the whole house up (bottleneck): those need other heat, and a
+    # controller curve for them would overheat every other room.
+    left_out = {rid for rid, e in out_rooms.items() if e["undersized"] or e["bottleneck"]}
     for t_out in sorted({*CURVE_OUTDOOR, design_outdoor}):
-        needs = [needed_flow(r.radiator, r.demand(t_out), r.setpoint, spread) for r in rooms]
-        needs = [n for n in needs if n is not None]
-        curve.append({"outdoor": t_out, "flow": _round(max(needs)) if needs else None})
+        needs, served = [], []
+        for r in rooms:
+            n = needed_flow(r.radiator, r.demand(t_out), r.setpoint, spread)
+            if n is None:
+                continue
+            needs.append(n)
+            if r.room_id not in left_out:
+                served.append(n)
+        curve.append(
+            {
+                "outdoor": t_out,
+                "flow": _round(max(needs)) if needs else None,
+                "served": _round(min(max(served), MAX_FLOW)) if served else None,
+            }
+        )
 
     design_needs = [v for v, _ in design_rank if not math.isinf(v)]
     return {
