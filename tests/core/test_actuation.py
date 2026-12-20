@@ -177,6 +177,22 @@ def test_purifier() -> None:
     assert plan_purifier(both).percentage == 20
 
 
+def test_purifier_filters_ahead_of_dusty_outdoor_air() -> None:
+    dusty = plan_purifier(PurifierInputs({"pm25": 0}, outdoor_pm25=40))
+    assert dusty.on and dusty.percentage == 20 and "outdoor" in dusty.reason
+    # No room sensor at all: the outdoor reading alone is enough
+    assert plan_purifier(PurifierInputs({}, outdoor_pm25=40)).on
+    # Hysteresis: keeps running down to 15 µg/m³, starts only above 25
+    assert not plan_purifier(PurifierInputs({}, outdoor_pm25=20)).on
+    assert plan_purifier(PurifierInputs({}, outdoor_pm25=20, currently_on=True)).on
+    assert not plan_purifier(PurifierInputs({}, outdoor_pm25=10, currently_on=True)).on
+    # Night limit still applies
+    night = PurifierInputs({}, outdoor_pm25=60, quiet_hours=True, night_max_percentage=10)
+    assert plan_purifier(night).percentage == 10
+    # A dirty room wins over the gentle outdoor run
+    assert plan_purifier(PurifierInputs({"pm25": 2}, outdoor_pm25=60)).percentage == 70
+
+
 def test_split_assists_neighbours_and_respects_own_room() -> None:
     idle = dict(demand=Demand.IDLE, source=Source.NONE, room=21.0)
     cmd = plan_split(_inputs(assists=(("Bad EG", Demand.HEAT, 1.5),), **idle), CAPS)

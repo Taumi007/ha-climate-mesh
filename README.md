@@ -79,7 +79,9 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   die Stufe aus **Luftreiniger max. Stufe nachts** (Standard 2). Solange der
   Befeuchter läuft und 15 min danach gilt PM2.5 als wahrscheinlich
   Tröpfchen: der Luftreiniger bleibt dann auf die Nachtstufe gedrosselt, und
-  Luftqualität und Lüftungserinnerung ignorieren PM2.5.
+  Luftqualität und Lüftungserinnerung ignorieren PM2.5. Ist die Außenluft
+  staubig (Außen-PM2.5 über 25 µg/m³, aus unter 15), filtert er vorbeugend
+  auf 20 % (nachts höchstens die Nachtstufe), auch ohne eigenen Raumsensor.
 * **Lüfter** (nur Ein/Aus), je Raum mit Zweck: *Feuchte* – über der
   Feuchte-Grenze (Standard 60 %, niedriger wenn kalte Wände es brauchen) und
   nur, wenn die Außenluft absolut mindestens 1 g/m³ trockener ist;
@@ -90,7 +92,9 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   Wärmerückgewinnung). **Zuluft-Lüfter** laufen immer mit der Abluft; fehlt
   einer, bleibt auch die Abluft aus (Unterdruck saugt Radon an). Eine
   **Radon-Absaugung** läuft dauernd. *Intervall*: feste Laufzeit alle paar
-  Stunden (Standard 2 h / 15 min). **Timer**: Aktion
+  Stunden (Standard 2 h / 15 min). Bei staubiger Außenluft (PM2.5 über
+  25 µg/m³) fallen Intervall- und Luftqualitäts-Läufe aus; Feuchte und Radon
+  lüften trotzdem. **Timer**: Aktion
   `climate_mesh.fan_timer` (`entity_id` eines Lüfters, `duration` in min,
   `toggle: true` für einen Taster) oder die Knöpfe im Raum-Sheet – alle
   Lüfter des Raums laufen so lange, auch bei offenem Fenster.

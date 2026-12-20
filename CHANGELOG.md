@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0-beta.16
+
+- **Luftreiniger nach Außen-Feinstaub:** liegt der Außen-PM2.5-Sensor über
+  25 µg/m³, filtert der Luftreiniger vorbeugend auf 20 % (nachts höchstens
+  die Nachtstufe), bis die Außenluft unter 15 µg/m³ fällt – auch in Räumen
+  ohne eigenen PM2.5-Sensor. Ein schlechter Raumwert hat Vorrang.
+- **Lüfter:** bei staubiger Außenluft fallen Intervall- und
+  Luftqualitäts-Läufe aus (Grund im Plan); Feuchte, Radon, Anwesenheit und
+  Timer laufen weiter.
+
 ## 0.7.0-beta.15
 
 - Übersicht: die Wärmebilanz steckt jetzt in einem Badge (Waage, Saldo,

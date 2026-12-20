@@ -2313,7 +2313,9 @@ class RoomController:
             )
 
         if (control := self.controls.get("purifier")) is not None and (
-            snap.air_quality or snap.pm25_raw_level is not None
+            snap.air_quality
+            or snap.pm25_raw_level is not None
+            or self.hub.snapshot.outdoor_pm25 is not None
         ):
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
@@ -2330,6 +2332,7 @@ class RoomController:
                         ),
                     },
                     droplets=snap.pm25_ignored,
+                    outdoor_pm25=self.hub.snapshot.outdoor_pm25,
                     quiet_hours=snap.quiet_hours,
                     currently_on=state is not None and state.state == STATE_ON,
                     presets=tuple(attrs.get("preset_modes") or ()),
@@ -2438,6 +2441,7 @@ class RoomController:
                 interval_run=float(
                     interval_run if interval_run is not None else vent.DEFAULT_INTERVAL_RUN
                 ),
+                outdoor_pm25=outdoor.outdoor_pm25,
             )
         )
         desired = {"state": "on" if cmd.on else "off"}

@@ -31,6 +31,9 @@ A room with supply fans runs them together with its exhaust fans: never
 exhaust alone, because the underpressure pulls soil gas (radon) in through
 the floor. If a supply fan is unavailable the exhaust stays off.
 
+When the outdoor air is dusty (PM2.5 above 25 µg/m³) the runs that only
+exchange air (interval, air quality) wait; humidity and radon still run.
+
 A dehumidifier holds the same humidity limit. While the fan dries the room
 with drier outdoor air it waits, unless the room is far too humid.
 """
@@ -55,6 +58,7 @@ DEHUMIDIFY_OVERRIDE = 10.0  # % above the limit: the dehumidifier helps the fan
 DEFAULT_INTERVAL = 2.0  # h between interval runs
 DEFAULT_INTERVAL_RUN = 15.0  # min per interval run
 DEFAULT_TIMER = 15.0  # min of a timer run
+OUTDOOR_PM25_POOR = 25.0  # µg/m³: above this (WHO interim target) outdoor air counts as dusty
 
 
 @dataclass(slots=True, frozen=True)
@@ -97,6 +101,9 @@ class FanInputs:
     local_seconds: float | None = None
     interval: float = DEFAULT_INTERVAL
     interval_run: float = DEFAULT_INTERVAL_RUN
+    # Outdoor PM2.5 in µg/m³: a dusty outside skips the runs that only
+    # exchange air (interval, air quality); humidity and radon still run.
+    outdoor_pm25: float | None = None
 
 
 def effective_limit(limit: float, wall_limit: float | None) -> float:
@@ -146,12 +153,21 @@ def _presence(inp: FanInputs) -> tuple[bool, str]:
     return False, ""
 
 
+def _dusty_outside(inp: FanInputs) -> str:
+    """Reason text when the outdoor air is too dusty to bring in."""
+    if inp.outdoor_pm25 is not None and inp.outdoor_pm25 > OUTDOOR_PM25_POOR:
+        return f"outdoor PM2.5 {inp.outdoor_pm25:.0f} µg/m³"
+    return ""
+
+
 def _air_quality(inp: FanInputs) -> tuple[bool, str]:
     if inp.air_level is None:
         return False, ""
     if inp.air_level >= 2 or (inp.currently_on and inp.air_level >= 1):
         if inp.too_cold:
             return False, "air quality poor but the room is too cold to air"
+        if dust := _dusty_outside(inp):
+            return False, f"air quality poor but {dust}: not airing"
         return True, "air quality poor"
     return False, ""
 
@@ -171,6 +187,8 @@ def _interval(inp: FanInputs) -> tuple[bool, str]:
     period = inp.interval * 3600
     into = inp.local_seconds % period
     if into < inp.interval_run * 60:
+        if dust := _dusty_outside(inp):
+            return False, f"interval run skipped, {dust}"
         left = inp.interval_run * 60 - into
         return True, f"interval run, {max(left / 60, 1):.0f} min left"
     return False, ""

@@ -386,7 +386,16 @@ class PurifierInputs:
     # The humidifier runs (its droplets read as PM2.5): filter, but not harder
     # than the night limit, whatever the pollutant.
     droplets: bool = False
+    # Outdoor PM2.5 in µg/m³: dusty outside air gets in through leaks,
+    # doors and fans, so the purifier filters ahead of the room sensor.
+    outdoor_pm25: float | None = None
 
+
+# Outdoor PM2.5 (µg/m³) from which the purifier runs ahead (WHO interim
+# target 2), and below which it may stop again.
+OUTDOOR_PM25_START = 25.0
+OUTDOOR_PM25_STOP = 15.0
+OUTDOOR_PERCENTAGE = 20  # low, quiet speed for filtering ahead
 
 FILTERABLE = ("pm25", "voc")
 
@@ -395,6 +404,18 @@ def plan_purifier(inp: PurifierInputs) -> PurifierCommand:
     worst = max((inp.levels.get(p, 0) for p in FILTERABLE), default=0)
     names = [p for p in FILTERABLE if inp.levels.get(p, 0) == worst and worst > 0]
     if worst == 0:
+        out = inp.outdoor_pm25
+        if out is not None and (
+            out > OUTDOOR_PM25_START or (inp.currently_on and out > OUTDOOR_PM25_STOP)
+        ):
+            pct = OUTDOOR_PERCENTAGE
+            if inp.night_max_percentage is not None:
+                pct = min(pct, inp.night_max_percentage)
+            return PurifierCommand(
+                True,
+                percentage=pct,
+                reason=f"outdoor PM2.5 {out:.0f} µg/m³: filtering ahead ({pct} %)",
+            )
         if inp.currently_on and any(p in inp.levels for p in FILTERABLE):
             return PurifierCommand(False, reason="air clean again")
         return PurifierCommand(False, reason="air clean")

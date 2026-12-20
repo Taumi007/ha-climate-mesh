@@ -119,3 +119,16 @@ def test_abs_start_runs_a_drying_room() -> None:
     assert not v.plan_fan(_inp(humidity=40.0, abs_inside=8.6, abs_outside=5.0, abs_start=4.0)).on
     on = _inp(humidity=40.0, abs_inside=8.6, abs_outside=5.0, abs_start=4.0, currently_on=True)
     assert v.plan_fan(on).on
+
+
+def test_dusty_outdoor_air_skips_air_exchange_only() -> None:
+    base = dict(purposes=frozenset({"interval", "humidity", "radon", "air_quality"}))
+    run = v.FanInputs(**base, local_seconds=60, outdoor_pm25=40)
+    cmd = v.plan_fan(run)
+    assert not cmd.on and "interval run skipped" in cmd.reason
+    assert v.plan_fan(v.FanInputs(**base, local_seconds=60, outdoor_pm25=10)).on
+    assert not v.plan_fan(v.FanInputs(**base, air_level=2, outdoor_pm25=40)).on
+    # Radon and humidity still run
+    assert v.plan_fan(v.FanInputs(**base, radon=250, outdoor_pm25=40)).on
+    wet = v.FanInputs(**base, humidity=75, abs_inside=12, abs_outside=4, outdoor_pm25=40)
+    assert v.plan_fan(wet).on
