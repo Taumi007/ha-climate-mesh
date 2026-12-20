@@ -337,8 +337,10 @@ class ClimateMeshPanel extends HTMLElement {
       heating ? h("span", { class: "chip heat" }, icon("fire"), `${heating} ${t.heating}`) : null,
       cooling ? h("span", { class: "chip cool" }, icon("snowflake"), `${cooling} ${t.cooling}`) : null,
       windows ? h("span", { class: "chip warn" }, icon("window-open-variant"), `${windows} ${t.window_open}`) : null,
-      h("span", { class: "chip" }, icon("robot-outline"), `${active}/${all.length} ${t.active}`)));
-    const balance = this.balanceCard();
+      h("span", { class: "chip" }, icon("robot-outline"), `${active}/${all.length} ${t.active}`),
+      this.balanceBadge()));
+    // The heat balance in full only after a tap on its badge.
+    const balance = this.balanceOpen ? this.balanceCard() : null;
     if (balance) out.push(balance);
     const groups = [...this.desc.floors.map((f) => ({ id: f.id, name: f.name })), { id: null, name: t.no_floor }];
     for (const g of groups) {
@@ -349,6 +351,21 @@ class ClimateMeshPanel extends HTMLElement {
         h("div", { class: "grid" }, rooms.map((r) => this.tile(r, infos.get(r.id))))));
     }
     return out;
+  }
+
+  // Heat balance as a small chip; a tap opens or closes the full card.
+  balanceBadge() {
+    const t = this.t;
+    const ent = this.desc.hub?.heat_balance;
+    const st = ent && this.hass.states[ent];
+    if (!st) return null;
+    const a = st.attributes;
+    const net = a.balance;
+    const cls = net === null || net === undefined ? "" : Math.abs(net) < (a.loss || 0) * 0.1 ? "ok" : net > 0 ? "plus" : "minus";
+    const value = net === null || net === undefined ? "–" : (net > 0 ? "+" : "") + powerText(this.fmt, net);
+    return h("button", { class: `chip bl-chip ${cls} ${this.balanceOpen ? "active" : ""}`, title: `${t.bl_title} · ${t.bl_reason[cls] ?? ""}`,
+      onclick: () => { this.balanceOpen = !this.balanceOpen; this.update(); } },
+    icon("scale-balance"), value, icon("information-outline", "ico info"));
   }
 
   // Heat sources, the house's heat loss and the balance (sensor heat_balance).

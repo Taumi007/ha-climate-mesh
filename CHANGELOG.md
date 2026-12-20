@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.15
+
+- Übersicht: die Wärmebilanz steckt jetzt in einem Badge (Waage, Saldo,
+  Info-Symbol) in der Zeile oben; ein Tipp klappt die ganze Bilanz auf.
+
 ## 0.7.0-beta.14
 
 - Lüfter: optionales Feld **Start ab Differenz** (g/m³) – der Lüfter läuft

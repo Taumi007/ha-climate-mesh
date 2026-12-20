@@ -75,6 +75,11 @@ main { flex: 1; min-height: 0; position: relative; }
 .chip.heat { color: var(--cm-heat); }
 .chip.cool { color: var(--cm-cool); }
 .chip.warn { color: var(--cm-warn); }
+.bl-chip { cursor: pointer; color: var(--primary-text-color); font: inherit; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.bl-chip.plus { color: var(--cm-heat); }
+.bl-chip.minus { color: var(--cm-cool); }
+.bl-chip.active { border-color: var(--primary-color); }
+.bl-chip .info { --mdc-icon-size: 16px; color: var(--cm-sub); }
 .balance { display: flex; flex-direction: column; gap: 2px; width: 100%; max-width: 520px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--cm-div); background: var(--cm-card); color: var(--primary-text-color); font: inherit; text-align: left; cursor: pointer; }
 .bl-head { font-size: 13px; font-weight: 500; color: var(--cm-sub); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 4px; }
 .bl-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
