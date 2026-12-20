@@ -119,3 +119,28 @@ def test_check_carries_the_return_check():
     rc = out["return_check"]
     assert rc["lower"]["flow"] == pytest.approx(need + hyd.TOO_LOW_MARGIN, abs=0.1)
     assert rc["meter_flow_rate"] is not None
+
+
+def test_neighbour_heat_lowers_the_demand():
+    alone = hyd.RoomInput("klo", Radiator(600), 10, 21)
+    helped = hyd.RoomInput("klo", Radiator(600), 10, 21, neighbours=80)
+    assert alone.demand(1) == pytest.approx(200)
+    assert helped.demand(1) == pytest.approx(120)
+    # The design (norm) demand stays the envelope's own.
+    assert helped.demand(-12, design=True) == alone.demand(-12, design=True)
+
+
+def test_notes_explain_a_shut_valve():
+    def room(t, valve, head=None):
+        return hyd.RoomInput(
+            "r", Radiator(800), 20, 19, temperature=t, valve=valve, valve_now=valve, thermostat=head
+        )
+
+    assert room(19.0, 0.0).note() == hyd.NOTE_WARM  # reached: rightly shut
+    assert room(18.4, 0.0, head=19.3).note() == hyd.NOTE_HEAD_WARM  # head reads high
+    assert room(18.4, 0.0, head=18.3).note() == hyd.NOTE_CLOSED  # shut, head not high
+    assert room(18.4, 0.6, head=19.3).note() is None  # open: heating
+    out = hyd.check([room(18.4, 0.0, head=19.3)], outdoor=0, flow=45, ret=38, design_outdoor=-12)
+    r = out["rooms"]["r"]
+    assert r["note"] == hyd.NOTE_HEAD_WARM
+    assert r["thermostat"] == 19.3 and r["temperature"] == 18.4

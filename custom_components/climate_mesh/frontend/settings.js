@@ -556,6 +556,7 @@ export class SettingsView {
       if (r.undersized) out.push(h("span", { class: "pill bad" }, t.hy_undersized));
       else if (r.bottleneck) out.push(h("span", { class: "pill warn" }, t.hy_bottleneck));
       if (r.index) out.push(h("span", { class: "pill" }, t.hy_index));
+      if (r.note) out.push(h("span", { class: `pill ${{ warm: "ok", head_warm: "warn", closed: "warn" }[r.note]}` }, t.hy_note[r.note]));
       return out;
     };
     const order = rooms.sort((x, y) => (y[1].flow_design ?? 999) - (x[1].flow_design ?? 999));
@@ -572,11 +573,22 @@ export class SettingsView {
       h("tbody", {}, order.map(([rid, r]) => h("tr", {},
         h("td", {}, link(rid), h("div", { class: "hy-tags" }, status(r))),
         td(w(r.demand)), td(w(r.full_output)),
-        td(r.valve_needed === null ? "–" : `${pct(r.valve_needed)}${r.valve !== null ? ` / ${pct(r.valve)}` : ""}`),
+        td(r.valve_needed === null ? "–" : `${pct(r.valve_needed)}${r.valve !== null && r.valve !== undefined ? ` / ${pct(r.valve)}` : ""}`,
+          r.note === "warm" ? "n muted" : "n"),
         td(temp(r.flow_needed)),
         td(w(r.demand_design)), td(r.flow_design === null && r.demand_design > 0 ? "> 110 °C" : temp(r.flow_design)),
       ))))));
     body.push(h("div", { class: "muted small" }, t.hy_columns));
+    for (const [rid, r] of order) {
+      if (r.note === "head_warm") {
+        body.push(h("div", { class: "st-note warn" }, icon("thermometer-alert"),
+          h("span", { class: "grow" }, t.hy_head_warm(name(rid), fmt(r.thermostat, 1, " °C"), fmt(r.temperature, 1, " °C"), fmt(r.setpoint, 1, " °C"))),
+          h("button", { class: "chip act", onclick: () => this.go("rooms", { kind: "room", id: rid }) }, t.hy_to_room)));
+      } else if (r.note === "closed") {
+        body.push(h("div", { class: "st-note warn" }, icon("valve-closed"),
+          h("span", { class: "grow" }, t.hy_closed(name(rid), fmt(r.temperature, 1, " °C"), fmt(r.setpoint, 1, " °C")))));
+      }
+    }
 
     if (a.bottleneck) body.push(h("div", { class: "hint" }, t.hy_bottleneck_hint(name(a.bottleneck), a.bottleneck_gain === null ? "–" : fmt(a.bottleneck_gain, 0, " K"))));
     if (a.undersized?.length) body.push(h("div", { class: "hint" }, t.hy_undersized_hint(a.undersized.map(name).join(", "), fmt(a.max_flow, 0, " °C"))));

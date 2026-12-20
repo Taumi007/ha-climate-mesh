@@ -33,8 +33,22 @@ temperature does not lower the ideal return: every valve opens further and
 more water cools less. It pays off through a system's bypasses and the
 losses of the pipes, not through the radiators.
 
-The check assumes each radiator heats its room alone: a split or heater that
-helps makes the real need smaller.
+Heat through the inner walls from warmer neighbours (``neighbours``, W, as
+the heat-load calculation has the walls) is taken off the demand; a colder
+neighbour adds to it. A split or heater that helps makes the real need
+smaller still.
+
+The valve a room shows is its mean over the last hours (a thermostat opens
+and closes); against the valve the demand needs, each room gets a ``note``:
+
+* ``warm``: the room is at or above its setpoint, the valve is rightly shut
+  or throttled whatever the demand says;
+* ``head_warm``: the room is below its setpoint but the valve is shut, and
+  the thermostat head reads its own temperature at or above the setpoint:
+  the head sits in the radiator's warmth and closes too early (thermostat
+  offset);
+* ``closed``: below the setpoint with the valve shut, the head not known to
+  read high (a valve stuck, a head set lower by hand, a schedule of its own).
 """
 
 from __future__ import annotations
@@ -56,12 +70,17 @@ BOTTLENECK_GAP = 5.0  # K above the next room that make a room the bottleneck
 TIGHT_VALVE = 0.8  # a radiator that needs more than this is at its limit
 SHORT_VALVE = 1.05  # ... and more than this it cannot give (5 % model tolerance)
 WATER_HEAT = 4186.0  # J/(kg K)
+WARM_MARGIN = 0.2  # K below the setpoint that still count as "reached"
+COLD_MARGIN = 0.5  # K below the setpoint from which a shut valve is a fault
+SHUT_VALVE = 0.05  # valve fraction below which it counts as shut
+HEAD_MARGIN = 0.2  # K below the setpoint the head may read and still close
 RETURN_HIGH = 5.0  # K the measured return may lie above the ideal one
 RETURN_LOW = -5.0  # K below it: the model misses heat (another source)
 MIN_DROP = 2.0  # K a fully open radiator still cools the water (caps its flow)
 CURVE_OUTDOOR = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0)
 
 OK, TIGHT, SHORT = "ok", "tight", "short"
+NOTE_WARM, NOTE_HEAD_WARM, NOTE_CLOSED = "warm", "head_warm", "closed"
 TOO_LOW, RIGHT, TOO_HIGH, UNKNOWN = "too_low", "ok", "too_high", "unknown"
 
 
@@ -74,12 +93,32 @@ class RoomInput:
     ua: float  # W/K to outside
     setpoint: float  # °C
     gains: float = 0.0  # W
-    valve: float | None = None  # 0..1, measured now
+    valve: float | None = None  # 0..1, mean over the last hours (else now)
     design_setpoint: float | None = None  # °C at design, default the setpoint
+    neighbours: float = 0.0  # W through inner walls from the neighbours now
+    temperature: float | None = None  # °C in the room now
+    valve_now: float | None = None  # 0..1 at this moment
+    thermostat: float | None = None  # °C the radiator's head reads
 
     def demand(self, outdoor: float, design: bool = False) -> float:
         inside = self.design_setpoint if design and self.design_setpoint else self.setpoint
-        return max(self.ua * (inside - outdoor) - (0.0 if design else self.gains), 0.0)
+        if design:
+            return max(self.ua * (inside - outdoor), 0.0)
+        return max(self.ua * (inside - outdoor) - self.gains - self.neighbours, 0.0)
+
+    def note(self) -> str | None:
+        """Why the valve may differ from the demand (see the module docstring)."""
+        t = self.temperature
+        if t is None:
+            return None
+        if t >= self.setpoint - WARM_MARGIN:
+            return NOTE_WARM
+        valve = self.valve_now if self.valve_now is not None else self.valve
+        if t <= self.setpoint - COLD_MARGIN and valve is not None and valve < SHUT_VALVE:
+            if self.thermostat is not None and self.thermostat >= self.setpoint - HEAD_MARGIN:
+                return NOTE_HEAD_WARM
+            return NOTE_CLOSED
+        return None
 
 
 def spread_of(flow: float | None, ret: float | None) -> float:
@@ -232,6 +271,12 @@ def check(
                 r.radiator.full_output(MAX_FLOW, MAX_FLOW - spread, design_inside)
             ),
             "valve": _round(r.valve * 100 if r.valve is not None else None, 0),
+            "valve_now": _round(r.valve_now * 100 if r.valve_now is not None else None, 0),
+            "neighbours": round(r.neighbours),
+            "temperature": _round(r.temperature),
+            "setpoint": _round(r.setpoint),
+            "thermostat": _round(r.thermostat),
+            "note": r.note(),
             "demand": None,
             "flow_needed": None,
             "full_output": None,

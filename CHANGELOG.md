@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0-beta.10
+
+Hydraulik-Check verständlicher:
+
+- **Ventil als Mittel über 3 h** statt als Augenblickswert: ein Thermostat
+  öffnet und schließt, der Vergleich mit dem nötigen Ventil (ebenfalls ein
+  Mittel) passt so besser.
+- **„Soll erreicht“:** Ist der Raum auf oder über dem Sollwert, ist ein
+  geschlossenes Ventil richtig; die Zeile wird grau statt einer scheinbaren
+  Lücke.
+- **Wärme aus Nachbarräumen** durch die Innenwände wird vom Bedarf
+  abgezogen (ein kälterer Nachbar erhöht ihn). Die Norm-Heizlast bleibt die
+  der Gebäudehülle.
+- **„Kopf misst zu warm“:** Ist der Raum unter dem Sollwert, das Ventil zu
+  und meldet der Thermostatkopf selbst den Sollwert oder mehr, sitzt er in
+  der Wärme des Heizkörpers. Der Check sagt das mit beiden Temperaturen und
+  verweist auf den Thermostat-Offset oder einen Funk-Temperatursensor.
+  Ohne erhöhte Kopftemperatur: „zu, obwohl kalt“ (eigener Zeitplan oder
+  Sollwert am Kopf, klemmendes Ventil).
+
 ## 0.7.0-beta.9
 
 - **Wärmeverlust-Messung endet automatisch, sobald sie stabil ist**

@@ -376,6 +376,7 @@ def _setting(state: State | None) -> float | None:
 
 # s: walls follow the outdoor temperature with about a day's delay.
 OUTDOOR_SLOW_TAU = 24 * 3600.0
+VALVE_WINDOW = 3 * 3600.0  # s the hydraulic check averages the valves over
 
 # A change of a thermostat's offset setting this soon after our command is ours
 # (cloud integrations such as Tado confirm it late).
@@ -754,13 +755,28 @@ class ClimateMeshHub:
         if not self.has_hydraulics:
             return
         snap = self.snapshot
+        ts = dt_util.utcnow().timestamp()
         inputs = []
         for rid, room in self.rooms.items():
+            rs = room.snapshot
+            # The valve over the last hours: a thermostat opens and closes.
+            valve = rs.radiator_valve
+            if valve is not None:
+                mean, _ = bal.average(room.valve_history, ts, {"v": valve}, VALVE_WINDOW)
+                valve = mean["v"]
             load = room.heat_loss_coefficient()
-            setpoint = room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
+            setpoint = rs.heat_setpoint or room.targets.effective_heat_setpoint
             if room.radiator is None or load is None or setpoint is None:
                 continue
-            design = room.snapshot.heat_loss_design or {}
+            design = rs.heat_loss_design or {}
+            # Through the inner walls from the neighbours, at the setpoint.
+            neighbours = 0.0
+            for other_id, h in ((rs.heat_loss_now or {}).get("h_rooms") or {}).items():
+                other = self.rooms.get(other_id)
+                t = other.snapshot.temperature if other else None
+                if t is not None:
+                    neighbours += h * (t - setpoint)
+            head = (rs.thermostat_offset or {}).get("thermostat")
             inputs.append(
                 hyd.RoomInput(
                     rid,
@@ -768,8 +784,12 @@ class ClimateMeshHub:
                     load[0],
                     setpoint,
                     gains=load[1],
-                    valve=room.snapshot.radiator_valve,
+                    valve=valve,
                     design_setpoint=design.get("inside"),
+                    neighbours=neighbours,
+                    temperature=rs.temperature,
+                    valve_now=rs.radiator_valve,
+                    thermostat=head,
                 )
             )
         pump_off = snap.heating_pump_on is False
@@ -1465,6 +1485,8 @@ class RoomController:
         self.control_mode = CONTROL_SHADOW
         # Heater command of a running heat-loss measurement; overrides the plan.
         self.measurement_cmd: cal.Command | None = None
+        # Radiator valve over the last hours, for the hydraulic check.
+        self.valve_history: list = []
         self.occupancy_state = occupancy.new()
         self.defrost_state = df.new_machine()
         self.fault_state = faults.new_state()
