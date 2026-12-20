@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0-beta.12
+
+Lüftung und Diesel-Heizung:
+
+- **Lüfter mit Zweck** (Ein/Aus): Feuchte (nur wenn die Außenluft absolut
+  trockener ist, mit Hysterese), Anwesenheit mit Nachlauf (z. B. WC),
+  Luftqualität (CO₂/VOC) und Radon – auch aus einem Nachbarraum, dessen Tür
+  offen ist. Feuchte- und Luftqualitäts-Läufe warten, wenn der Raum zu kalt
+  ist.
+- **Zuluft/Abluft-Paar:** Zuluft-Lüfter laufen immer mit der Abluft; ist ein
+  Zuluft-Lüfter nicht erreichbar, bleibt die Abluft aus (kein Unterdruck,
+  der Radon ansaugt).
+- **Radon-Absaugung** als eigenes Gerät: läuft dauernd.
+- **Luftentfeuchter** werden erkannt und halten die Feuchte-Grenze des
+  Raums; sie warten, solange der Lüfter mit trockener Außenluft trocknet.
+- **Diesel-/Ölheizung** als Wärmequelle: Wärme aus dem Verbrauch (L/h),
+  in Raum-Wärmezufuhr, Hausbilanz und Lernen. Sie wird nie geschaltet.
+- Neue Anlage „Diesel-/Ölheizungen“ und Übersicht unter Energie und Anlagen;
+  die Lüfter-Übersicht zeigt Zuluft und Zweck.
+
 ## 0.7.0-beta.11
 
 - Hydraulik: „Kopf misst zu warm“ auch, wenn der Raum nur knapp unter dem

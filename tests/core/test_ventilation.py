@@ -1,0 +1,95 @@
+"""Fans, supply/exhaust pairs, radon suction and dehumidifier."""
+
+from __future__ import annotations
+
+from custom_components.climate_mesh.core import ventilation as v
+
+
+def _inp(**kw) -> v.FanInputs:
+    base = {
+        "purposes": frozenset({"humidity"}),
+        "humidity": 70.0,
+        "abs_inside": 10.0,
+        "abs_outside": 5.0,
+        "humidity_limit": 60.0,
+    }
+    base.update(kw)
+    return v.FanInputs(**base)
+
+
+def test_humid_room_with_drier_outdoor_air_runs() -> None:
+    cmd = v.plan_fan(_inp())
+    assert cmd.on and cmd.purposes == ("humidity",)
+    assert "5.0 g/m³ drier" in cmd.reason
+
+
+def test_wetter_outdoor_air_keeps_the_fan_off() -> None:
+    cmd = v.plan_fan(_inp(abs_outside=9.8))
+    assert not cmd.on
+    assert "not drier" in cmd.reason
+
+
+def test_humidity_hysteresis() -> None:
+    # Below the limit: off; running and only 3 % below: keeps running
+    assert not v.plan_fan(_inp(humidity=58.0)).on
+    assert v.plan_fan(_inp(humidity=58.0, currently_on=True)).on
+    assert not v.plan_fan(_inp(humidity=54.0, currently_on=True)).on
+    # Absolute difference: 0.8 g/m³ does not start, but keeps a running fan
+    assert not v.plan_fan(_inp(abs_outside=9.2)).on
+    assert v.plan_fan(_inp(abs_outside=9.2, currently_on=True)).on
+
+
+def test_cold_room_is_not_aired_for_humidity() -> None:
+    cmd = v.plan_fan(_inp(too_cold=True))
+    assert not cmd.on and "too cold" in cmd.reason
+
+
+def test_presence_with_after_run() -> None:
+    p = frozenset({"presence"})
+    assert v.plan_fan(_inp(purposes=p, occupied=True, now=1000.0)).on
+    after = v.plan_fan(_inp(purposes=p, occupied=False, last_occupied=1000.0, now=1300.0))
+    assert after.on and "5 min left" in after.reason
+    assert not v.plan_fan(_inp(purposes=p, occupied=False, last_occupied=1000.0, now=1700.0)).on
+    # Smell is no heat question
+    assert v.plan_fan(_inp(purposes=p, occupied=True, too_cold=True)).on
+
+
+def test_radon_through_an_open_door() -> None:
+    p = frozenset({"radon"})
+    cmd = v.plan_fan(_inp(purposes=p, radon=250.0, radon_from="Gang Keller"))
+    assert cmd.on and "Gang Keller (door open)" in cmd.reason
+    assert not v.plan_fan(_inp(purposes=p, radon=150.0)).on
+    assert v.plan_fan(_inp(purposes=p, radon=150.0, currently_on=True)).on
+    assert not v.plan_fan(_inp(purposes=p, radon=90.0, currently_on=True)).on
+
+
+def test_pair_never_exhausts_alone() -> None:
+    cmd = v.plan_fan(_inp(supply_missing=("Zuluft",)))
+    assert not cmd.on and "never exhaust alone" in cmd.reason
+
+
+def test_window_open_stops_the_fan() -> None:
+    assert not v.plan_fan(_inp(window_open=True)).on
+
+
+def test_wall_limit() -> None:
+    assert v.effective_limit(60, 52) == 52
+    assert v.effective_limit(60, 30) == v.MIN_HUMIDITY_LIMIT
+    assert v.effective_limit(60, None) == 60
+
+
+def test_radon_suction_always_on() -> None:
+    assert v.plan_radon_suction(radon=None).on
+    assert v.plan_radon_suction(radon=40).on
+
+
+def test_dehumidifier() -> None:
+    kw = {"enabled": True, "limit": 60.0, "window_open": False, "currently_on": False}
+    cmd = v.plan_dehumidifier(humidity=65.0, **kw)
+    assert cmd.on and cmd.humidity == 55
+    assert not v.plan_dehumidifier(humidity=58.0, **kw).on
+    assert v.plan_dehumidifier(humidity=58.0, **{**kw, "currently_on": True}).on
+    # The fan dries with outdoor air: wait, unless far too humid
+    assert not v.plan_dehumidifier(humidity=65.0, fan_drying=True, **kw).on
+    assert v.plan_dehumidifier(humidity=72.0, fan_drying=True, **kw).on
+    assert not v.plan_dehumidifier(humidity=65.0, **{**kw, "enabled": False}).on

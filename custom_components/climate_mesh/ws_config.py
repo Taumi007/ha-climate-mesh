@@ -28,6 +28,9 @@ from .config_flow import (
     validate_room,
 )
 from .const import (
+    CONF_FUEL_CLIMATE,
+    CONF_FUEL_RATE,
+    CONF_FUEL_RATED,
     CONF_HEATER,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
@@ -48,11 +51,17 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_VALVE,
+    CONF_RADON_FAN,
     CONF_ROOM_A,
     CONF_ROOM_B,
+    CONF_VENT_AFTER_RUN,
+    CONF_VENT_HUMIDITY,
+    CONF_VENT_PURPOSE,
+    CONF_VENT_SUPPLY,
     CONF_VENTILATION,
     DOMAIN,
     SECTION_AIR,
+    SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
     SECTION_RADIATOR,
@@ -95,7 +104,23 @@ MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     ),
     "humidifier": (SECTION_AIR, (CONF_HUMIDIFIER, CONF_HUMIDIFIER_WATER_LOW), (CONF_HUMIDIFIER,)),
     "purifier": (SECTION_AIR, (CONF_PURIFIER,), (CONF_PURIFIER,)),
-    "ventilation": (SECTION_AIR, (CONF_VENTILATION,), ()),
+    "ventilation": (
+        SECTION_AIR,
+        (
+            CONF_VENTILATION,
+            CONF_VENT_SUPPLY,
+            CONF_VENT_PURPOSE,
+            CONF_VENT_HUMIDITY,
+            CONF_VENT_AFTER_RUN,
+        ),
+        (),
+    ),
+    "radon_fan": (SECTION_AIR, (CONF_RADON_FAN,), (CONF_RADON_FAN,)),
+    "fuel_heater": (
+        SECTION_FUEL_HEATER,
+        (CONF_FUEL_CLIMATE, CONF_FUEL_RATE, CONF_FUEL_RATED),
+        (CONF_FUEL_CLIMATE, CONF_FUEL_RATE),
+    ),
 }
 
 

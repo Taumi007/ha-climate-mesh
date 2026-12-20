@@ -685,3 +685,63 @@ def test_measurement_message() -> None:
     )
     _, text = _measurement_text("en", "Loo", {"phase": "aborted", "reason": "door"})
     assert text == "Measurement aborted (door), no result."
+
+
+async def test_fan_pair_radon_and_fuel_heater(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("fan.cellar_exhaust", "off")
+    hass.states.async_set("fan.cellar_supply", "off")
+    hass.states.async_set("fan.radon_suction", "on")
+    hass.states.async_set("sensor.cellar_radon", "260", {"unit_of_measurement": "Bq/m³"})
+    hass.states.async_set("climate.diesel", "heat", {"hvac_action": "heating", "temperature": 21})
+    hass.states.async_set("sensor.diesel_fuel", "0.2", {"unit_of_measurement": "L/h"})
+    await _setup(
+        hass,
+        extra={
+            "sensors": {
+                "temperature": "sensor.bedroom_temperature",
+                "humidity": "sensor.bedroom_humidity",
+                "radon": "sensor.cellar_radon",
+            },
+            "air": {
+                "ventilation": ["fan.cellar_exhaust"],
+                "ventilation_supply": ["fan.cellar_supply"],
+                "ventilation_purpose": ["radon"],
+                "radon_fan": "fan.radon_suction",
+            },
+            "fuel_heater": {"climate": "climate.diesel", "fuel_rate": "sensor.diesel_fuel"},
+        },
+    )
+    services = _mock_services(hass)
+    climate_calls = async_mock_service(hass, "climate", "turn_on")
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    # Shadow: both fans of the pair planned on, nothing sent
+    assert attrs["fan:fan.cellar_exhaust"]["plan"] == {"state": "on"}
+    assert attrs["supply:fan.cellar_supply"]["plan"] == {"state": "on"}
+    assert "radon 260" in attrs["fan:fan.cellar_exhaust"]["reason"]
+    assert attrs["radon_fan"]["plan"] == {"state": "on"}
+    # The diesel heater is a heat source, never a controlled device
+    assert not any("diesel" in str(v) for v in attrs.values())
+    supply = hass.states.get("sensor.schlafzimmer_heat_supply")
+    assert supply.attributes["sources"]["fuel_heater"]["power"] == 1780
+    assert all(not c for c in services.values())
+
+    await _activate(hass)
+    assert _sent(services, "fan.cellar_exhaust") == {"fan.turn_on": {}}
+    assert _sent(services, "fan.cellar_supply") == {"fan.turn_on": {}}
+    assert not _sent(services, "climate.diesel") and not climate_calls
+
+    # Supply fan gone: the exhaust must not run alone
+    hass.states.async_set("fan.cellar_exhaust", "on")
+    hass.states.async_set("fan.cellar_supply", "unavailable")
+    freezer.tick(timedelta(minutes=15))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.cellar_exhaust"]["plan"] == {"state": "off"}
+    assert "never exhaust alone" in attrs["fan:fan.cellar_exhaust"]["reason"]
+    assert _sent(services, "fan.cellar_exhaust")["fan.turn_off"] == {}

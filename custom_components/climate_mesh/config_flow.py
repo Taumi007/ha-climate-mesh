@@ -35,6 +35,9 @@ from .const import (
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_FEED_IN_TARIFF_ENTITY,
+    CONF_FUEL_CLIMATE,
+    CONF_FUEL_RATE,
+    CONF_FUEL_RATED,
     CONF_GRID_POWER,
     CONF_HEATER,
     CONF_HEATER_PLUG,
@@ -81,6 +84,7 @@ from .const import (
     CONF_RAD_TYPE,
     CONF_RAD_VALVE,
     CONF_RADON,
+    CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
     CONF_ROOM_A,
@@ -91,6 +95,10 @@ from .const import (
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
+    CONF_VENT_AFTER_RUN,
+    CONF_VENT_HUMIDITY,
+    CONF_VENT_PURPOSE,
+    CONF_VENT_SUPPLY,
     CONF_VENTILATION,
     CONF_VOC,
     CONF_WEATHER,
@@ -119,6 +127,7 @@ from .const import (
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
+    SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
     SECTION_MODULES,
@@ -133,6 +142,7 @@ from .const import (
     SUBENTRY_ROOM,
 )
 from .core.modules import MODULES, effective
+from .core.ventilation import PURPOSES as VENT_PURPOSES
 
 
 def _sensor(device_class: str | list[str] | None = None, multiple: bool = False):
@@ -396,6 +406,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
     rad = current.get(SECTION_RADIATOR, {})
     air = current.get(SECTION_AIR, {})
     heater = current.get(SECTION_HEATER, {})
+    fuel = current.get(SECTION_FUEL_HEATER, {})
     sched = current.get(SECTION_SCHEDULE, {})
 
     fields: dict[Any, Any] = {}
@@ -522,6 +533,17 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
         ),
         {"collapsed": True},
     )
+    # Optional: rooms created before it existed have no such section.
+    fields[vol.Optional(SECTION_FUEL_HEATER, default={})] = section(
+        vol.Schema(
+            {
+                _opt(CONF_FUEL_CLIMATE, fuel): _entity(["climate", "switch", "binary_sensor"]),
+                _opt(CONF_FUEL_RATE, fuel): _sensor(),
+                _opt(CONF_FUEL_RATED, fuel): _number(100, 20000, 50, "W"),
+            }
+        ),
+        {"collapsed": True},
+    )
     fields[vol.Required(SECTION_AIR)] = section(
         vol.Schema(
             {
@@ -529,6 +551,13 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_HUMIDIFIER_WATER_LOW, air): _entity("binary_sensor"),
                 _opt(CONF_PURIFIER, air): _entity("fan"),
                 _opt(CONF_VENTILATION, air): _entity(["fan", "switch"], multiple=True),
+                _opt(CONF_VENT_SUPPLY, air): _entity(["fan", "switch"], multiple=True),
+                _opt(CONF_VENT_PURPOSE, air): _choice(
+                    list(VENT_PURPOSES), "ventilation_purpose", multiple=True
+                ),
+                _opt(CONF_VENT_HUMIDITY, air): _number(40, 90, 1, "%"),
+                _opt(CONF_VENT_AFTER_RUN, air): _number(0, 120, 1, "min"),
+                _opt(CONF_RADON_FAN, air): _entity(["fan", "switch"]),
             }
         ),
         {"collapsed": True},

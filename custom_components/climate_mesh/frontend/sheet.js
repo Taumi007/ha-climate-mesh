@@ -34,6 +34,7 @@ const SOURCES = [
   ["heat_pump", "split", "air-conditioner"],
   ["radiator", "radiator", "radiator"],
   ["heater", "heater", "heat-wave"],
+  ["fuel_heater", "fuel_heater", "fire"],
 ];
 
 // Same scale as core/radiator.py: * (0) = 7 °C, 1 = 12, 2 = 16, 3 = 20, 4 = 24, 5 = 28.
@@ -61,7 +62,7 @@ function planText(t, fmt, key, plan) {
   if (plan.humidity !== undefined) parts.push(`${plan.humidity} %`);
   if (plan.percentage !== undefined) parts.push(`${plan.percentage} %`);
   if (plan.mode) parts.push(plan.mode);
-  if (!parts.length && plan.state === "on") parts.push("on");
+  if (!parts.length && plan.state === "on") parts.push(t.on_state);
   return parts.join(" · ");
 }
 
@@ -176,7 +177,15 @@ export class RoomSheet {
     const sources = state(this.hass, room.entities.heat_supply)?.attributes?.sources || {};
     const loads = Object.fromEntries(SOURCES.map(([src, dev]) => [dev, sources[src]?.load]));
     const attrs = info.control?.attributes || {};
-    const devices = DEVICES.filter(([key]) => attrs[key]);
+    // Fans have one entry per entity ("fan:<id>", "supply:<id>") and the radon suction.
+    const fans = Object.keys(attrs).filter((k) => /^(fan|supply):/.test(k))
+      .map((k) => [k, k.startsWith("supply:") ? "fan-plus" : "fan"]);
+    const devices = [...DEVICES.filter(([key]) => attrs[key]), ...fans, ...(attrs.radon_fan ? [["radon_fan", "fan-alert"]] : [])];
+    const devName = (key, d) => {
+      if (t[key]) return t[key];
+      const name = this.hass.states[d.entity_id]?.attributes?.friendly_name ?? d.entity_id;
+      return key.startsWith("supply:") ? `${t.vent_supply} ${name}` : name;
+    };
     if (devices.length) {
       out.push(
         h("div", { class: "section" },
@@ -188,7 +197,7 @@ export class RoomSheet {
               return h("button", { class: "item", onclick: () => moreInfo(this.p, d.entity_id) },
                 icon(ico),
                 h("div", { class: "txt" },
-                  h("span", {}, `${t[key]}: ${planText(t, fmt, key, d.plan)}`),
+                  h("span", {}, `${devName(key, d)}: ${planText(t, fmt, key, d.plan)}`),
                   h("span", { class: "sub" }, d.reason || ""),
                   loads[key] !== undefined && loads[key] !== null ? loadBar(t, loads[key]) : null),
                 h("span", { class: `pill ${st.cls}`, title: st.detail }, st.label));
@@ -455,6 +464,7 @@ export class RoomSheet {
         num(hp?.attributes?.electric_power) !== null ? `${fmt(num(hp.attributes.electric_power), 0, " W")} ${t.electric}` : null].filter(Boolean).join(" · "),
       radiator: t.rad_methods[a.radiator_method] ?? "",
       heater: t.measured,
+      fuel_heater: t.fuel_from_rate,
     };
     const active = present.filter(([key]) => sources[key].power);
     const cooling = total !== null && total < 0;

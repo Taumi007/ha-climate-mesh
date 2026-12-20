@@ -17,6 +17,7 @@ MODULES: tuple[str, ...] = (
     "district_heating",
     "split_ac",
     "electric_heaters",
+    "fuel_heaters",
     "radiators",
     "fans",
     "radon",
@@ -42,8 +43,13 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
             found.add("split_ac")
         if (room.get("electric_heater") or {}).get("heater"):
             found.add("electric_heaters")
+        fuel = room.get("fuel_heater") or {}
+        if fuel.get("climate") or fuel.get("fuel_rate"):
+            found.add("fuel_heaters")
         if (room.get("air") or {}).get("ventilation"):
             found.add("fans")
+        if (room.get("air") or {}).get("radon_fan"):
+            found.add("radon")
         if (room.get("sensors") or {}).get("radon"):
             found.add("radon")
     return [m for m in MODULES if m in found]

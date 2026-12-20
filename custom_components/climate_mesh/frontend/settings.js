@@ -27,19 +27,20 @@ const SYS = [
   { key: "district", icon: "heating-coil", group: "generation", module: "district_heating" },
   { key: "splits", icon: "air-conditioner", group: "generation", module: "split_ac", part: "heat_pump" },
   { key: "heaters", icon: "heat-wave", group: "generation", module: "electric_heaters", part: "electric_heater" },
+  { key: "fuel", icon: "fire", group: "generation", module: "fuel_heaters", part: "fuel_heater" },
   { key: "radiators", icon: "radiator", group: "distribution", module: "radiators", part: "radiator" },
   { key: "airing", icon: "window-open-variant", group: "ventilation" },
   { key: "fans", icon: "fan", group: "ventilation", module: "fans", part: "ventilation" },
   { key: "radon", icon: "radioactive", group: "ventilation", module: "radon" },
 ];
 const SYS_GROUPS = ["power", "generation", "distribution", "ventilation"];
-const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "radiators", "fans", "radon"];
+const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "fans", "radon"];
 const MODULE_ICON = {
-  pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave",
+  pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave", fuel_heaters: "fire",
   radiators: "radiator", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", ventilation: "fans" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", ventilation: "fans", radon_fan: "radon" };
 // Hub fields shown on a system page instead of their own category.
 const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
@@ -65,10 +66,15 @@ const PARTS = [
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },
   { key: "purifier", icon: "air-purifier", sec: "air", fields: ["purifier"], present: (d) => !!d.purifier },
-  { key: "ventilation", icon: "fan", sec: "air", fields: ["ventilation"], present: (d) => !!d.ventilation?.length },
+  { key: "fuel_heater", icon: "fire", sec: "fuel_heater", fields: ["climate", "fuel_rate", "rated_power"],
+    present: (d) => !!(d.climate || d.fuel_rate) },
+  { key: "ventilation", icon: "fan", sec: "air",
+    fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_after_run"],
+    present: (d) => !!d.ventilation?.length },
+  { key: "radon_fan", icon: "fan-alert", sec: "air", fields: ["radon_fan"], present: (d) => !!d.radon_fan },
 ];
 // Parts that can move to another room as a whole (climate_mesh/config/move_device).
-const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "humidifier", "purifier", "ventilation"]);
+const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "fuel_heater", "humidifier", "purifier", "ventilation", "radon_fan"]);
 // Fields whose entity should sit in the room's own HA area (fallbacks and
 // interior doors may belong to a neighbour on purpose).
 const AREA_SKIP = new Set(["temperature_fallbacks", "humidity_fallbacks", "doors"]);
@@ -1029,10 +1035,22 @@ export class SettingsView {
         const st = this.hass.states[id];
         return st ? this.hass.formatEntityState?.(st) ?? st.state : "–";
       };
+      const purpose = (r) => (r.data.air?.ventilation_purpose ?? ["humidity"]).map((x) => this.option("ventilation_purpose", x)).join(", ");
       table = h("table", { class: "hl-ov rad-list" },
-        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.st_fans_col), h("th", {}, t.st_now))),
-        h("tbody", {}, rooms.flatMap((r) => (r.data.air?.ventilation ?? []).map((id, i) =>
-          h("tr", {}, h("td", {}, i ? "" : link(r)), td(name(id), ""), td(state(id), ""))))));
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.st_fans_col), h("th", {}, t.st_vent_purpose), h("th", {}, t.st_now))),
+        h("tbody", {}, rooms.flatMap((r) => [
+          ...(r.data.air?.ventilation ?? []).map((id) => [id, ""]),
+          ...(r.data.air?.ventilation_supply ?? []).map((id) => [id, `${t.st_vent_supply}: `]),
+        ].map(([id, pre], i) =>
+          h("tr", {}, h("td", {}, i ? "" : link(r)), td(pre + name(id), ""), td(i ? "" : purpose(r), ""), td(state(id), ""))))));
+    } else if (p.key === "fuel_heater") {
+      table = h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hs_rated), h("th", { class: "n" }, t.st_now))),
+        h("tbody", {}, rooms.map((r) => {
+          const d = r.data.fuel_heater ?? {};
+          const src = this.hass.states[ent(r, "heat_supply")]?.attributes?.sources?.fuel_heater;
+          return h("tr", {}, h("td", {}, link(r)), td(d.rated_power ? w(Number(d.rated_power)) : "–"), td(w(src?.power ?? null)));
+        })));
     } else {
       table = h("table", { class: "hl-ov rad-list" },
         h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hs_rated), h("th", { class: "n" }, t.hs_below))),

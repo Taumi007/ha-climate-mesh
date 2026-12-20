@@ -126,6 +126,21 @@ CONF_HUMIDIFIER: Final = "humidifier"
 CONF_PURIFIER: Final = "purifier"
 CONF_VENTILATION: Final = "ventilation"
 CONF_HUMIDIFIER_WATER_LOW: Final = "humidifier_water_low"
+# Ventilation (core/ventilation.py)
+CONF_VENT_SUPPLY: Final = "ventilation_supply"  # supply fans that run with the exhaust
+CONF_VENT_PURPOSE: Final = "ventilation_purpose"  # humidity, presence, air_quality, radon
+CONF_VENT_HUMIDITY: Final = "ventilation_humidity"  # % relative humidity limit
+CONF_VENT_AFTER_RUN: Final = "ventilation_after_run"  # min after presence
+CONF_RADON_FAN: Final = "radon_fan"  # radon suction under the floor
+
+# Fuel heater (diesel or petroleum): observed as a heat source, never switched.
+SECTION_FUEL_HEATER: Final = "fuel_heater"
+CONF_FUEL_CLIMATE: Final = "climate"
+CONF_FUEL_RATE: Final = "fuel_rate"  # sensor, L/h
+CONF_FUEL_RATED: Final = "rated_power"  # W, nameplate heat output
+# Useful heat per litre of diesel: ~9.9 kWh/L lower heating value, ~90 %
+# of it reaches the room (the exhaust leaves outside).
+FUEL_HEAT_PER_LITRE: Final = 8900.0  # Wh/L
 
 SECTION_SCHEDULE: Final = "schedule"
 CONF_QUIET_START: Final = "quiet_start"

@@ -69,6 +69,7 @@ def _heat_sources(s: RoomSnapshot) -> dict[str, Any]:
         "heat_pump": (s.heat_pump_thermal_power, s.heat_pump_load),
         "radiator": (s.radiator_power, s.radiator_load),
         "heater": (s.heater_power, s.heater_load),
+        "fuel_heater": (s.fuel_heater_power, s.fuel_heater_load),
     }
     total = sum(abs(w) for w, _ in parts.values() if w)
     return {

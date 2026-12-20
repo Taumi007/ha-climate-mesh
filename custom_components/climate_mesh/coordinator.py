@@ -58,6 +58,9 @@ from .const import (
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_FEED_IN_TARIFF_ENTITY,
+    CONF_FUEL_CLIMATE,
+    CONF_FUEL_RATE,
+    CONF_FUEL_RATED,
     CONF_GRID_POWER,
     CONF_HEATER,
     CONF_HEATER_PLUG,
@@ -99,6 +102,7 @@ from .const import (
     CONF_RAD_OFFSET,
     CONF_RAD_VALVE,
     CONF_RADON,
+    CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
     CONF_ROOM_A,
@@ -109,6 +113,11 @@ from .const import (
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
+    CONF_VENT_AFTER_RUN,
+    CONF_VENT_HUMIDITY,
+    CONF_VENT_PURPOSE,
+    CONF_VENT_SUPPLY,
+    CONF_VENTILATION,
     CONF_VOC,
     CONF_WEATHER,
     CONF_WINDOWS,
@@ -133,6 +142,7 @@ from .const import (
     DOMAIN,
     EVENT_MEASUREMENT_DONE,
     EVENT_VENTILATION_REMINDER,
+    FUEL_HEAT_PER_LITRE,
     HP_KIND_COOL_ONLY,
     HUMIDIFIER_DROPLET_SECONDS,
     MANUAL_HEAD,
@@ -141,6 +151,7 @@ from .const import (
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
+    SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
     SECTION_NOTIFICATIONS,
@@ -169,6 +180,7 @@ from .core import forecast as fc
 from .core import hydraulics as hyd
 from .core import rc_model as rc
 from .core import thermostat_offset as tof
+from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
 from .core.graph import Edge, EdgeKind, RoomGraph
@@ -280,6 +292,10 @@ class RoomSnapshot:
 
     heat_supply: float | None = None
     heater_power: float | None = None  # W, electric = heat
+    # Fuel heater (diesel): heat from its fuel rate; never switched.
+    fuel_heater_power: float | None = None
+    fuel_heater_load: float | None = None
+    fuel_heater_on: bool | None = None
     # Utilisation 0..1 of each source: split output / its capacity, radiator
     # valve (share of what it gives at the current flow temperature), heater
     # power / its rating.
@@ -846,6 +862,7 @@ class ClimateMeshHub:
                     heat_pump=s.heat_pump_thermal_power,
                     heat_pump_electric=s.heat_pump_electric_power,
                     heater=s.heater_power,
+                    fuel=s.fuel_heater_power,
                     loss=loss,
                     loss_source=source,
                 )
@@ -954,6 +971,22 @@ class ClimateMeshHub:
             now = calculate(data, store.house, snap.temperature, outdoor, temps)
             snap.heat_loss = round(now.total)
             snap.heat_loss_now = now.as_dict()
+
+    def radon_through_doors(self, room_id: str, now: datetime) -> tuple[float | None, str | None]:
+        """Highest radon of a neighbour whose door to this room is open."""
+        best: tuple[float | None, str | None] = (None, None)
+        for sub in self.connections:
+            ends = (sub.data.get(CONF_ROOM_A), sub.data.get(CONF_ROOM_B))
+            contact = sub.data.get(CONF_CONTACT)
+            if room_id not in ends or not contact or not _is_on(self.hass, contact):
+                continue
+            other = self.rooms.get(ends[1] if ends[0] == room_id else ends[0])
+            if other is None:
+                continue
+            value = _float(self.hass, other.sensors.get(CONF_RADON), now)
+            if value is not None and (best[0] is None or value > best[0]):
+                best = (value, other.name)
+        return best
 
     def _open_doors(self, room_id: str) -> bool:
         """Whether a door of this room with a contact is open now."""
@@ -1477,6 +1510,9 @@ class RoomController:
         self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
         self.heater_conf: Mapping[str, Any] = data.get(SECTION_HEATER, {})
+        self.fuel_conf: Mapping[str, Any] = data.get(SECTION_FUEL_HEATER, {})
+        # Last time someone was seen, for the fan's after-run (timestamp).
+        self.last_occupied: float | None = None
         self.targets = RoomTargets()
         self.snapshot = RoomSnapshot()
         self._previous_demand = Demand.IDLE
@@ -1525,6 +1561,16 @@ class RoomController:
             if builder is None and entity_id:
                 builder = climate_calls if entity_id.startswith("climate.") else switch_calls
             if entity_id:
+                self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
+        # Fans: exhaust, supply of a pair, radon suction. On/off only.
+        for prefix, ids in (
+            ("fan", _flatten([self.air.get(CONF_VENTILATION)])),
+            ("supply", _flatten([self.air.get(CONF_VENT_SUPPLY)])),
+            ("radon_fan", _flatten([self.air.get(CONF_RADON_FAN)])),
+        ):
+            for entity_id in ids:
+                builder = fan_calls if entity_id.startswith("fan.") else switch_calls
+                key = prefix if prefix == "radon_fan" else f"{prefix}:{entity_id}"
                 self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
 
         nominal = self.radiator_conf.get(CONF_RAD_NOMINAL_POWER)
@@ -1636,6 +1682,11 @@ class RoomController:
                 self.heater_conf.get(CONF_HEATER),
                 self.heater_conf.get(CONF_HEATER_PLUG),
                 self.heater_conf.get(CONF_HEATER_POWER),
+                self.fuel_conf.get(CONF_FUEL_CLIMATE),
+                self.fuel_conf.get(CONF_FUEL_RATE),
+                self.air.get(CONF_VENTILATION),
+                self.air.get(CONF_VENT_SUPPLY),
+                self.air.get(CONF_RADON_FAN),
             ]
         )
 
@@ -1810,6 +1861,7 @@ class RoomController:
         rated = self.heater_conf.get(CONF_HEATER_RATED)
         if rated and snap.heater_power is not None:
             snap.heater_load = min(max(snap.heater_power / float(rated), 0.0), 1.0)
+        self._fuel_heater(snap, now)
 
         # --- Air quality ------------------------------------------------------
         pm25 = _float(hass, self.sensors.get(CONF_PM25), now)
@@ -1824,6 +1876,8 @@ class RoomController:
         presence = pst.state == STATE_ON if pst and pst.state in (STATE_ON, STATE_OFF) else None
         occ = occupancy.step(self.occupancy_state, now.timestamp(), co2, presence)
         snap.occupied, snap.occupancy_source = occ.occupied, occ.source
+        if snap.occupied:
+            self.last_occupied = now.timestamp()
         snap.co2_slope = None if occ.slope is None else round(occ.slope)
         snap.air_quality = air_quality.assess(
             co2=co2,
@@ -1868,6 +1922,28 @@ class RoomController:
         )
         if self.reminder.update(needed, snap.quiet_hours, now):
             self.hub.send_reminder(self)
+
+    def _fuel_heater(self, snap: RoomSnapshot, now: datetime) -> None:
+        """Heat of a fuel heater from its fuel rate (or its rating while it burns)."""
+        if not self.fuel_conf:
+            return
+        hass = self.hub.hass
+        rated = self.fuel_conf.get(CONF_FUEL_RATED)
+        state = hass.states.get(self.fuel_conf.get(CONF_FUEL_CLIMATE) or "")
+        on: bool | None = None
+        if state is not None and state.state not in ("unavailable", "unknown"):
+            action = state.attributes.get("hvac_action")
+            on = action == "heating" if action is not None else state.state in ("on", "heat")
+        rate = _float(hass, self.fuel_conf.get(CONF_FUEL_RATE), now)
+        if rate is not None:
+            snap.fuel_heater_power = max(rate, 0.0) * FUEL_HEAT_PER_LITRE
+        elif on is not None:
+            snap.fuel_heater_power = (float(rated) if rated else None) if on else 0.0
+        if snap.fuel_heater_power is not None and on is None:
+            on = snap.fuel_heater_power > 0
+        snap.fuel_heater_on = on
+        if rated and snap.fuel_heater_power is not None:
+            snap.fuel_heater_load = min(max(snap.fuel_heater_power / float(rated), 0.0), 1.0)
 
     def _humidifier_droplets(self, now: datetime) -> bool:
         """True while the humidifier runs and shortly after."""
@@ -2184,7 +2260,26 @@ class RoomController:
         if (control := self.controls.get("heater")) is not None:
             plan.update(self._plan_heater(control, demand, master_off, window))
 
-        if (control := self.controls.get("humidifier")) is not None:
+        fan_drying = self._plan_fans(plan, now, window)
+
+        if (control := self.controls.get("humidifier")) is not None and self.dehumidifier:
+            state = hass.states.get(control.entity_id)
+            attrs = state.attributes if state is not None else {}
+            dry = vent.plan_dehumidifier(
+                enabled=targets.humidity_on,
+                humidity=snap.humidity,
+                limit=self.humidity_limit,
+                window_open=window,
+                currently_on=state is not None and state.state == STATE_ON,
+                fan_drying=fan_drying,
+                min_humidity=int(attrs.get("min_humidity", 30)),
+                max_humidity_device=int(attrs.get("max_humidity", 80)),
+            )
+            plan["humidifier"] = (
+                {"state": "on" if dry.on else "off", "humidity": dry.humidity},
+                dry.reason,
+            )
+        elif (control := self.controls.get("humidifier")) is not None:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
             hum = actuation.plan_humidifier(
@@ -2257,6 +2352,79 @@ class RoomController:
             if (control := self.controls.get("heater")) is not None:
                 plan.update(self._plan_heater(control, demand, master_off, window, force=m))
         self.plan = plan
+
+    @property
+    def dehumidifier(self) -> bool:
+        """The room's humidifier entity is a dehumidifier."""
+        entity_id = self.air.get(CONF_HUMIDIFIER)
+        state = self.hub.hass.states.get(entity_id) if entity_id else None
+        return state is not None and state.attributes.get("device_class") == "dehumidifier"
+
+    @property
+    def humidity_limit(self) -> float:
+        """Highest room humidity for fans and dehumidifier, lower for cold walls."""
+        limit = float(self.air.get(CONF_VENT_HUMIDITY) or vent.DEFAULT_HUMIDITY_LIMIT)
+        return vent.effective_limit(limit, self.snapshot.max_humidity)
+
+    def _plan_fans(self, plan: dict[str, tuple[Desired, str]], now: datetime, window: bool) -> bool:
+        """Plan the room's fans; True when they run to dry the room."""
+        hass, snap, targets = self.hub.hass, self.snapshot, self.targets
+        exhaust = [k for k in self.controls if k.startswith("fan:")]
+        supply = [k for k in self.controls if k.startswith("supply:")]
+        radon, radon_from = _float(hass, self.sensors.get(CONF_RADON), now), None
+        if radon is None:
+            radon, radon_from = self.hub.radon_through_doors(self.room_id, now)
+        if "radon_fan" in self.controls:
+            cmd = vent.plan_radon_suction(radon=radon)
+            plan["radon_fan"] = ({"state": "on" if cmd.on else "off"}, cmd.reason)
+        if not exhaust:
+            return False
+        outdoor = self.hub.snapshot
+        abs_out = (
+            psychro.absolute_humidity(outdoor.outdoor_temperature, outdoor.outdoor_humidity)
+            if outdoor.outdoor_temperature is not None and outdoor.outdoor_humidity is not None
+            else None
+        )
+        heat_sp = snap.heat_setpoint or targets.effective_heat_setpoint
+        levels = snap.air_quality.by_pollutant if snap.air_quality else {}
+        air = [int(levels[p]) for p in ("co2", "voc") if p in levels]
+        purposes = self.air.get(CONF_VENT_PURPOSE) or vent.DEFAULT_PURPOSES
+        missing = []
+        for key in supply:
+            st = hass.states.get(self.controls[key].entity_id)
+            if st is None or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                missing.append(st.name if st is not None else self.controls[key].entity_id)
+        on_now = any(
+            (st := hass.states.get(self.controls[k].entity_id)) is not None and st.state == STATE_ON
+            for k in exhaust
+        )
+        after_run = self.air.get(CONF_VENT_AFTER_RUN)
+        cmd = vent.plan_fan(
+            vent.FanInputs(
+                purposes=frozenset(purposes),
+                now=now.timestamp(),
+                currently_on=on_now,
+                window_open=window,
+                humidity=snap.humidity,
+                abs_inside=snap.absolute_humidity,
+                abs_outside=abs_out,
+                humidity_limit=self.humidity_limit,
+                too_cold=snap.temperature is not None
+                and targets.mode != MasterMode.COOL
+                and snap.temperature < heat_sp - vent.COLD_MARGIN,
+                occupied=snap.occupied,
+                last_occupied=self.last_occupied,
+                after_run=float(after_run if after_run is not None else vent.DEFAULT_AFTER_RUN),
+                air_level=max(air) if air else None,
+                radon=radon,
+                radon_from=radon_from,
+                supply_missing=tuple(missing),
+            )
+        )
+        desired = {"state": "on" if cmd.on else "off"}
+        for key in exhaust + supply:
+            plan[key] = (dict(desired), cmd.reason)
+        return cmd.on and "humidity" in cmd.purposes
 
     def _plan_heater(
         self,
@@ -2459,7 +2627,12 @@ class RoomController:
         snap = self.snapshot
         parts = [
             p
-            for p in (snap.heat_pump_thermal_power, snap.radiator_power, snap.heater_power)
+            for p in (
+                snap.heat_pump_thermal_power,
+                snap.radiator_power,
+                snap.heater_power,
+                snap.fuel_heater_power,
+            )
             if p is not None
         ]
         snap.heat_supply = sum(parts) if parts else None

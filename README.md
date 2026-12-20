@@ -80,6 +80,22 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   Befeuchter läuft und 15 min danach gilt PM2.5 als wahrscheinlich
   Tröpfchen: der Luftreiniger bleibt dann auf die Nachtstufe gedrosselt, und
   Luftqualität und Lüftungserinnerung ignorieren PM2.5.
+* **Lüfter** (nur Ein/Aus), je Raum mit Zweck: *Feuchte* – über der
+  Feuchte-Grenze (Standard 60 %, niedriger wenn kalte Wände es brauchen) und
+  nur, wenn die Außenluft absolut mindestens 1 g/m³ trockener ist;
+  *Anwesenheit* – solange jemand im Raum ist plus Nachlauf (Standard 10 min);
+  *Luftqualität* – CO₂ oder VOC schlecht; *Radon* – Radon im Raum oder in
+  einem Nachbarraum, dessen Tür offen ist. Feuchte und Luftqualität warten,
+  solange der Raum mehr als 1 K unter dem Heiz-Sollwert liegt (keine
+  Wärmerückgewinnung). **Zuluft-Lüfter** laufen immer mit der Abluft; fehlt
+  einer, bleibt auch die Abluft aus (Unterdruck saugt Radon an). Eine
+  **Radon-Absaugung** läuft dauernd.
+* **Luftentfeuchter** (ein Befeuchter mit Geräteklasse *dehumidifier*): hält
+  die Feuchte-Grenze; trocknet der Lüfter mit trockenerer Außenluft, wartet
+  er, außer der Raum ist mehr als 10 % zu feucht.
+* **Diesel-/Ölheizung**: wird **nie geschaltet**, ihre Wärme (Verbrauch in
+  L/h × 8,9 kW) zählt aber zur Wärmezufuhr des Raums, zur Hausbilanz und zum
+  Lernen.
 * **Schutz**: nur Änderungen werden gesendet; Ein/Aus höchstens alle 10 min
   (offenes Fenster schaltet sofort); wer ein Gerät selbst verstellt, hat für
   60 min Vorrang.

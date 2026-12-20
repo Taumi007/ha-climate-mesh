@@ -554,8 +554,21 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
 Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.
 Tado-Offset), 10 Grundriss (Raumplan-Tab, 3D, Schnitt, Plan-Editor).
 Offen: 6 Fernwärme ECL310 (über die vorhandene ECL-Integration, s. o.),
-7 Lüftung/Radon/Luftreiniger nach Feinstaub außen, 8 Free Cooling/Markise/
-Wetterprognose, 9 PID + Autotune für Heizlüfter.
+7 Luftreiniger nach Feinstaub außen, 8 Free Cooling/Markise/
+Wetterprognose, 9 PID + Autotune für Heizlüfter (mit SigmaDelta/SlowPWM).
+
+Lüftung (0.7.0-beta.12): `core/ventilation.py` (`plan_fan`,
+`plan_radon_suction`, `plan_dehumidifier`). Raumfelder im Abschnitt `air`:
+`ventilation` (Abluft), `ventilation_supply` (Zuluft, läuft immer mit, fehlt
+sie, bleibt die Abluft aus), `ventilation_purpose` (humidity, presence,
+air_quality, radon; Standard humidity), `ventilation_humidity` (Grenze,
+Standard 60 %), `ventilation_after_run` (min), `radon_fan`. Controls je
+Entität: `fan:<id>`, `supply:<id>`, `radon_fan`. Radon ohne eigenen Sensor
+kommt aus Nachbarn mit offener Tür (`Hub.radon_through_doors`). Ein
+Befeuchter mit `device_class: dehumidifier` wird als Entfeuchter geplant.
+Diesel-/Ölheizung: Abschnitt `fuel_heater` (`climate`, `fuel_rate` L/h,
+`rated_power`), nur gelesen, kein Control – wird nie geschaltet; Wärme =
+L/h × 8900 W, in `heat_supply`, Bilanz (`fuel`) und Lernen.
 
 Vom Nutzer vorgemerkte Ideen (Personen als Wärmequelle, Vorlauf- und
 Heizkörperbewertung, Fußboden-/Deckenheizung, zentrale Wärmepumpe,

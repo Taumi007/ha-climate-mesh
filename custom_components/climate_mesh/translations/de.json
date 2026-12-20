@@ -283,13 +283,41 @@
                 "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
               }
             },
+            "fuel_heater": {
+              "name": "Diesel- oder Ölheizung",
+              "description": "Eine Standheizung, die Diesel oder Öl verbrennt. ClimateMesh rechnet ihre Wärme mit, schaltet sie aber nie.",
+              "data": {
+                "climate": "Heizung",
+                "fuel_rate": "Verbrauch",
+                "rated_power": "Nenn-Heizleistung"
+              },
+              "data_description": {
+                "climate": "Ihre Climate-Entität (oder ein Schalter / Binärsensor, der zeigt, dass sie brennt). Wird nur gelesen.",
+                "fuel_rate": "Sensor in L/h. 1 L/h Diesel ergibt etwa 8,9 kW Wärme.",
+                "rated_power": "Für die Auslastung, und als Wärme während sie brennt, wenn kein Verbrauchssensor da ist."
+              }
+            },
             "air": {
               "name": "Luft",
               "data": {
                 "humidifier": "Luftbefeuchter",
                 "purifier": "Luftreiniger",
-                "ventilation": "Lüfter",
-                "humidifier_water_low": "Befeuchter Wassermangel"
+                "ventilation": "Abluft-Lüfter",
+                "humidifier_water_low": "Befeuchter Wassermangel",
+                "ventilation_supply": "Zuluft-Lüfter",
+                "ventilation_purpose": "Lüfter laufen für",
+                "ventilation_humidity": "Feuchte-Grenze",
+                "ventilation_after_run": "Nachlauf",
+                "radon_fan": "Radon-Absaugung"
+              },
+              "data_description": {
+                "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
+                "ventilation_supply": "Lüfter, die Außenluft hereinblasen. Sie laufen mit den Abluft-Lüftern; ohne sie bleibt die Abluft aus (Unterdruck saugt Radon an).",
+                "ventilation_purpose": "Standard: Feuchte.",
+                "ventilation_humidity": "Lüfter und Luftentfeuchter halten den Raum darunter; niedriger, wenn kalte Wände es brauchen. Standard 60 %.",
+                "ventilation_after_run": "Minuten, die der Lüfter nach dem Verlassen weiterläuft. Standard 10.",
+                "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
+                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze."
               }
             },
             "schedule": {
@@ -403,13 +431,41 @@
                 "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
               }
             },
+            "fuel_heater": {
+              "name": "Diesel- oder Ölheizung",
+              "description": "Eine Standheizung, die Diesel oder Öl verbrennt. ClimateMesh rechnet ihre Wärme mit, schaltet sie aber nie.",
+              "data": {
+                "climate": "Heizung",
+                "fuel_rate": "Verbrauch",
+                "rated_power": "Nenn-Heizleistung"
+              },
+              "data_description": {
+                "climate": "Ihre Climate-Entität (oder ein Schalter / Binärsensor, der zeigt, dass sie brennt). Wird nur gelesen.",
+                "fuel_rate": "Sensor in L/h. 1 L/h Diesel ergibt etwa 8,9 kW Wärme.",
+                "rated_power": "Für die Auslastung, und als Wärme während sie brennt, wenn kein Verbrauchssensor da ist."
+              }
+            },
             "air": {
               "name": "Luft",
               "data": {
                 "humidifier": "Luftbefeuchter",
                 "purifier": "Luftreiniger",
-                "ventilation": "Lüfter",
-                "humidifier_water_low": "Befeuchter Wassermangel"
+                "ventilation": "Abluft-Lüfter",
+                "humidifier_water_low": "Befeuchter Wassermangel",
+                "ventilation_supply": "Zuluft-Lüfter",
+                "ventilation_purpose": "Lüfter laufen für",
+                "ventilation_humidity": "Feuchte-Grenze",
+                "ventilation_after_run": "Nachlauf",
+                "radon_fan": "Radon-Absaugung"
+              },
+              "data_description": {
+                "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
+                "ventilation_supply": "Lüfter, die Außenluft hereinblasen. Sie laufen mit den Abluft-Lüftern; ohne sie bleibt die Abluft aus (Unterdruck saugt Radon an).",
+                "ventilation_purpose": "Standard: Feuchte.",
+                "ventilation_humidity": "Lüfter und Luftentfeuchter halten den Raum darunter; niedriger, wenn kalte Wände es brauchen. Standard 60 %.",
+                "ventilation_after_run": "Minuten, die der Lüfter nach dem Verlassen weiterläuft. Standard 10.",
+                "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
+                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze."
               }
             },
             "schedule": {
@@ -730,9 +786,18 @@
         "district_heating": "Fernwärme",
         "split_ac": "Klimaanlagen (Split-Geräte)",
         "electric_heaters": "Elektroheizungen",
+        "fuel_heaters": "Diesel-/Ölheizungen",
         "radiators": "Heizkörper",
         "fans": "Lüfter",
         "radon": "Radon"
+      }
+    },
+    "ventilation_purpose": {
+      "options": {
+        "humidity": "Feuchte (nur bei trockenerer Außenluft)",
+        "presence": "Anwesenheit (Geruch, mit Nachlauf)",
+        "air_quality": "Luftqualität (CO₂, VOC)",
+        "radon": "Radon (auch durch offene Tür)"
       }
     }
   }

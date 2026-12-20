@@ -283,13 +283,41 @@
                 "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
               }
             },
+            "fuel_heater": {
+              "name": "Diesel or oil heater",
+              "description": "A parking heater that burns diesel or oil. ClimateMesh counts its heat but never switches it.",
+              "data": {
+                "climate": "Heater",
+                "fuel_rate": "Fuel consumption",
+                "rated_power": "Rated heat output"
+              },
+              "data_description": {
+                "climate": "Its climate entity (or a switch / binary sensor that shows it burns). Only read.",
+                "fuel_rate": "Sensor in L/h. 1 L/h of diesel gives about 8.9 kW of heat.",
+                "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
+              }
+            },
             "air": {
               "name": "Air",
               "data": {
                 "humidifier": "Humidifier",
                 "purifier": "Air purifier",
-                "ventilation": "Fans",
-                "humidifier_water_low": "Humidifier water low"
+                "ventilation": "Exhaust fans",
+                "humidifier_water_low": "Humidifier water low",
+                "ventilation_supply": "Supply fans",
+                "ventilation_purpose": "Fans run for",
+                "ventilation_humidity": "Humidity limit",
+                "ventilation_after_run": "After-run",
+                "radon_fan": "Radon suction"
+              },
+              "data_description": {
+                "ventilation": "Fans that blow air out of the room (on/off).",
+                "ventilation_supply": "Fans that blow outdoor air in. They run together with the exhaust fans; without them the exhaust stays off (underpressure pulls radon in).",
+                "ventilation_purpose": "Default: humidity.",
+                "ventilation_humidity": "Fans and a dehumidifier keep the room below this; lower when cold walls need it. Default 60 %.",
+                "ventilation_after_run": "Minutes the fan keeps running after the room is empty. Default 10.",
+                "radon_fan": "Radon suction under the floor: runs all the time.",
+                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit."
               }
             },
             "schedule": {
@@ -403,13 +431,41 @@
                 "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
               }
             },
+            "fuel_heater": {
+              "name": "Diesel or oil heater",
+              "description": "A parking heater that burns diesel or oil. ClimateMesh counts its heat but never switches it.",
+              "data": {
+                "climate": "Heater",
+                "fuel_rate": "Fuel consumption",
+                "rated_power": "Rated heat output"
+              },
+              "data_description": {
+                "climate": "Its climate entity (or a switch / binary sensor that shows it burns). Only read.",
+                "fuel_rate": "Sensor in L/h. 1 L/h of diesel gives about 8.9 kW of heat.",
+                "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
+              }
+            },
             "air": {
               "name": "Air",
               "data": {
                 "humidifier": "Humidifier",
                 "purifier": "Air purifier",
-                "ventilation": "Fans",
-                "humidifier_water_low": "Humidifier water low"
+                "ventilation": "Exhaust fans",
+                "humidifier_water_low": "Humidifier water low",
+                "ventilation_supply": "Supply fans",
+                "ventilation_purpose": "Fans run for",
+                "ventilation_humidity": "Humidity limit",
+                "ventilation_after_run": "After-run",
+                "radon_fan": "Radon suction"
+              },
+              "data_description": {
+                "ventilation": "Fans that blow air out of the room (on/off).",
+                "ventilation_supply": "Fans that blow outdoor air in. They run together with the exhaust fans; without them the exhaust stays off (underpressure pulls radon in).",
+                "ventilation_purpose": "Default: humidity.",
+                "ventilation_humidity": "Fans and a dehumidifier keep the room below this; lower when cold walls need it. Default 60 %.",
+                "ventilation_after_run": "Minutes the fan keeps running after the room is empty. Default 10.",
+                "radon_fan": "Radon suction under the floor: runs all the time.",
+                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit."
               }
             },
             "schedule": {
@@ -730,9 +786,18 @@
         "district_heating": "District heating",
         "split_ac": "Air conditioners (split units)",
         "electric_heaters": "Electric heaters",
+        "fuel_heaters": "Diesel/oil heaters",
         "radiators": "Radiators",
         "fans": "Fans (ventilation)",
         "radon": "Radon"
+      }
+    },
+    "ventilation_purpose": {
+      "options": {
+        "humidity": "Humidity (only with drier outdoor air)",
+        "presence": "Presence (smell, with after-run)",
+        "air_quality": "Air quality (CO₂, VOC)",
+        "radon": "Radon (also through an open door)"
       }
     }
   }

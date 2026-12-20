@@ -680,6 +680,7 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .src-heat_pump { background: var(--cm-accent); }
 .src-radiator { background: var(--cm-heat); }
 .src-heater { background: var(--cm-bad); }
+.src-fuel_heater { background: var(--cm-warn); }
 .swatch { flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--cm-div); }
 .item .val .share { display: block; font-size: 11px; color: var(--cm-sub); font-weight: 400; }
 .section .row h3 { margin: 0; }

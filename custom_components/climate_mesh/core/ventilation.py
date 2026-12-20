@@ -1,0 +1,219 @@
+"""Exhaust fans, supply/exhaust pairs, radon suction and dehumidifiers.
+
+Pure functions: what the room's fans (on/off only) and a dehumidifier should
+do now. The integration runs them only in active mode; in shadow mode the
+plan and its reason are shown.
+
+Fans of a room run for one or more *purposes*:
+
+humidity
+    The room is humid (relative humidity at the limit, which drops to keep
+    cold walls dry) and the outdoor air is drier in absolute terms: the fan
+    swaps wet air for dry air. When outdoor air is as wet or wetter, the fan
+    would only bring moisture in, so it waits.
+presence
+    Someone is in the room (toilet: smell), plus an after-run.
+air_quality
+    CO₂ or VOC poor.
+radon
+    Radon raised in the room, or in a neighbour whose door to this room is
+    open (an exhaust fan pulls air through that door).
+
+Humidity and air-quality runs cost heat (no heat recovery): they wait while
+the room is clearly below its heating setpoint. Presence and radon do not.
+
+A room with supply fans runs them together with its exhaust fans: never
+exhaust alone, because the underpressure pulls soil gas (radon) in through
+the floor. If a supply fan is unavailable the exhaust stays off.
+
+A dehumidifier holds the same humidity limit. While the fan dries the room
+with drier outdoor air it waits, unless the room is far too humid.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+PURPOSES: tuple[str, ...] = ("humidity", "presence", "air_quality", "radon")
+DEFAULT_PURPOSES: tuple[str, ...] = ("humidity",)
+
+DEFAULT_HUMIDITY_LIMIT = 60.0  # % relative humidity
+MIN_HUMIDITY_LIMIT = 40.0  # the wall limit never drives the fan below this
+HUMIDITY_BAND = 5.0  # % below the limit before a running fan stops
+ABS_START = 1.0  # g/m³ drier outside to start
+ABS_STOP = 0.5  # g/m³ drier outside to keep running
+DEFAULT_AFTER_RUN = 10.0  # min after presence
+COLD_MARGIN = 1.0  # K below the heating setpoint: no humidity or air-quality run
+RADON_START = 200.0  # Bq/m³ (moderate)
+RADON_STOP = 100.0  # Bq/m³ (good)
+DEHUMIDIFY_OVERRIDE = 10.0  # % above the limit: the dehumidifier helps the fan
+
+
+@dataclass(slots=True, frozen=True)
+class FanCommand:
+    on: bool
+    reason: str = ""
+    purposes: tuple[str, ...] = ()
+
+
+@dataclass(slots=True)
+class FanInputs:
+    purposes: frozenset[str] = frozenset(DEFAULT_PURPOSES)
+    now: float = 0.0  # s
+    currently_on: bool = False
+    window_open: bool = False
+    # Humidity
+    humidity: float | None = None  # % relative, room
+    abs_inside: float | None = None  # g/m³
+    abs_outside: float | None = None  # g/m³
+    humidity_limit: float = DEFAULT_HUMIDITY_LIMIT  # effective (walls included)
+    # Heat: room clearly below its heating setpoint
+    too_cold: bool = False
+    # Presence
+    occupied: bool | None = None
+    last_occupied: float | None = None  # s, last time someone was seen
+    after_run: float = DEFAULT_AFTER_RUN  # min
+    # Air quality: worst CO₂/VOC level 0..3
+    air_level: int | None = None
+    # Radon in Bq/m³; ``radon_from`` names the neighbour it was read in
+    radon: float | None = None
+    radon_from: str | None = None
+    # Supply fans of a pair that cannot run (names)
+    supply_missing: tuple[str, ...] = field(default_factory=tuple)
+
+
+def effective_limit(limit: float, wall_limit: float | None) -> float:
+    """The humidity limit, lower when cold walls need it, never below 40 %."""
+    if wall_limit is not None and wall_limit < limit:
+        return max(wall_limit, MIN_HUMIDITY_LIMIT)
+    return limit
+
+
+def _humidity(inp: FanInputs) -> tuple[bool, str]:
+    if inp.humidity is None:
+        return False, "humidity unknown"
+    limit = inp.humidity_limit
+    wet = inp.humidity >= limit or (inp.currently_on and inp.humidity > limit - HUMIDITY_BAND)
+    if not wet:
+        return False, ""
+    if inp.abs_inside is None or inp.abs_outside is None:
+        return False, f"humidity {inp.humidity:.0f} % but outdoor humidity unknown"
+    diff = inp.abs_inside - inp.abs_outside
+    drier = diff >= ABS_START or (inp.currently_on and diff >= ABS_STOP)
+    if not drier:
+        return False, (
+            f"humidity {inp.humidity:.0f} % (limit {limit:.0f} %) but outdoor air "
+            f"not drier ({diff:+.1f} g/m³)"
+        )
+    if inp.too_cold:
+        return False, f"humidity {inp.humidity:.0f} % but the room is too cold to air"
+    return True, (
+        f"humidity {inp.humidity:.0f} % (limit {limit:.0f} %), outdoor air {diff:.1f} g/m³ drier"
+    )
+
+
+def _presence(inp: FanInputs) -> tuple[bool, str]:
+    if inp.occupied:
+        return True, "someone in the room"
+    if inp.last_occupied is not None:
+        left = inp.after_run * 60 - (inp.now - inp.last_occupied)
+        if left > 0:
+            return True, f"after-run, {max(left / 60, 1):.0f} min left"
+    return False, ""
+
+
+def _air_quality(inp: FanInputs) -> tuple[bool, str]:
+    if inp.air_level is None:
+        return False, ""
+    if inp.air_level >= 2 or (inp.currently_on and inp.air_level >= 1):
+        if inp.too_cold:
+            return False, "air quality poor but the room is too cold to air"
+        return True, "air quality poor"
+    return False, ""
+
+
+def _radon(inp: FanInputs) -> tuple[bool, str]:
+    if inp.radon is None:
+        return False, ""
+    where = f" in {inp.radon_from} (door open)" if inp.radon_from else ""
+    if inp.radon >= RADON_START or (inp.currently_on and inp.radon > RADON_STOP):
+        return True, f"radon {inp.radon:.0f} Bq/m³{where}"
+    return False, ""
+
+
+_CHECKS = {
+    "radon": _radon,
+    "presence": _presence,
+    "humidity": _humidity,
+    "air_quality": _air_quality,
+}
+
+
+def plan_fan(inp: FanInputs) -> FanCommand:
+    """On or off for the room's exhaust (and supply) fans."""
+    if inp.window_open:
+        return FanCommand(False, "window open")
+    wants: list[str] = []
+    reasons: list[str] = []
+    notes: list[str] = []
+    for purpose in PURPOSES:
+        if purpose not in inp.purposes:
+            continue
+        on, text = _CHECKS[purpose](inp)
+        if on:
+            wants.append(purpose)
+            reasons.append(text)
+        elif text:
+            notes.append(text)
+    if not wants:
+        return FanCommand(False, "; ".join(notes) or "nothing to air")
+    if inp.supply_missing:
+        names = ", ".join(inp.supply_missing)
+        return FanCommand(False, f"supply fan {names} unavailable: never exhaust alone")
+    return FanCommand(True, "; ".join(reasons), tuple(wants))
+
+
+def plan_radon_suction(*, radon: float | None) -> FanCommand:
+    """Radon suction under the floor runs all the time."""
+    if radon is None:
+        return FanCommand(True, "radon suction runs continuously", ("radon",))
+    return FanCommand(True, f"radon suction runs continuously ({radon:.0f} Bq/m³)", ("radon",))
+
+
+@dataclass(slots=True, frozen=True)
+class DehumidifierCommand:
+    on: bool
+    humidity: int | None = None
+    reason: str = ""
+
+
+def plan_dehumidifier(
+    *,
+    enabled: bool,
+    humidity: float | None,
+    limit: float,
+    window_open: bool,
+    currently_on: bool,
+    fan_drying: bool = False,
+    min_humidity: int = 30,
+    max_humidity_device: int = 80,
+) -> DehumidifierCommand:
+    """Keep the room below the humidity limit (mould)."""
+    if not enabled:
+        return DehumidifierCommand(False, reason="hygrostat off")
+    if window_open:
+        return DehumidifierCommand(False, reason="window open")
+    if humidity is None:
+        return DehumidifierCommand(False, reason="humidity unknown")
+    stop = limit - HUMIDITY_BAND
+    setpoint = int(min(max(round(stop), min_humidity), max_humidity_device))
+    wet = humidity >= limit or (currently_on and humidity > stop)
+    if not wet:
+        return DehumidifierCommand(
+            False, reason=f"dry enough ({humidity:.0f} %, limit {limit:.0f} %)"
+        )
+    if fan_drying and humidity < limit + DEHUMIDIFY_OVERRIDE:
+        return DehumidifierCommand(False, reason="the fan dries the room with drier outdoor air")
+    return DehumidifierCommand(
+        True, setpoint, f"dehumidifying ({humidity:.0f} %, limit {limit:.0f} %)"
+    )

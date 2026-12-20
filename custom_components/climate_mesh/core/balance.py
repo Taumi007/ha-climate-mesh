@@ -6,7 +6,8 @@ Sources:
   of the pipes), else the sum of the radiators' modelled output;
 * splits: heat given to the rooms and the electricity they draw for it
   (heat while cooling is listed apart, it is taken out of the house);
-* electric heaters: their power is their heat.
+* electric heaters: their power is their heat;
+* fuel heaters (diesel): heat from their fuel use.
 
 The loss is the sum of the rooms' heat loss to outside at the current
 outdoor temperature: from the learned room model where there is one, else
@@ -29,7 +30,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 WINDOW = 3600.0  # s averaged over
-TOTALS = ("district", "radiators", "heat", "cooling", "electric", "heaters", "loss")
+TOTALS = ("district", "radiators", "heat", "cooling", "electric", "heaters", "fuel", "loss")
 
 
 @dataclass(slots=True)
@@ -39,6 +40,7 @@ class RoomHeat:
     heat_pump: float | None = None  # W thermal, negative while cooling
     heat_pump_electric: float | None = None  # W
     heater: float | None = None  # W
+    fuel: float | None = None  # W, fuel heater
     loss: float | None = None  # W to outside now
     loss_source: str | None = None  # "learned" or "calculated"
 
@@ -100,6 +102,7 @@ def balance(
         "cooling": _sum(min(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None),
         "electric": _sum(r.heat_pump_electric for r in rooms),
         "heaters": _sum(r.heater for r in rooms),
+        "fuel": _sum(r.fuel for r in rooms),
         "loss": _sum(r.loss for r in rooms),
     }
     covered = 0.0
@@ -109,8 +112,9 @@ def balance(
     district, radiators = totals["district"], totals["radiators"]
     heat, cooling = totals["heat"], totals["cooling"]
     electric, heaters, loss = totals["electric"], totals["heaters"], totals["loss"]
-    supply = _sum([district, heat, heaters])
-    now_supply = _sum([current["district"], current["heat"], current["heaters"]])
+    fuel = totals["fuel"]
+    supply = _sum([district, heat, heaters, fuel])
+    now_supply = _sum([current["district"], current["heat"], current["heaters"], current["fuel"]])
     now_net = (
         None
         if now_supply is None or current["loss"] is None
@@ -150,6 +154,7 @@ def balance(
             "cop": round(heat / electric, 2) if heat and electric else None,
         },
         "heater": {"power": _r(heaters)},
+        "fuel": {"power": _r(fuel)},
         "supply": _r(supply),
         "loss": _r(loss),
         "balance": _r(net),
