@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0-beta.13
+
+- **Lüfter-Timer:** Aktion `climate_mesh.fan_timer` (Lüfter, Dauer in min,
+  0 = Stopp; `toggle` für Taster: ein laufender Timer endet). Der Timer
+  lässt alle Lüfter des Raums laufen, auch bei offenem Fenster; nur ein
+  fehlender Zuluft-Lüfter hält die Abluft weiter aus. Im Raum-Sheet Knöpfe
+  15/30/60 min und Stopp.
+- **Zweck „Intervall“:** feste Laufzeit alle paar Stunden (Standard alle 2 h
+  für 15 min), z. B. für den Luftwechsel im Keller.
+- Lüfter schalten ohne die 10-min-Sperre (kein Kompressor zu schützen).
+
 ## 0.7.0-beta.12
 
 Lüftung und Diesel-Heizung:

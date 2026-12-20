@@ -201,7 +201,8 @@ export class RoomSheet {
                   h("span", { class: "sub" }, d.reason || ""),
                   loads[key] !== undefined && loads[key] !== null ? loadBar(t, loads[key]) : null),
                 h("span", { class: `pill ${st.cls}`, title: st.detail }, st.label));
-            }))),
+            })),
+          fans.length ? this.fanTimer(attrs, fans[0][0].slice(fans[0][0].indexOf(":") + 1)) : null),
       );
     }
 
@@ -605,6 +606,18 @@ export class RoomSheet {
     await this.call("climate", "set_temperature", data);
     delete this.pending[room.id];
     this.p.renderSheet();
+  }
+
+  // Fan timer: run the room's fans for a while (climate_mesh.fan_timer).
+  fanTimer(attrs, fanId) {
+    const t = this.p.t;
+    const until = attrs.fan_timer_until ? new Date(attrs.fan_timer_until) : null;
+    const left = until ? Math.max(1, Math.round((until - Date.now()) / 60000)) : null;
+    const run = (minutes) => this.call("climate_mesh", "fan_timer", { entity_id: fanId, duration: minutes });
+    return h("div", { class: "chips fan-timer" },
+      h("span", { class: "sub" }, left ? t.fan_timer_left(left) : t.fan_timer),
+      [15, 30, 60].map((m) => h("button", { class: "chip", onclick: () => run(m) }, `${m} min`)),
+      left ? h("button", { class: "chip", onclick: () => run(0) }, t.fan_timer_stop) : null);
   }
 
   async call(domain, service, data) {

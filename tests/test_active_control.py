@@ -745,3 +745,32 @@ async def test_fan_pair_radon_and_fuel_heater(
     assert attrs["fan:fan.cellar_exhaust"]["plan"] == {"state": "off"}
     assert "never exhaust alone" in attrs["fan:fan.cellar_exhaust"]["reason"]
     assert _sent(services, "fan.cellar_exhaust")["fan.turn_off"] == {}
+
+
+async def test_fan_timer_action(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("fan.toilet", "off")
+    await _setup(hass, extra={"air": {"ventilation": ["fan.toilet"]}})
+    services = _mock_services(hass)
+    await _activate(hass)
+    assert not _sent(services, "fan.toilet")
+
+    await hass.services.async_call(
+        "climate_mesh", "fan_timer", {"entity_id": "fan.toilet", "duration": 20}, blocking=True
+    )
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.toilet"]["plan"] == {"state": "on"}
+    assert attrs["fan_timer_until"] is not None
+    assert _sent(services, "fan.toilet") == {"fan.turn_on": {}}
+
+    # A button toggles: a running timer stops, the fan goes off at once
+    hass.states.async_set("fan.toilet", "on")
+    await hass.services.async_call(
+        "climate_mesh", "fan_timer", {"entity_id": "fan.toilet", "toggle": True}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("select.schlafzimmer_control").attributes["fan_timer_until"] is None
+    assert _sent(services, "fan.toilet")["fan.turn_off"] == {}

@@ -93,3 +93,20 @@ def test_dehumidifier() -> None:
     assert not v.plan_dehumidifier(humidity=65.0, fan_drying=True, **kw).on
     assert v.plan_dehumidifier(humidity=72.0, fan_drying=True, **kw).on
     assert not v.plan_dehumidifier(humidity=65.0, **{**kw, "enabled": False}).on
+
+
+def test_timer_runs_whatever_else() -> None:
+    cmd = v.plan_fan(_inp(humidity=30.0, window_open=True, timer_until=1600.0, now=1000.0))
+    assert cmd.on and cmd.purposes == ("timer",) and "10 min left" in cmd.reason
+    assert not v.plan_fan(_inp(humidity=30.0, timer_until=900.0, now=1000.0)).on
+    # Never exhaust alone, not even on a timer
+    assert not v.plan_fan(_inp(timer_until=1600.0, now=1000.0, supply_missing=("Zuluft",))).on
+
+
+def test_interval_runs() -> None:
+    p = frozenset({"interval"})
+    # 02:05 with 2 h / 15 min: running, 10 min left; 02:20: off
+    on = v.plan_fan(_inp(purposes=p, local_seconds=2 * 3600 + 300))
+    assert on.on and "10 min left" in on.reason
+    assert not v.plan_fan(_inp(purposes=p, local_seconds=2 * 3600 + 1200)).on
+    assert not v.plan_fan(_inp(purposes=p, local_seconds=3 * 3600 + 60)).on

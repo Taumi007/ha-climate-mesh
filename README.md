@@ -89,7 +89,11 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   solange der Raum mehr als 1 K unter dem Heiz-Sollwert liegt (keine
   Wärmerückgewinnung). **Zuluft-Lüfter** laufen immer mit der Abluft; fehlt
   einer, bleibt auch die Abluft aus (Unterdruck saugt Radon an). Eine
-  **Radon-Absaugung** läuft dauernd.
+  **Radon-Absaugung** läuft dauernd. *Intervall*: feste Laufzeit alle paar
+  Stunden (Standard 2 h / 15 min). **Timer**: Aktion
+  `climate_mesh.fan_timer` (`entity_id` eines Lüfters, `duration` in min,
+  `toggle: true` für einen Taster) oder die Knöpfe im Raum-Sheet – alle
+  Lüfter des Raums laufen so lange, auch bei offenem Fenster.
 * **Luftentfeuchter** (ein Befeuchter mit Geräteklasse *dehumidifier*): hält
   die Feuchte-Grenze; trocknet der Lüfter mit trockenerer Außenluft, wartet
   er, außer der Raum ist mehr als 10 % zu feucht.

@@ -14,6 +14,7 @@ from .const import CONF_AREA, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
 from .entity import hub_device_fields
 from .panel import async_register_panel, async_remove_panel
+from .services import async_register_services
 from .websocket import async_register_commands
 from .ws_config import async_register_config_commands
 from .ws_heat_load import async_register_heat_load_commands
@@ -36,6 +37,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_commands(hass)
     async_register_config_commands(hass)
     async_register_heat_load_commands(hass)
+    async_register_services(hass)
     return True
 
 

@@ -308,7 +308,9 @@
                 "ventilation_purpose": "Fans run for",
                 "ventilation_humidity": "Humidity limit",
                 "ventilation_after_run": "After-run",
-                "radon_fan": "Radon suction"
+                "radon_fan": "Radon suction",
+                "ventilation_interval": "Interval",
+                "ventilation_interval_run": "Run per interval"
               },
               "data_description": {
                 "ventilation": "Fans that blow air out of the room (on/off).",
@@ -317,7 +319,9 @@
                 "ventilation_humidity": "Fans and a dehumidifier keep the room below this; lower when cold walls need it. Default 60 %.",
                 "ventilation_after_run": "Minutes the fan keeps running after the room is empty. Default 10.",
                 "radon_fan": "Radon suction under the floor: runs all the time.",
-                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit."
+                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit.",
+                "ventilation_interval": "Hours between interval runs, counted from midnight. Default 2 h.",
+                "ventilation_interval_run": "Minutes per interval run. Default 15."
               }
             },
             "schedule": {
@@ -456,7 +460,9 @@
                 "ventilation_purpose": "Fans run for",
                 "ventilation_humidity": "Humidity limit",
                 "ventilation_after_run": "After-run",
-                "radon_fan": "Radon suction"
+                "radon_fan": "Radon suction",
+                "ventilation_interval": "Interval",
+                "ventilation_interval_run": "Run per interval"
               },
               "data_description": {
                 "ventilation": "Fans that blow air out of the room (on/off).",
@@ -465,7 +471,9 @@
                 "ventilation_humidity": "Fans and a dehumidifier keep the room below this; lower when cold walls need it. Default 60 %.",
                 "ventilation_after_run": "Minutes the fan keeps running after the room is empty. Default 10.",
                 "radon_fan": "Radon suction under the floor: runs all the time.",
-                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit."
+                "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit.",
+                "ventilation_interval": "Hours between interval runs, counted from midnight. Default 2 h.",
+                "ventilation_interval_run": "Minutes per interval run. Default 15."
               }
             },
             "schedule": {
@@ -797,8 +805,34 @@
         "humidity": "Humidity (only with drier outdoor air)",
         "presence": "Presence (smell, with after-run)",
         "air_quality": "Air quality (CO₂, VOC)",
-        "radon": "Radon (also through an open door)"
+        "radon": "Radon (also through an open door)",
+        "interval": "Interval (fixed run every few hours)"
       }
+    }
+  },
+  "services": {
+    "fan_timer": {
+      "name": "Fan timer",
+      "description": "Runs the fans of the room (exhaust and supply together) for a while, whatever else the plan says. Only in active mode.",
+      "fields": {
+        "entity_id": {
+          "name": "Fans",
+          "description": "A fan of the room; all fans of that room run."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes; 0 stops the timer."
+        },
+        "toggle": {
+          "name": "Toggle",
+          "description": "Stop a running timer instead of restarting it (for a button)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_fan_room": {
+      "message": "None of these fans belongs to a ClimateMesh room."
     }
   }
 }

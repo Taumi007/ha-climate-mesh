@@ -18,6 +18,11 @@ air_quality
 radon
     Radon raised in the room, or in a neighbour whose door to this room is
     open (an exhaust fan pulls air through that door).
+interval
+    A fixed run every few hours (basic air exchange of a cellar).
+
+A timer (an action, a button or the panel) runs the fans for a while,
+whatever else says; only a missing supply fan still keeps them off.
 
 Humidity and air-quality runs cost heat (no heat recovery): they wait while
 the room is clearly below its heating setpoint. Presence and radon do not.
@@ -34,7 +39,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-PURPOSES: tuple[str, ...] = ("humidity", "presence", "air_quality", "radon")
+PURPOSES: tuple[str, ...] = ("humidity", "presence", "air_quality", "radon", "interval")
 DEFAULT_PURPOSES: tuple[str, ...] = ("humidity",)
 
 DEFAULT_HUMIDITY_LIMIT = 60.0  # % relative humidity
@@ -47,6 +52,9 @@ COLD_MARGIN = 1.0  # K below the heating setpoint: no humidity or air-quality ru
 RADON_START = 200.0  # Bq/m³ (moderate)
 RADON_STOP = 100.0  # Bq/m³ (good)
 DEHUMIDIFY_OVERRIDE = 10.0  # % above the limit: the dehumidifier helps the fan
+DEFAULT_INTERVAL = 2.0  # h between interval runs
+DEFAULT_INTERVAL_RUN = 15.0  # min per interval run
+DEFAULT_TIMER = 15.0  # min of a timer run
 
 
 @dataclass(slots=True, frozen=True)
@@ -80,6 +88,12 @@ class FanInputs:
     radon_from: str | None = None
     # Supply fans of a pair that cannot run (names)
     supply_missing: tuple[str, ...] = field(default_factory=tuple)
+    # Timer: runs until this time (s)
+    timer_until: float | None = None
+    # Interval: seconds since local midnight, hours between runs, minutes per run
+    local_seconds: float | None = None
+    interval: float = DEFAULT_INTERVAL
+    interval_run: float = DEFAULT_INTERVAL_RUN
 
 
 def effective_limit(limit: float, wall_limit: float | None) -> float:
@@ -141,16 +155,34 @@ def _radon(inp: FanInputs) -> tuple[bool, str]:
     return False, ""
 
 
+def _interval(inp: FanInputs) -> tuple[bool, str]:
+    if inp.local_seconds is None or inp.interval <= 0:
+        return False, ""
+    period = inp.interval * 3600
+    into = inp.local_seconds % period
+    if into < inp.interval_run * 60:
+        left = inp.interval_run * 60 - into
+        return True, f"interval run, {max(left / 60, 1):.0f} min left"
+    return False, ""
+
+
 _CHECKS = {
     "radon": _radon,
     "presence": _presence,
     "humidity": _humidity,
     "air_quality": _air_quality,
+    "interval": _interval,
 }
 
 
 def plan_fan(inp: FanInputs) -> FanCommand:
     """On or off for the room's exhaust (and supply) fans."""
+    if inp.timer_until is not None and inp.now < inp.timer_until:
+        if inp.supply_missing:
+            names = ", ".join(inp.supply_missing)
+            return FanCommand(False, f"supply fan {names} unavailable: never exhaust alone")
+        left = (inp.timer_until - inp.now) / 60
+        return FanCommand(True, f"timer, {max(left, 1):.0f} min left", ("timer",))
     if inp.window_open:
         return FanCommand(False, "window open")
     wants: list[str] = []

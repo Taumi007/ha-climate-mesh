@@ -1,0 +1,23 @@
+fan_timer:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain:
+            - fan
+            - switch
+          multiple: true
+    duration:
+      default: 15
+      selector:
+        number:
+          min: 0
+          max: 1440
+          step: 1
+          unit_of_measurement: min
+          mode: box
+    toggle:
+      default: false
+      selector:
+        boolean:

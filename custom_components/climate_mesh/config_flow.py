@@ -97,6 +97,8 @@ from .const import (
     CONF_TRANSFER,
     CONF_VENT_AFTER_RUN,
     CONF_VENT_HUMIDITY,
+    CONF_VENT_INTERVAL,
+    CONF_VENT_INTERVAL_RUN,
     CONF_VENT_PURPOSE,
     CONF_VENT_SUPPLY,
     CONF_VENTILATION,
@@ -557,6 +559,8 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 ),
                 _opt(CONF_VENT_HUMIDITY, air): _number(40, 90, 1, "%"),
                 _opt(CONF_VENT_AFTER_RUN, air): _number(0, 120, 1, "min"),
+                _opt(CONF_VENT_INTERVAL, air): _number(0.5, 24, 0.5, "h"),
+                _opt(CONF_VENT_INTERVAL_RUN, air): _number(1, 120, 1, "min"),
                 _opt(CONF_RADON_FAN, air): _entity(["fan", "switch"]),
             }
         ),

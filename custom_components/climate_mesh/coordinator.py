@@ -115,6 +115,8 @@ from .const import (
     CONF_TRANSFER,
     CONF_VENT_AFTER_RUN,
     CONF_VENT_HUMIDITY,
+    CONF_VENT_INTERVAL,
+    CONF_VENT_INTERVAL_RUN,
     CONF_VENT_PURPOSE,
     CONF_VENT_SUPPLY,
     CONF_VENTILATION,
@@ -1513,6 +1515,8 @@ class RoomController:
         self.fuel_conf: Mapping[str, Any] = data.get(SECTION_FUEL_HEATER, {})
         # Last time someone was seen, for the fan's after-run (timestamp).
         self.last_occupied: float | None = None
+        # Fan timer (action, button, panel): the fans run until then (timestamp).
+        self.fan_timer_until: float | None = None
         self.targets = RoomTargets()
         self.snapshot = RoomSnapshot()
         self._previous_demand = Demand.IDLE
@@ -2399,6 +2403,9 @@ class RoomController:
             for k in exhaust
         )
         after_run = self.air.get(CONF_VENT_AFTER_RUN)
+        local = dt_util.as_local(now)
+        interval = self.air.get(CONF_VENT_INTERVAL)
+        interval_run = self.air.get(CONF_VENT_INTERVAL_RUN)
         cmd = vent.plan_fan(
             vent.FanInputs(
                 purposes=frozenset(purposes),
@@ -2419,12 +2426,33 @@ class RoomController:
                 radon=radon,
                 radon_from=radon_from,
                 supply_missing=tuple(missing),
+                timer_until=self.fan_timer_until,
+                local_seconds=local.hour * 3600 + local.minute * 60 + local.second,
+                interval=float(interval if interval is not None else vent.DEFAULT_INTERVAL),
+                interval_run=float(
+                    interval_run if interval_run is not None else vent.DEFAULT_INTERVAL_RUN
+                ),
             )
         )
         desired = {"state": "on" if cmd.on else "off"}
         for key in exhaust + supply:
             plan[key] = (dict(desired), cmd.reason)
         return cmd.on and "humidity" in cmd.purposes
+
+    @property
+    def has_fans(self) -> bool:
+        return any(k.startswith("fan:") for k in self.controls)
+
+    @callback
+    def start_fan_timer(self, minutes: float, *, toggle: bool = False) -> None:
+        """Run the room's fans for ``minutes`` (0 stops); ``toggle`` stops a running timer."""
+        now = dt_util.utcnow().timestamp()
+        running = self.fan_timer_until is not None and self.fan_timer_until > now
+        if minutes <= 0 or (toggle and running):
+            self.fan_timer_until = None
+        else:
+            self.fan_timer_until = now + minutes * 60
+        self.hub.async_evaluate()
 
     def _plan_heater(
         self,
@@ -2621,7 +2649,10 @@ class RoomController:
         snap = self.snapshot
         urgent = snap.window_open or snap.exterior_door_open or self.targets.mode == MasterMode.OFF
         for key, (desired, _reason) in self.plan.items():
-            self.controls[key].apply(desired, now, urgent=urgent)
+            # On/off fans have no compressor to protect: a timer or button
+            # switches them at once.
+            fan = key.startswith(("fan:", "supply:")) or key == "radon_fan"
+            self.controls[key].apply(desired, now, urgent=urgent or fan)
 
     def finish_heat_supply(self) -> None:
         snap = self.snapshot

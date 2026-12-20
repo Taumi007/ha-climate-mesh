@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from . import ClimateMeshConfigEntry
 from .const import CONTROL_MODES, CONTROL_SHADOW
@@ -51,6 +52,13 @@ class ControlModeSelect(RoomEntity, SelectEntity, RestoreEntity):
                 "reason": reason,
                 "status": control.status if self.room.control_mode != CONTROL_SHADOW else "shadow",
             }
+        if self.room.has_fans:
+            until = self.room.fan_timer_until
+            attrs["fan_timer_until"] = (
+                dt_util.utc_from_timestamp(until).isoformat()
+                if until is not None and until > dt_util.utcnow().timestamp()
+                else None
+            )
         if "split" in self.room.controls:
             attrs["split_setpoint_trim"] = round(self.room.split_trim, 2)
         return attrs

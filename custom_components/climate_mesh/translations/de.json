@@ -308,7 +308,9 @@
                 "ventilation_purpose": "Lüfter laufen für",
                 "ventilation_humidity": "Feuchte-Grenze",
                 "ventilation_after_run": "Nachlauf",
-                "radon_fan": "Radon-Absaugung"
+                "radon_fan": "Radon-Absaugung",
+                "ventilation_interval": "Intervall",
+                "ventilation_interval_run": "Laufzeit je Intervall"
               },
               "data_description": {
                 "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
@@ -317,7 +319,9 @@
                 "ventilation_humidity": "Lüfter und Luftentfeuchter halten den Raum darunter; niedriger, wenn kalte Wände es brauchen. Standard 60 %.",
                 "ventilation_after_run": "Minuten, die der Lüfter nach dem Verlassen weiterläuft. Standard 10.",
                 "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
-                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze."
+                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze.",
+                "ventilation_interval": "Stunden zwischen den Intervall-Läufen, ab Mitternacht gezählt. Standard 2 h.",
+                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15."
               }
             },
             "schedule": {
@@ -456,7 +460,9 @@
                 "ventilation_purpose": "Lüfter laufen für",
                 "ventilation_humidity": "Feuchte-Grenze",
                 "ventilation_after_run": "Nachlauf",
-                "radon_fan": "Radon-Absaugung"
+                "radon_fan": "Radon-Absaugung",
+                "ventilation_interval": "Intervall",
+                "ventilation_interval_run": "Laufzeit je Intervall"
               },
               "data_description": {
                 "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
@@ -465,7 +471,9 @@
                 "ventilation_humidity": "Lüfter und Luftentfeuchter halten den Raum darunter; niedriger, wenn kalte Wände es brauchen. Standard 60 %.",
                 "ventilation_after_run": "Minuten, die der Lüfter nach dem Verlassen weiterläuft. Standard 10.",
                 "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
-                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze."
+                "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze.",
+                "ventilation_interval": "Stunden zwischen den Intervall-Läufen, ab Mitternacht gezählt. Standard 2 h.",
+                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15."
               }
             },
             "schedule": {
@@ -797,8 +805,34 @@
         "humidity": "Feuchte (nur bei trockenerer Außenluft)",
         "presence": "Anwesenheit (Geruch, mit Nachlauf)",
         "air_quality": "Luftqualität (CO₂, VOC)",
-        "radon": "Radon (auch durch offene Tür)"
+        "radon": "Radon (auch durch offene Tür)",
+        "interval": "Intervall (feste Laufzeit alle paar Stunden)"
       }
+    }
+  },
+  "services": {
+    "fan_timer": {
+      "name": "Lüfter-Timer",
+      "description": "Lässt die Lüfter des Raums (Abluft und Zuluft gemeinsam) eine Zeit lang laufen, egal was der Plan sagt. Nur im Modus Aktiv.",
+      "fields": {
+        "entity_id": {
+          "name": "Lüfter",
+          "description": "Ein Lüfter des Raums; alle Lüfter dieses Raums laufen."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Minuten; 0 beendet den Timer."
+        },
+        "toggle": {
+          "name": "Umschalten",
+          "description": "Einen laufenden Timer beenden statt neu starten (für einen Taster)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_fan_room": {
+      "message": "Keiner dieser Lüfter gehört zu einem ClimateMesh-Raum."
     }
   }
 }
