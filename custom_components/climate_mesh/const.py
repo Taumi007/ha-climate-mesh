@@ -158,6 +158,8 @@ CONF_QUIET_END: Final = "quiet_end"
 CONF_SCHEDULE_ENTITY: Final = "schedule_entity"
 CONF_SETBACK_PRESET: Final = "setback_preset"
 SETBACK_PRESETS: Final = ("eco", "sleep", "away")
+CONF_PREHEAT: Final = "preheat"  # start the next warmer block early (default on)
+CONF_PREHEAT_MAX: Final = "preheat_max"  # h, longest lead
 
 # --- Defaults -----------------------------------------------------------------
 DEFAULT_ELECTRICITY_PRICE: Final = 0.30

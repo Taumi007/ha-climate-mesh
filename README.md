@@ -134,6 +134,12 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
   source: radiator     # bevorzugte Wärmequelle (heat_pump oder radiator)
   ```
   Ein von Hand gewähltes Preset gilt bis zum nächsten Wechsel des Zeitplans.
+* **Vorheizen**: Wird der nächste Block wärmer, beginnt ClimateMesh ihn so
+  früh, dass der Raum rechtzeitig warm ist: Abstand zum Ziel ÷ gelernte
+  Aufheizgeschwindigkeit (je 5-K-Band der Außentemperatur, aus der
+  Vorhersage für die Schaltzeit) + 15 min, höchstens 3 h (je Raum unter
+  *Erweitert* einstellbar oder abschaltbar). Gilt für Wochenpläne und
+  Zeitplan-Helfer.
 * **PV-Bonus**: Wird mehr als die Schwelle eingespeist, heizt die Klima um den
   Bonus wärmer (oder kühlt kälter) – das Gebäude speichert den eigenen Strom.
 * **Niedertarif**: Preis, Uhrzeit und Monate (z. B. Sommer-Nachmittag); oder

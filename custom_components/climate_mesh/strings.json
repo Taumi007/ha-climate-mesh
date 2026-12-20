@@ -352,11 +352,15 @@
                 "quiet_start": "Quiet hours start",
                 "quiet_end": "Quiet hours end",
                 "schedule_entity": "Schedule",
-                "setback_preset": "Preset outside the schedule"
+                "setback_preset": "Preset outside the schedule",
+                "preheat": "Preheat",
+                "preheat_max": "Longest preheat"
               },
               "data_description": {
                 "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper.",
-                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator)."
+                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator).",
+                "preheat": "Start the next warmer schedule block early enough for the room to be warm in time (learned warm-up speed, outdoor temperature from the forecast).",
+                "preheat_max": "At most this many hours ahead. Default 3 h."
               }
             }
           }
@@ -506,11 +510,15 @@
                 "quiet_start": "Quiet hours start",
                 "quiet_end": "Quiet hours end",
                 "schedule_entity": "Schedule",
-                "setback_preset": "Preset outside the schedule"
+                "setback_preset": "Preset outside the schedule",
+                "preheat": "Preheat",
+                "preheat_max": "Longest preheat"
               },
               "data_description": {
                 "quiet_start": "During quiet hours the split unit is only preferred when clearly cheaper.",
-                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator)."
+                "schedule_entity": "On: comfort; off: the setback preset. Schedule blocks may carry data 'preset' and 'source' (heat_pump or radiator).",
+                "preheat": "Start the next warmer schedule block early enough for the room to be warm in time (learned warm-up speed, outdoor temperature from the forecast).",
+                "preheat_max": "At most this many hours ahead. Default 3 h."
               }
             }
           }

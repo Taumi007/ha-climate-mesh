@@ -774,3 +774,32 @@ async def test_fan_timer_action(hass: HomeAssistant, freezer: FrozenDateTimeFact
     await hass.async_block_till_done()
     assert hass.states.get("select.schlafzimmer_control").attributes["fan_timer_until"] is None
     assert _sent(services, "fan.toilet")["fan.turn_off"] == {}
+
+
+async def test_preheat_starts_next_block_early(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("sensor.bedroom_temperature", "19.5", {"unit_of_measurement": "°C"})
+    at = dt_util.utcnow() + timedelta(hours=3)
+    hass.states.async_set("schedule.bedroom", "off", {"next_event": at.isoformat()})
+    await _setup(hass, schedule={"schedule_entity": "schedule.bedroom"})
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat.attributes["preset_mode"] == "eco"
+    pre = thermostat.attributes["preheat"]
+    assert pre["enabled"] and not pre["active"] and pre["lead"] > 0
+    lead = pre["lead"]
+
+    freezer.tick(timedelta(hours=3) - timedelta(hours=lead) + timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    thermostat = hass.states.get("climate.schlafzimmer")
+    assert thermostat.attributes["preset_mode"] == "comfort"
+    assert thermostat.attributes["preheat"]["active"]
+
+    # The schedule switching on later keeps comfort
+    hass.states.async_set("schedule.bedroom", "on", {})
+    await hass.async_block_till_done()
+    assert hass.states.get("climate.schlafzimmer").attributes["preset_mode"] == "comfort"

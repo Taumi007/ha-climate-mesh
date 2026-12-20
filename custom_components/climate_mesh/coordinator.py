@@ -94,6 +94,8 @@ from .const import (
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
+    CONF_PREHEAT,
+    CONF_PREHEAT_MAX,
     CONF_PRESENCE,
     CONF_PURIFIER,
     CONF_PV_BONUS,
@@ -188,6 +190,7 @@ from .core import defrost as df
 from .core import forecast as fc
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
+from .core import preheat as ph
 from .core import rc_model as rc
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
@@ -356,6 +359,8 @@ class RoomSnapshot:
     plan: str | None = None  # name of the weekly plan the room follows
     next_switch: datetime | None = None
     next_preset: str | None = None
+    # Preheat for the next warmer block (core/preheat.py)
+    preheat: dict[str, Any] | None = None
     preferred_source: str | None = None
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
@@ -751,6 +756,16 @@ class ClimateMeshHub:
         self.forecast_fetched = dt_util.utcnow()
         self.forecast_error = None if entries else "empty"
         self.async_evaluate()
+
+    def outdoor_at(self, when: datetime, now: datetime) -> float | None:
+        """Forecast outdoor temperature for ``when``; else the current one."""
+        best = None
+        for hour in fc.parse(self.forecast_entries, now):
+            if hour.time <= when:
+                best = hour.outdoor
+            else:
+                break
+        return best if best is not None else self.snapshot.outdoor_temperature
 
     def _forecast_pass(self, now: datetime) -> None:
         """Heat demand of the next hours, room by room, from the forecast."""
@@ -1710,6 +1725,7 @@ class RoomController:
         self.split_assist = False
         self._pv_export = False
         self._schedule_key: tuple | None = None
+        self._preheat_for: datetime | None = None  # switch time preheated for
         self.reminder = Reminder(
             interval=timedelta(
                 minutes=float(hub.notify.get(CONF_REMINDER_INTERVAL, DEFAULT_REMINDER_INTERVAL))
@@ -2079,6 +2095,7 @@ class RoomController:
             _parse_time(self.schedule.get(CONF_QUIET_END, DEFAULT_QUIET_END)),
         )
         self._apply_schedule(snap)
+        self._preheat(snap, now, outdoor)
         self._setpoints(snap, outdoor)
         snap.decision = self._decide(snap, outdoor)
         self._previous_demand = snap.decision.demand if snap.decision else Demand.IDLE
@@ -2229,9 +2246,64 @@ class RoomController:
         )
         snap.schedule_on = sched.on
         snap.preferred_source = sched.preferred_source
+        if not sched.on:
+            # A schedule helper names its next switch; off -> on means comfort.
+            nxt = dt_util.parse_datetime(str(state.attributes.get("next_event") or ""))
+            snap.next_switch = nxt
+            snap.next_preset = COMFORT if nxt else None
         if sched.key != self._schedule_key:
             self._schedule_key = sched.key
             self.select_preset(sched.preset)
+
+    def _preheat(self, snap: RoomSnapshot, now: datetime, outdoor: float | None) -> None:
+        """Start the next warmer block early; learn how fast the room warms."""
+        state = self.hub.learning.house.setdefault("preheat", {}).setdefault(
+            self.room_id, ph.new_state()
+        )
+        if (
+            ph.watch(
+                state,
+                now=now.timestamp(),
+                target=self.targets.effective_heat_setpoint,
+                temperature=snap.temperature,
+                outdoor=outdoor,
+                window_open=snap.window_open or snap.exterior_door_open,
+            )
+            is not None
+        ):
+            self.hub.learning.stepped()
+        if not self.schedule.get(CONF_PREHEAT, True):
+            snap.preheat = {"enabled": False, "rates": state.get("rates", {})}
+            return
+        at = snap.next_switch
+        target = None
+        if at is not None and snap.next_preset and snap.next_preset in self.hub.presets.names:
+            target = self.hub.presets.get(self.room_id, snap.next_preset)[0]
+        heating = self.targets.mode not in (MasterMode.COOL, MasterMode.OFF)
+        advice = ph.advise(
+            state,
+            now=now.timestamp(),
+            at=at.timestamp() if at and heating and self.targets.preset != MANUAL else None,
+            target=target,
+            current_target=self.targets.effective_heat_setpoint,
+            temperature=snap.temperature,
+            outdoor=self.hub.outdoor_at(at, now) if at else outdoor,
+            max_lead=float(self.schedule.get(CONF_PREHEAT_MAX, ph.DEFAULT_MAX_LEAD)),
+        )
+        started = False
+        if advice.start and at is not None and self._preheat_for != at:
+            self._preheat_for = at
+            self.select_preset(snap.next_preset)
+            started = True
+        snap.preheat = {
+            "enabled": True,
+            "active": started or self._preheat_for == at,
+            "lead": advice.lead,
+            "rate": advice.rate,
+            "learned": advice.learned,
+            "reason": advice.reason,
+            "rates": state.get("rates", {}),
+        }
 
     def _setpoints(self, snap: RoomSnapshot, outdoor: float | None) -> None:
         """Effective setpoints, raised (heating) or lowered (cooling) on PV export."""

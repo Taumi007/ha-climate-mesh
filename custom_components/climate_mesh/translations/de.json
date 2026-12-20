@@ -352,11 +352,15 @@
                 "quiet_start": "Ruhezeit Beginn",
                 "quiet_end": "Ruhezeit Ende",
                 "schedule_entity": "Zeitplan",
-                "setback_preset": "Preset außerhalb des Zeitplans"
+                "setback_preset": "Preset außerhalb des Zeitplans",
+                "preheat": "Vorheizen",
+                "preheat_max": "Längstes Vorheizen"
               },
               "data_description": {
                 "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist.",
-                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben."
+                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben.",
+                "preheat": "Den nächsten wärmeren Zeitplan-Block so früh beginnen, dass der Raum rechtzeitig warm ist (gelernte Aufheizgeschwindigkeit, Außentemperatur aus der Vorhersage).",
+                "preheat_max": "Höchstens so viele Stunden vorher. Standard 3 h."
               }
             }
           }
@@ -506,11 +510,15 @@
                 "quiet_start": "Ruhezeit Beginn",
                 "quiet_end": "Ruhezeit Ende",
                 "schedule_entity": "Zeitplan",
-                "setback_preset": "Preset außerhalb des Zeitplans"
+                "setback_preset": "Preset außerhalb des Zeitplans",
+                "preheat": "Vorheizen",
+                "preheat_max": "Längstes Vorheizen"
               },
               "data_description": {
                 "quiet_start": "In der Ruhezeit wird die Split-Klima nur bevorzugt, wenn sie deutlich günstiger ist.",
-                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben."
+                "schedule_entity": "An: Komfort; aus: das Absenk-Preset. Zeitplan-Blöcke können Daten 'preset' und 'source' (heat_pump oder radiator) mitgeben.",
+                "preheat": "Den nächsten wärmeren Zeitplan-Block so früh beginnen, dass der Raum rechtzeitig warm ist (gelernte Aufheizgeschwindigkeit, Außentemperatur aus der Vorhersage).",
+                "preheat_max": "Höchstens so viele Stunden vorher. Standard 3 h."
               }
             }
           }

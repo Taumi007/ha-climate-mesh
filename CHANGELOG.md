@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0-beta.18
+
+- **Vorheizen:** Der nächste wärmere Block eines Wochenplans oder
+  Zeitplan-Helfers beginnt so früh, dass der Raum rechtzeitig warm ist.
+  Die Aufheizgeschwindigkeit lernt jeder Raum selbst (je Außentemperatur-
+  Band, Außentemperatur zur Schaltzeit aus der Vorhersage); bis dahin 1 K/h.
+  Höchstens 3 h vorher, je Raum unter *Erweitert* einstellbar. Im Raum-Sheet
+  steht, wie lange vorher bzw. dass gerade vorgeheizt wird.
+
 ## 0.7.0-beta.17
 
 - **Heizkurve am Regler:** neuer Fernwärme-Eintrag *Heizkreis-Regler* (z. B.

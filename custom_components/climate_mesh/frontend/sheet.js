@@ -325,7 +325,20 @@ export class RoomSheet {
               onclick: () => this.call("climate", "set_preset_mode", { entity_id: id, preset_mode: p }),
             }, t.presets[p] ?? p)))
         : null,
-      this.planLine(room));
+      this.planLine(room),
+      this.preheatLine(room));
+  }
+
+  // "Heizt vor für 06:30" / "Vorheizen etwa 45 min vorher" (core/preheat.py)
+  preheatLine(room) {
+    const t = this.p.t;
+    const a = this.p.hass.states[room.entities.thermostat]?.attributes;
+    const pre = a?.preheat;
+    if (!pre?.enabled || !a.next_switch) return null;
+    const at = new Date(a.next_switch).toLocaleTimeString(this.p.hass.locale?.language, { hour: "2-digit", minute: "2-digit" });
+    if (pre.active) return h("div", { class: "hint" }, icon("radiator"), ` ${t.preheat_active(at)}`);
+    if (!pre.lead) return null;
+    return h("div", { class: "hint" }, icon("clock-fast"), ` ${t.preheat_lead(Math.round(pre.lead * 60), pre.learned)}`);
   }
 
   // The room's schedule and its preset setpoints, changed right here.

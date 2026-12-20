@@ -153,6 +153,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             "plan": snap.plan,
             "next_switch": snap.next_switch.isoformat() if snap.next_switch else None,
             "next_preset": snap.next_preset,
+            "preheat": snap.preheat,
             "decision": snap.decision.reason if snap.decision else None,
             "source": snap.dispatch.source.value if snap.dispatch else None,
             "source_reason": snap.dispatch.reason if snap.dispatch else None,

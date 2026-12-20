@@ -72,6 +72,8 @@ from .const import (
     CONF_OUTDOOR_PM25,
     CONF_OUTDOOR_TEMPERATURE,
     CONF_PM25,
+    CONF_PREHEAT,
+    CONF_PREHEAT_MAX,
     CONF_PRESENCE,
     CONF_PURIFIER,
     CONF_PV_BONUS,
@@ -151,6 +153,7 @@ from .const import (
 )
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
+from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
 from .core.ventilation import PURPOSES as VENT_PURPOSES
 
 
@@ -604,6 +607,21 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                     CONF_SETBACK_PRESET,
                     default=sched.get(CONF_SETBACK_PRESET, DEFAULT_SETBACK_PRESET),
                 ): _choice(list(SETBACK_PRESETS), "setback_preset"),
+                vol.Optional(
+                    CONF_PREHEAT, default=sched.get(CONF_PREHEAT, True)
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_PREHEAT_MAX,
+                    default=sched.get(CONF_PREHEAT_MAX, DEFAULT_PREHEAT_MAX),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.5,
+                        max=6,
+                        step=0.5,
+                        unit_of_measurement="h",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
             }
         ),
         {"collapsed": True},
