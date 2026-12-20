@@ -140,6 +140,9 @@ def test_notes_explain_a_shut_valve():
     assert room(18.4, 0.0, head=19.3).note() == hyd.NOTE_HEAD_WARM  # head reads high
     assert room(18.4, 0.0, head=18.3).note() == hyd.NOTE_CLOSED  # shut, head not high
     assert room(18.4, 0.6, head=19.3).note() is None  # open: heating
+    # Only a little below the setpoint, but the head reads far above the room
+    assert room(18.7, 0.0, head=21.4).note() == hyd.NOTE_HEAD_WARM
+    assert room(18.7, 0.0, head=18.9).note() is None  # just short of it, head agrees
     out = hyd.check([room(18.4, 0.0, head=19.3)], outdoor=0, flow=45, ret=38, design_outdoor=-12)
     r = out["rooms"]["r"]
     assert r["note"] == hyd.NOTE_HEAD_WARM

@@ -44,7 +44,8 @@ and closes); against the valve the demand needs, each room gets a ``note``:
 * ``warm``: the room is at or above its setpoint, the valve is rightly shut
   or throttled whatever the demand says;
 * ``head_warm``: the room is below its setpoint but the valve is shut, and
-  the thermostat head reads its own temperature at or above the setpoint:
+  the thermostat head reads its own temperature at or above the setpoint
+  (and clearly above the room, or the room clearly below the setpoint):
   the head sits in the radiator's warmth and closes too early (thermostat
   offset);
 * ``closed``: below the setpoint with the valve shut, the head not known to
@@ -74,6 +75,7 @@ WARM_MARGIN = 0.2  # K below the setpoint that still count as "reached"
 COLD_MARGIN = 0.5  # K below the setpoint from which a shut valve is a fault
 SHUT_VALVE = 0.05  # valve fraction below which it counts as shut
 HEAD_MARGIN = 0.2  # K below the setpoint the head may read and still close
+HEAD_HIGH = 1.0  # K the head reads above the room: it sits in the radiator's warmth
 RETURN_HIGH = 5.0  # K the measured return may lie above the ideal one
 RETURN_LOW = -5.0  # K below it: the model misses heat (another source)
 MIN_DROP = 2.0  # K a fully open radiator still cools the water (caps its flow)
@@ -114,9 +116,17 @@ class RoomInput:
         if t >= self.setpoint - WARM_MARGIN:
             return NOTE_WARM
         valve = self.valve_now if self.valve_now is not None else self.valve
-        if t <= self.setpoint - COLD_MARGIN and valve is not None and valve < SHUT_VALVE:
-            if self.thermostat is not None and self.thermostat >= self.setpoint - HEAD_MARGIN:
-                return NOTE_HEAD_WARM
+        if valve is None or valve >= SHUT_VALVE:
+            return None
+        head = self.thermostat
+        cold = t <= self.setpoint - COLD_MARGIN
+        if (
+            head is not None
+            and head >= self.setpoint - HEAD_MARGIN
+            and (cold or head - t >= HEAD_HIGH)
+        ):
+            return NOTE_HEAD_WARM
+        if cold:
             return NOTE_CLOSED
         return None
 

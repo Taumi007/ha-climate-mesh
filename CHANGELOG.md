@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.11
+
+- Hydraulik: „Kopf misst zu warm“ auch, wenn der Raum nur knapp unter dem
+  Sollwert liegt, der Kopf aber mindestens 1 K mehr misst als der Raum.
+
 ## 0.7.0-beta.10
 
 Hydraulik-Check verständlicher:
