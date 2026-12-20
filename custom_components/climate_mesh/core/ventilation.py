@@ -75,6 +75,9 @@ class FanInputs:
     abs_inside: float | None = None  # g/m³
     abs_outside: float | None = None  # g/m³
     humidity_limit: float = DEFAULT_HUMIDITY_LIMIT  # effective (walls included)
+    # Also run whenever the room holds this much more water than outdoor air
+    # (g/m³), whatever the relative humidity (a drying room).
+    abs_start: float | None = None
     # Heat: room clearly below its heating setpoint
     too_cold: bool = False
     # Presence
@@ -104,6 +107,13 @@ def effective_limit(limit: float, wall_limit: float | None) -> float:
 
 
 def _humidity(inp: FanInputs) -> tuple[bool, str]:
+    if inp.abs_start is not None and inp.abs_inside is not None and inp.abs_outside is not None:
+        diff = inp.abs_inside - inp.abs_outside
+        stop = inp.abs_start - ABS_STOP
+        if diff >= inp.abs_start or (inp.currently_on and diff > stop):
+            if inp.too_cold:
+                return False, f"{diff:.1f} g/m³ more water than outside but the room is too cold"
+            return True, f"{diff:.1f} g/m³ more water than outdoor air (from {inp.abs_start:g})"
     if inp.humidity is None:
         return False, "humidity unknown"
     limit = inp.humidity_limit

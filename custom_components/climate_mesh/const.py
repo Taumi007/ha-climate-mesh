@@ -132,6 +132,7 @@ CONF_VENT_PURPOSE: Final = "ventilation_purpose"  # humidity, presence, air_qual
 CONF_VENT_HUMIDITY: Final = "ventilation_humidity"  # % relative humidity limit
 CONF_VENT_AFTER_RUN: Final = "ventilation_after_run"  # min after presence
 CONF_RADON_FAN: Final = "radon_fan"  # radon suction under the floor
+CONF_VENT_ABS_START: Final = "ventilation_abs_start"  # g/m³ drier outside: run
 CONF_VENT_INTERVAL: Final = "ventilation_interval"  # h between interval runs
 CONF_VENT_INTERVAL_RUN: Final = "ventilation_interval_run"  # min per interval run
 SERVICE_FAN_TIMER: Final = "fan_timer"

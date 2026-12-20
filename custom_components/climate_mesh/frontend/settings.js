@@ -69,7 +69,7 @@ const PARTS = [
   { key: "fuel_heater", icon: "fire", sec: "fuel_heater", fields: ["climate", "fuel_rate", "rated_power"],
     present: (d) => !!(d.climate || d.fuel_rate) },
   { key: "ventilation", icon: "fan", sec: "air",
-    fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_after_run", "ventilation_interval", "ventilation_interval_run"],
+    fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_abs_start", "ventilation_after_run", "ventilation_interval", "ventilation_interval_run"],
     present: (d) => !!d.ventilation?.length },
   { key: "radon_fan", icon: "fan-alert", sec: "air", fields: ["radon_fan"], present: (d) => !!d.radon_fan },
 ];

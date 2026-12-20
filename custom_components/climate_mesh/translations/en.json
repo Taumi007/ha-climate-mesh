@@ -310,7 +310,8 @@
                 "ventilation_after_run": "After-run",
                 "radon_fan": "Radon suction",
                 "ventilation_interval": "Interval",
-                "ventilation_interval_run": "Run per interval"
+                "ventilation_interval_run": "Run per interval",
+                "ventilation_abs_start": "Start at difference"
               },
               "data_description": {
                 "ventilation": "Fans that blow air out of the room (on/off).",
@@ -321,7 +322,8 @@
                 "radon_fan": "Radon suction under the floor: runs all the time.",
                 "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit.",
                 "ventilation_interval": "Hours between interval runs, counted from midnight. Default 2 h.",
-                "ventilation_interval_run": "Minutes per interval run. Default 15."
+                "ventilation_interval_run": "Minutes per interval run. Default 15.",
+                "ventilation_abs_start": "Also runs whenever the room holds this much more water than outdoor air (g/m³), whatever the relative humidity; stops 0.5 g/m³ lower. Empty: only above the humidity limit."
               }
             },
             "schedule": {
@@ -462,7 +464,8 @@
                 "ventilation_after_run": "After-run",
                 "radon_fan": "Radon suction",
                 "ventilation_interval": "Interval",
-                "ventilation_interval_run": "Run per interval"
+                "ventilation_interval_run": "Run per interval",
+                "ventilation_abs_start": "Start at difference"
               },
               "data_description": {
                 "ventilation": "Fans that blow air out of the room (on/off).",
@@ -473,7 +476,8 @@
                 "radon_fan": "Radon suction under the floor: runs all the time.",
                 "humidifier": "A dehumidifier is recognised by its device class and holds the humidity limit.",
                 "ventilation_interval": "Hours between interval runs, counted from midnight. Default 2 h.",
-                "ventilation_interval_run": "Minutes per interval run. Default 15."
+                "ventilation_interval_run": "Minutes per interval run. Default 15.",
+                "ventilation_abs_start": "Also runs whenever the room holds this much more water than outdoor air (g/m³), whatever the relative humidity; stops 0.5 g/m³ lower. Empty: only above the humidity limit."
               }
             },
             "schedule": {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0-beta.14
+
+- Lüfter: optionales Feld **Start ab Differenz** (g/m³) – der Lüfter läuft
+  auch unter der Feuchte-Grenze, sobald die Raumluft so viel mehr Wasser
+  enthält als die Außenluft (z. B. Wäsche trocknen), aus 0,5 g/m³ darunter.
+
 ## 0.7.0-beta.13
 
 - **Lüfter-Timer:** Aktion `climate_mesh.fan_timer` (Lüfter, Dauer in min,

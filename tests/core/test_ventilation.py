@@ -110,3 +110,12 @@ def test_interval_runs() -> None:
     assert on.on and "10 min left" in on.reason
     assert not v.plan_fan(_inp(purposes=p, local_seconds=2 * 3600 + 1200)).on
     assert not v.plan_fan(_inp(purposes=p, local_seconds=3 * 3600 + 60)).on
+
+
+def test_abs_start_runs_a_drying_room() -> None:
+    # 40 % but 4.2 g/m³ more water than outside, start at 4: runs
+    cmd = v.plan_fan(_inp(humidity=40.0, abs_inside=9.2, abs_outside=5.0, abs_start=4.0))
+    assert cmd.on and "4.2 g/m³" in cmd.reason
+    assert not v.plan_fan(_inp(humidity=40.0, abs_inside=8.6, abs_outside=5.0, abs_start=4.0)).on
+    on = _inp(humidity=40.0, abs_inside=8.6, abs_outside=5.0, abs_start=4.0, currently_on=True)
+    assert v.plan_fan(on).on

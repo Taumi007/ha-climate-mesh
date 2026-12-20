@@ -113,6 +113,7 @@ from .const import (
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
+    CONF_VENT_ABS_START,
     CONF_VENT_AFTER_RUN,
     CONF_VENT_HUMIDITY,
     CONF_VENT_INTERVAL,
@@ -2416,6 +2417,11 @@ class RoomController:
                 abs_inside=snap.absolute_humidity,
                 abs_outside=abs_out,
                 humidity_limit=self.humidity_limit,
+                abs_start=(
+                    float(self.air[CONF_VENT_ABS_START])
+                    if self.air.get(CONF_VENT_ABS_START) is not None
+                    else None
+                ),
                 too_cold=snap.temperature is not None
                 and targets.mode != MasterMode.COOL
                 and snap.temperature < heat_sp - vent.COLD_MARGIN,

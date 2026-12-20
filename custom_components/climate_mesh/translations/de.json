@@ -310,7 +310,8 @@
                 "ventilation_after_run": "Nachlauf",
                 "radon_fan": "Radon-Absaugung",
                 "ventilation_interval": "Intervall",
-                "ventilation_interval_run": "Laufzeit je Intervall"
+                "ventilation_interval_run": "Laufzeit je Intervall",
+                "ventilation_abs_start": "Start ab Differenz"
               },
               "data_description": {
                 "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
@@ -321,7 +322,8 @@
                 "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
                 "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze.",
                 "ventilation_interval": "Stunden zwischen den Intervall-Läufen, ab Mitternacht gezählt. Standard 2 h.",
-                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15."
+                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15.",
+                "ventilation_abs_start": "Läuft zusätzlich, sobald die Raumluft so viel mehr Wasser enthält als die Außenluft (g/m³), egal bei welcher relativen Feuchte; aus 0,5 g/m³ darunter. Leer: nur über der Feuchte-Grenze."
               }
             },
             "schedule": {
@@ -462,7 +464,8 @@
                 "ventilation_after_run": "Nachlauf",
                 "radon_fan": "Radon-Absaugung",
                 "ventilation_interval": "Intervall",
-                "ventilation_interval_run": "Laufzeit je Intervall"
+                "ventilation_interval_run": "Laufzeit je Intervall",
+                "ventilation_abs_start": "Start ab Differenz"
               },
               "data_description": {
                 "ventilation": "Lüfter, die Luft aus dem Raum blasen (Ein/Aus).",
@@ -473,7 +476,8 @@
                 "radon_fan": "Radon-Absaugung unter dem Boden: läuft immer.",
                 "humidifier": "Ein Luftentfeuchter wird an seiner Geräteklasse erkannt und hält die Feuchte-Grenze.",
                 "ventilation_interval": "Stunden zwischen den Intervall-Läufen, ab Mitternacht gezählt. Standard 2 h.",
-                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15."
+                "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15.",
+                "ventilation_abs_start": "Läuft zusätzlich, sobald die Raumluft so viel mehr Wasser enthält als die Außenluft (g/m³), egal bei welcher relativen Feuchte; aus 0,5 g/m³ darunter. Leer: nur über der Feuchte-Grenze."
               }
             },
             "schedule": {
