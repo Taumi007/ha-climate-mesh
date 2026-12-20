@@ -40,7 +40,7 @@ const MODULE_ICON = {
   radiators: "radiator", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", ventilation: "fans", radon_fan: "radon" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", ventilation: "fans", radon_fan: "radon", shading: "shading" };
 // Hub fields shown on a system page instead of their own category.
 const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
@@ -72,9 +72,11 @@ const PARTS = [
     fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_abs_start", "ventilation_after_run", "ventilation_interval", "ventilation_interval_run"],
     present: (d) => !!d.ventilation?.length },
   { key: "radon_fan", icon: "fan-alert", sec: "air", fields: ["radon_fan"], present: (d) => !!d.radon_fan },
+  { key: "shading", icon: "blinds", sec: "shading", fields: ["covers", "awnings", "shade_position"],
+    present: (d) => !!(d.covers?.length || d.awnings?.length) },
 ];
 // Parts that can move to another room as a whole (climate_mesh/config/move_device).
-const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "fuel_heater", "humidifier", "purifier", "ventilation", "radon_fan"]);
+const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "fuel_heater", "humidifier", "purifier", "ventilation", "radon_fan", "shading"]);
 // Fields whose entity should sit in the room's own HA area (fallbacks and
 // interior doors may belong to a neighbour on purpose).
 const AREA_SKIP = new Set(["temperature_fallbacks", "humidity_fallbacks", "doors"]);

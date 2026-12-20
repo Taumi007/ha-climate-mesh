@@ -45,8 +45,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AREA,
+    CONF_AWNINGS,
     CONF_CO2,
     CONF_CONTACT,
+    CONF_COVERS,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
@@ -117,6 +119,7 @@ from .const import (
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
+    CONF_SHADE_POSITION,
     CONF_SOLAR_RADIATION,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
@@ -131,6 +134,7 @@ from .const import (
     CONF_VENTILATION,
     CONF_VOC,
     CONF_WEATHER,
+    CONF_WIND_SPEED,
     CONF_WINDOWS,
     CONTROL_ACTIVE,
     CONTROL_SHADOW,
@@ -171,6 +175,7 @@ from .const import (
     SECTION_RADIATOR,
     SECTION_SCHEDULE,
     SECTION_SENSORS,
+    SECTION_SHADING,
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
 )
@@ -178,6 +183,7 @@ from .control import (
     Desired,
     DeviceControl,
     climate_calls,
+    cover_calls,
     fan_calls,
     humidifier_calls,
     number_calls,
@@ -192,6 +198,7 @@ from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import preheat as ph
 from .core import rc_model as rc
+from .core import shading as shade
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
@@ -361,6 +368,10 @@ class RoomSnapshot:
     next_preset: str | None = None
     # Preheat for the next warmer block (core/preheat.py)
     preheat: dict[str, Any] | None = None
+    # Outdoor air would cool the room (windows shut): the reason, else None
+    free_cooling: str | None = None
+    # Blinds and awnings (core/shading.py): mode and reason
+    shading: dict[str, Any] | None = None
     preferred_source: str | None = None
     decision: ModeDecision | None = None
     dispatch: DispatchResult | None = None
@@ -393,6 +404,17 @@ def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float |
         return float(state.state)  # type: ignore[union-attr]
     except ValueError:
         return None
+
+
+_WIND_FACTOR = {"km/h": 1.0, "m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
+
+
+def _wind_kmh(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float | None:
+    value = _float(hass, entity_id, now)
+    if value is None:
+        return None
+    unit = hass.states.get(entity_id).attributes.get("unit_of_measurement")  # type: ignore[union-attr]
+    return value * _WIND_FACTOR.get(unit, 1.0)
 
 
 def _setting(state: State | None) -> float | None:
@@ -584,6 +606,7 @@ class HubSnapshot:
     # night's low (mould risk, core/mould.py).
     outdoor_slow: float | None = None
     solar_radiation: float | None = None  # W/m²
+    wind_speed: float | None = None  # km/h
     grid_power: float | None = None
     pv_power: float | None = None
     district_heating_power: float | None = None
@@ -756,6 +779,11 @@ class ClimateMeshHub:
         self.forecast_fetched = dt_util.utcnow()
         self.forecast_error = None if entries else "empty"
         self.async_evaluate()
+
+    def forecast_max(self, now: datetime, hours: int = 12) -> float | None:
+        """Highest forecast outdoor temperature over the next hours."""
+        temps = [h.outdoor for h in fc.parse(self.forecast_entries, now, hours)]
+        return max(temps) if temps else None
 
     def outdoor_at(self, when: datetime, now: datetime) -> float | None:
         """Forecast outdoor temperature for ``when``; else the current one."""
@@ -1604,6 +1632,7 @@ class ClimateMeshHub:
             outdoor_humidity=_float(hass, self.outdoor.get(CONF_OUTDOOR_HUMIDITY), now),
             outdoor_pm25=_float(hass, self.outdoor.get(CONF_OUTDOOR_PM25), now),
             solar_radiation=_float(hass, self.outdoor.get(CONF_SOLAR_RADIATION), now),
+            wind_speed=_wind_kmh(hass, self.outdoor.get(CONF_WIND_SPEED), now),
             grid_power=_power_w(hass, self.energy.get(CONF_GRID_POWER), now),
             pv_power=_power_w(hass, self.energy.get(CONF_PV_POWER), now),
             district_heating_power=_power_w(hass, self.district.get(CONF_DH_POWER), now),
@@ -1701,6 +1730,7 @@ class RoomController:
         self.heat_pump: Mapping[str, Any] = data.get(SECTION_HEAT_PUMP, {})
         self.radiator_conf: Mapping[str, Any] = data.get(SECTION_RADIATOR, {})
         self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
+        self.shading_conf: Mapping[str, Any] = data.get(SECTION_SHADING) or {}
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
         self.heater_conf: Mapping[str, Any] = data.get(SECTION_HEATER, {})
         self.fuel_conf: Mapping[str, Any] = data.get(SECTION_FUEL_HEATER, {})
@@ -1726,6 +1756,8 @@ class RoomController:
         self._pv_export = False
         self._schedule_key: tuple | None = None
         self._preheat_for: datetime | None = None  # switch time preheated for
+        self._free_cooling = False
+        self._shaded = False
         self.reminder = Reminder(
             interval=timedelta(
                 minutes=float(hub.notify.get(CONF_REMINDER_INTERVAL, DEFAULT_REMINDER_INTERVAL))
@@ -1758,6 +1790,15 @@ class RoomController:
                 builder = climate_calls if entity_id.startswith("climate.") else switch_calls
             if entity_id:
                 self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
+        # Blinds and awnings: their position.
+        for prefix, ids in (
+            ("cover", _flatten([self.shading_conf.get(CONF_COVERS)])),
+            ("awning", _flatten([self.shading_conf.get(CONF_AWNINGS)])),
+        ):
+            for entity_id in ids:
+                self.controls[f"{prefix}:{entity_id}"] = DeviceControl(
+                    hass, entity_id, cover_calls, spawn
+                )
         # Fans: exhaust, supply of a pair, radon suction. On/off only.
         for prefix, ids in (
             ("fan", _flatten([self.air.get(CONF_VENTILATION)])),
@@ -2097,6 +2138,25 @@ class RoomController:
         self._apply_schedule(snap)
         self._preheat(snap, now, outdoor)
         self._setpoints(snap, outdoor)
+        if not (snap.window_open or snap.exterior_door_open):
+            hub_snap = hub
+            abs_out = (
+                psychro.absolute_humidity(hub_snap.outdoor_temperature, hub_snap.outdoor_humidity)
+                if hub_snap.outdoor_temperature is not None
+                and hub_snap.outdoor_humidity is not None
+                else None
+            )
+            cools, why = vent.free_cooling(
+                temperature=snap.temperature,
+                outdoor=outdoor,
+                limit=snap.cool_setpoint or self.targets.effective_cool_setpoint,
+                abs_inside=snap.absolute_humidity,
+                abs_outside=abs_out,
+                outdoor_pm25=hub.outdoor_pm25,
+                running=self._free_cooling,
+            )
+            self._free_cooling = cools
+            snap.free_cooling = why if cools else None
         snap.decision = self._decide(snap, outdoor)
         self._previous_demand = snap.decision.demand if snap.decision else Demand.IDLE
         self.run_dispatch(snap)
@@ -2297,7 +2357,7 @@ class RoomController:
             started = True
         snap.preheat = {
             "enabled": True,
-            "active": started or self._preheat_for == at,
+            "active": at is not None and (started or self._preheat_for == at),
             "lead": advice.lead,
             "rate": advice.rate,
             "learned": advice.learned,
@@ -2513,6 +2573,7 @@ class RoomController:
             plan.update(self._plan_heater(control, demand, master_off, window))
 
         fan_drying = self._plan_fans(plan, now, window)
+        self._plan_shading(plan, now)
 
         if (control := self.controls.get("humidifier")) is not None and self.dehumidifier:
             state = hass.states.get(control.entity_id)
@@ -2621,6 +2682,36 @@ class RoomController:
         limit = float(self.air.get(CONF_VENT_HUMIDITY) or vent.DEFAULT_HUMIDITY_LIMIT)
         return vent.effective_limit(limit, self.snapshot.max_humidity)
 
+    def _plan_shading(self, plan: dict[str, tuple[Desired, str]], now: datetime) -> None:
+        """Blinds and awnings as a solar actuator (core/shading.py)."""
+        keys = [k for k in self.controls if k.startswith(("cover:", "awning:"))]
+        if not keys:
+            return
+        snap, hub = self.snapshot, self.hub
+        cmd = shade.plan_shading(
+            shade.ShadeInputs(
+                temperature=snap.temperature,
+                heat_setpoint=snap.heat_setpoint or self.targets.effective_heat_setpoint,
+                cool_setpoint=snap.cool_setpoint or self.targets.effective_cool_setpoint,
+                radiation=hub.snapshot.solar_radiation,
+                outdoor=hub.snapshot.outdoor_temperature,
+                forecast_max=hub.forecast_max(now),
+                shading=self._shaded,
+                wind=hub.snapshot.wind_speed,
+            )
+        )
+        if cmd.mode != shade.LEAVE:
+            self._shaded = cmd.mode == shade.SHADE
+        snap.shading = {"mode": cmd.mode, "reason": cmd.reason, "wind": cmd.wind}
+        position = int(self.shading_conf.get(CONF_SHADE_POSITION, shade.DEFAULT_SHADE_POSITION))
+        for key in keys:
+            if key.startswith("cover:"):
+                pos = shade.blind_position(cmd, position)
+            else:
+                pos = shade.awning_position(cmd)
+            if pos is not None:
+                plan[key] = ({"current_position": pos}, cmd.reason)
+
     def _plan_fans(self, plan: dict[str, tuple[Desired, str]], now: datetime, window: bool) -> bool:
         """Plan the room's fans; True when they run to dry the room."""
         hass, snap, targets = self.hub.hass, self.snapshot, self.targets
@@ -2689,6 +2780,9 @@ class RoomController:
                     interval_run if interval_run is not None else vent.DEFAULT_INTERVAL_RUN
                 ),
                 outdoor_pm25=outdoor.outdoor_pm25,
+                temperature=snap.temperature,
+                outdoor_temperature=outdoor.outdoor_temperature,
+                cool_limit=snap.cool_setpoint or targets.effective_cool_setpoint,
             )
         )
         desired = {"state": "on" if cmd.on else "off"}
@@ -2909,7 +3003,9 @@ class RoomController:
             # On/off fans have no compressor to protect: a timer or button
             # switches them at once.
             fan = key.startswith(("fan:", "supply:")) or key == "radon_fan"
-            self.controls[key].apply(desired, now, urgent=urgent or fan)
+            # Awnings come in at once in wind; blinds move at most every few minutes.
+            wind = key.startswith("awning:") and bool((snap.shading or {}).get("wind"))
+            self.controls[key].apply(desired, now, urgent=urgent or fan or wind)
 
     def finish_heat_supply(self) -> None:
         snap = self.snapshot

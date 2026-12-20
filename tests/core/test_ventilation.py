@@ -132,3 +132,29 @@ def test_dusty_outdoor_air_skips_air_exchange_only() -> None:
     assert v.plan_fan(v.FanInputs(**base, radon=250, outdoor_pm25=40)).on
     wet = v.FanInputs(**base, humidity=75, abs_inside=12, abs_outside=4, outdoor_pm25=40)
     assert v.plan_fan(wet).on
+
+
+def test_free_cooling_runs_with_cooler_drier_air():
+    from custom_components.climate_mesh.core import ventilation as v
+
+    base = dict(
+        purposes=frozenset({"cooling"}),
+        temperature=26.0,
+        outdoor_temperature=19.0,
+        cool_limit=25.0,
+        abs_inside=12.0,
+        abs_outside=11.0,
+    )
+    cmd = v.plan_fan(v.FanInputs(**base))
+    assert cmd.on and cmd.purposes == ("cooling",)
+    # only 2 K cooler: not started, but a running fan keeps going
+    cmd = v.plan_fan(v.FanInputs(**{**base, "outdoor_temperature": 24.0}))
+    assert not cmd.on and "only 2.0 K cooler" in cmd.reason
+    assert v.plan_fan(v.FanInputs(**{**base, "outdoor_temperature": 24.0, "currently_on": True})).on
+    # muggy outside
+    cmd = v.plan_fan(v.FanInputs(**{**base, "abs_outside": 14.0}))
+    assert not cmd.on and "more humid" in cmd.reason
+    # room not warm
+    assert not v.plan_fan(v.FanInputs(**{**base, "temperature": 23.0})).on
+    # not among the purposes
+    assert not v.plan_fan(v.FanInputs(**{**base, "purposes": frozenset({"humidity"})})).on

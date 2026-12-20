@@ -22,10 +22,12 @@
               "outdoor_humidity": "Outdoor humidity",
               "outdoor_pm25": "Outdoor PM2.5",
               "weather": "Weather forecast",
-              "solar_radiation": "Solar radiation"
+              "solar_radiation": "Solar radiation",
+              "wind_speed": "Wind speed"
             },
             "data_description": {
-              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day."
+              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day.",
+              "wind_speed": "Awnings come in from 30 km/h."
             }
           },
           "district_heating": {
@@ -123,10 +125,12 @@
               "outdoor_humidity": "Outdoor humidity",
               "outdoor_pm25": "Outdoor PM2.5",
               "weather": "Weather forecast",
-              "solar_radiation": "Solar radiation"
+              "solar_radiation": "Solar radiation",
+              "wind_speed": "Wind speed"
             },
             "data_description": {
-              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day."
+              "solar_radiation": "Global radiation in W/m², e.g. from a weather station. On dull days the room models then also learn by day.",
+              "wind_speed": "Awnings come in from 30 km/h."
             }
           },
           "district_heating": {
@@ -346,6 +350,20 @@
                 "ventilation_abs_start": "Also runs whenever the room holds this much more water than outdoor air (g/m³), whatever the relative humidity; stops 0.5 g/m³ lower. Empty: only above the humidity limit."
               }
             },
+            "shading": {
+              "name": "Shading",
+              "description": "Blinds, shutters and awnings as a solar actuator: shade when the room is warm and the sun strong, let the sun in when the room is cool. Otherwise they are left alone.",
+              "data": {
+                "covers": "Blinds and shutters",
+                "awnings": "Awnings",
+                "shade_position": "Position while shading"
+              },
+              "data_description": {
+                "covers": "100 % = open.",
+                "awnings": "100 % = out. They come in at 30 km/h wind (wind sensor under Outdoor).",
+                "shade_position": "How far blinds stay open while shading. Default 20 %."
+              }
+            },
             "schedule": {
               "name": "Schedule",
               "data": {
@@ -502,6 +520,20 @@
                 "ventilation_interval": "Hours between interval runs, counted from midnight. Default 2 h.",
                 "ventilation_interval_run": "Minutes per interval run. Default 15.",
                 "ventilation_abs_start": "Also runs whenever the room holds this much more water than outdoor air (g/m³), whatever the relative humidity; stops 0.5 g/m³ lower. Empty: only above the humidity limit."
+              }
+            },
+            "shading": {
+              "name": "Shading",
+              "description": "Blinds, shutters and awnings as a solar actuator: shade when the room is warm and the sun strong, let the sun in when the room is cool. Otherwise they are left alone.",
+              "data": {
+                "covers": "Blinds and shutters",
+                "awnings": "Awnings",
+                "shade_position": "Position while shading"
+              },
+              "data_description": {
+                "covers": "100 % = open.",
+                "awnings": "100 % = out. They come in at 30 km/h wind (wind sensor under Outdoor).",
+                "shade_position": "How far blinds stay open while shading. Default 20 %."
               }
             },
             "schedule": {
@@ -832,7 +864,8 @@
         "fuel_heaters": "Diesel/oil heaters",
         "radiators": "Radiators",
         "fans": "Fans (ventilation)",
-        "radon": "Radon"
+        "radon": "Radon",
+        "shading": "Shading (blinds, awnings)"
       }
     },
     "ventilation_purpose": {
@@ -841,7 +874,8 @@
         "presence": "Presence (smell, with after-run)",
         "air_quality": "Air quality (CO₂, VOC)",
         "radon": "Radon (also through an open door)",
-        "interval": "Interval (fixed run every few hours)"
+        "interval": "Interval (fixed run every few hours)",
+        "cooling": "Free cooling (cooler outdoor air when the room is warm)"
       }
     }
   },

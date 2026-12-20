@@ -21,6 +21,7 @@ MODULES: tuple[str, ...] = (
     "radiators",
     "fans",
     "radon",
+    "shading",
 )
 
 
@@ -52,6 +53,9 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
             found.add("radon")
         if (room.get("sensors") or {}).get("radon"):
             found.add("radon")
+        shading = room.get("shading") or {}
+        if shading.get("covers") or shading.get("awnings"):
+            found.add("shading")
     return [m for m in MODULES if m in found]
 
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0-beta.19
+
+- **Freie Kühlung:** neuer Lüfter-Zweck – ist der Raum warm (am
+  Kühl-Sollwert) und die Außenluft mindestens 3 K kühler, nicht feuchter und
+  nicht staubig, laufen die Lüfter. Im Raum-Sheet der Hinweis „Fenster öffnen
+  kühlt“, wenn das zutrifft.
+- **Beschattung:** neuer Raumabschnitt für Jalousien, Rollläden und Markisen
+  (neues Modul *Beschattung*). Beschatten bei warmem Raum und starker Sonne,
+  Sonne hereinlassen bei kühlem Raum, sonst nichts tun. Markisen fahren ab
+  30 km/h Wind ein (neuer Windsensor unter *Außen*). Wie alle Geräte nur in
+  Räumen im aktiven Modus.
+- Vorheizen: „aktiv“ stand fälschlich auch ohne anstehenden Wechsel.
+
 ## 0.7.0-beta.18
 
 - **Vorheizen:** Der nächste wärmere Block eines Wochenplans oder

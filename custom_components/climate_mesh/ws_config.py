@@ -28,6 +28,8 @@ from .config_flow import (
     validate_room,
 )
 from .const import (
+    CONF_AWNINGS,
+    CONF_COVERS,
     CONF_FUEL_CLIMATE,
     CONF_FUEL_RATE,
     CONF_FUEL_RATED,
@@ -54,6 +56,7 @@ from .const import (
     CONF_RADON_FAN,
     CONF_ROOM_A,
     CONF_ROOM_B,
+    CONF_SHADE_POSITION,
     CONF_VENT_ABS_START,
     CONF_VENT_AFTER_RUN,
     CONF_VENT_HUMIDITY,
@@ -68,6 +71,7 @@ from .const import (
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
     SECTION_RADIATOR,
+    SECTION_SHADING,
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
@@ -127,6 +131,7 @@ MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
         (CONF_FUEL_CLIMATE, CONF_FUEL_RATE, CONF_FUEL_RATED),
         (CONF_FUEL_CLIMATE, CONF_FUEL_RATE),
     ),
+    "shading": (SECTION_SHADING, (CONF_COVERS, CONF_AWNINGS, CONF_SHADE_POSITION), ()),
 }
 
 

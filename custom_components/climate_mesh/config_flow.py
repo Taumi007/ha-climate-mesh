@@ -21,8 +21,10 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_AREA,
+    CONF_AWNINGS,
     CONF_CO2,
     CONF_CONTACT,
+    CONF_COVERS,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
@@ -98,6 +100,7 @@ from .const import (
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
     CONF_SETBACK_PRESET,
+    CONF_SHADE_POSITION,
     CONF_SOLAR_RADIATION,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
@@ -112,6 +115,7 @@ from .const import (
     CONF_VENTILATION,
     CONF_VOC,
     CONF_WEATHER,
+    CONF_WIND_SPEED,
     CONF_WINDOWS,
     CONNECTION_KINDS,
     DEFAULT_DISTRICT_HEAT_PRICE,
@@ -147,6 +151,7 @@ from .const import (
     SECTION_RADIATOR,
     SECTION_SCHEDULE,
     SECTION_SENSORS,
+    SECTION_SHADING,
     SETBACK_PRESETS,
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
@@ -268,6 +273,7 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_OUTDOOR_PM25, outdoor): _sensor("pm25"),
                         _opt(CONF_WEATHER, outdoor): _entity("weather"),
                         _opt(CONF_SOLAR_RADIATION, outdoor): _sensor("irradiance"),
+                        _opt(CONF_WIND_SPEED, outdoor): _sensor("wind_speed"),
                     }
                 ),
                 {"collapsed": False},
@@ -585,6 +591,17 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_VENT_INTERVAL, air): _number(0.5, 24, 0.5, "h"),
                 _opt(CONF_VENT_INTERVAL_RUN, air): _number(1, 120, 1, "min"),
                 _opt(CONF_RADON_FAN, air): _entity(["fan", "switch"]),
+            }
+        ),
+        {"collapsed": True},
+    )
+    shading = current.get(SECTION_SHADING, {})
+    fields[vol.Optional(SECTION_SHADING, default={})] = section(
+        vol.Schema(
+            {
+                _opt(CONF_COVERS, shading): _entity("cover", multiple=True),
+                _opt(CONF_AWNINGS, shading): _entity("cover", multiple=True),
+                _opt(CONF_SHADE_POSITION, shading): _number(0, 100, 5, "%"),
             }
         ),
         {"collapsed": True},

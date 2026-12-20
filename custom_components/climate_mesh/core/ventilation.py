@@ -20,6 +20,10 @@ radon
     open (an exhaust fan pulls air through that door).
 interval
     A fixed run every few hours (basic air exchange of a cellar).
+cooling
+    Free cooling: the room is at its cooling setpoint and the outdoor air
+    is at least 3 K cooler, not more humid (1 g/m³ grace) and not dusty. Stops when the difference
+    falls below 1.5 K or the room is 1 K below the limit.
 
 A timer (an action, a button or the panel) runs the fans for a while,
 whatever else says; only a missing supply fan still keeps them off.
@@ -42,7 +46,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-PURPOSES: tuple[str, ...] = ("humidity", "presence", "air_quality", "radon", "interval")
+PURPOSES: tuple[str, ...] = (
+    "humidity",
+    "presence",
+    "air_quality",
+    "radon",
+    "interval",
+    "cooling",
+)
 DEFAULT_PURPOSES: tuple[str, ...] = ("humidity",)
 
 DEFAULT_HUMIDITY_LIMIT = 60.0  # % relative humidity
@@ -58,6 +69,10 @@ DEHUMIDIFY_OVERRIDE = 10.0  # % above the limit: the dehumidifier helps the fan
 DEFAULT_INTERVAL = 2.0  # h between interval runs
 DEFAULT_INTERVAL_RUN = 15.0  # min per interval run
 DEFAULT_TIMER = 15.0  # min of a timer run
+COOL_START = 3.0  # K cooler outside to start free cooling
+COOL_STOP = 1.5  # K cooler outside to keep it running
+COOL_BAND = 1.0  # K below the limit before it stops
+COOL_WETTER = 1.0  # g/m³ more water outside is still fine
 OUTDOOR_PM25_POOR = 25.0  # µg/m³: above this (WHO interim target) outdoor air counts as dusty
 
 
@@ -104,6 +119,53 @@ class FanInputs:
     # Outdoor PM2.5 in µg/m³: a dusty outside skips the runs that only
     # exchange air (interval, air quality); humidity and radon still run.
     outdoor_pm25: float | None = None
+    # Free cooling: room and outdoor temperature, the temperature above which
+    # the room should be cooled
+    temperature: float | None = None
+    outdoor_temperature: float | None = None
+    cool_limit: float | None = None
+
+
+def free_cooling(
+    *,
+    temperature: float | None,
+    outdoor: float | None,
+    limit: float | None,
+    abs_inside: float | None,
+    abs_outside: float | None,
+    outdoor_pm25: float | None,
+    running: bool = False,
+) -> tuple[bool, str]:
+    """Whether outdoor air cools the room now, with the reason."""
+    if temperature is None or outdoor is None or limit is None:
+        return False, ""
+    warm = temperature >= limit or (running and temperature > limit - COOL_BAND)
+    if not warm:
+        return False, ""
+    diff = temperature - outdoor
+    if diff < (COOL_STOP if running else COOL_START):
+        return False, f"warm ({temperature:.1f} °C) but outdoor air only {diff:.1f} K cooler"
+    wetter = (abs_outside - abs_inside) if abs_inside is not None and abs_outside is not None else 0
+    if wetter > COOL_WETTER:
+        return False, (
+            f"warm ({temperature:.1f} °C), outdoor air {diff:.1f} K cooler but "
+            f"{wetter:.1f} g/m³ more humid"
+        )
+    if outdoor_pm25 is not None and outdoor_pm25 > OUTDOOR_PM25_POOR:
+        return False, f"warm but outdoor PM2.5 {outdoor_pm25:.0f} µg/m³"
+    return True, f"free cooling: {temperature:.1f} °C inside, outdoor air {diff:.1f} K cooler"
+
+
+def _cooling(inp: FanInputs) -> tuple[bool, str]:
+    return free_cooling(
+        temperature=inp.temperature,
+        outdoor=inp.outdoor_temperature,
+        limit=inp.cool_limit,
+        abs_inside=inp.abs_inside,
+        abs_outside=inp.abs_outside,
+        outdoor_pm25=inp.outdoor_pm25,
+        running=inp.currently_on,
+    )
 
 
 def effective_limit(limit: float, wall_limit: float | None) -> float:
@@ -200,6 +262,7 @@ _CHECKS = {
     "humidity": _humidity,
     "air_quality": _air_quality,
     "interval": _interval,
+    "cooling": _cooling,
 }
 
 

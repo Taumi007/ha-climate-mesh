@@ -350,3 +350,12 @@ def number_calls(
         return []
     domain = entity_id.split(".", 1)[0]
     return [ServiceCall(domain, "set_value", {"value": desired["state"]})]
+
+
+def cover_calls(
+    entity_id: str, state: State, desired: Desired, diff: dict[str, Any]
+) -> list[ServiceCall]:
+    """A blind, shutter or awning: its position (100 = open or out)."""
+    if "current_position" not in diff or desired.get("current_position") is None:
+        return []
+    return [ServiceCall("cover", "set_cover_position", {"position": desired["current_position"]})]

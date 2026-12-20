@@ -25,6 +25,7 @@ CONF_OUTDOOR_HUMIDITY: Final = "outdoor_humidity"
 CONF_OUTDOOR_PM25: Final = "outdoor_pm25"
 CONF_WEATHER: Final = "weather"
 CONF_SOLAR_RADIATION: Final = "solar_radiation"  # W/m², e.g. a weather station
+CONF_WIND_SPEED: Final = "wind_speed"  # awnings come in above 30 km/h
 
 CONF_DH_POWER: Final = "district_heating_power"  # kW or W, meter of the substation
 CONF_DH_PUMP: Final = "heating_circuit_pump"
@@ -151,6 +152,11 @@ CONF_FUEL_RATED: Final = "rated_power"  # W, nameplate heat output
 # Useful heat per litre of diesel: ~9.9 kWh/L lower heating value, ~90 %
 # of it reaches the room (the exhaust leaves outside).
 FUEL_HEAT_PER_LITRE: Final = 8900.0  # Wh/L
+
+SECTION_SHADING: Final = "shading"
+CONF_COVERS: Final = "covers"  # blinds and shutters (100 = open)
+CONF_AWNINGS: Final = "awnings"  # awnings (100 = out)
+CONF_SHADE_POSITION: Final = "shade_position"  # % open while shading
 
 SECTION_SCHEDULE: Final = "schedule"
 CONF_QUIET_START: Final = "quiet_start"

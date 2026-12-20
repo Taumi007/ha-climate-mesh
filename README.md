@@ -101,6 +101,18 @@ ein, wo ClimateMesh auch eine Einstellung empfiehlt.
 * **Luftentfeuchter** (ein Befeuchter mit Geräteklasse *dehumidifier*): hält
   die Feuchte-Grenze; trocknet der Lüfter mit trockenerer Außenluft, wartet
   er, außer der Raum ist mehr als 10 % zu feucht.
+* **Freie Kühlung**: Lüfter-Zweck *Freie Kühlung* – ist der Raum an seinem
+  Kühl-Sollwert und die Außenluft mindestens 3 K kühler, nicht feuchter
+  (1 g/m³ Spielraum) und nicht staubig, laufen die Lüfter (aus unter 1,5 K
+  Unterschied oder 1 K unter dem Sollwert). Ohne Lüfter zeigt das Raum-Sheet
+  den Hinweis *Fenster öffnen kühlt*.
+* **Beschattung** (Abschnitt *Beschattung*: Jalousien/Rollläden, Markisen,
+  Position beim Beschatten): beschattet, wenn der Raum 1 K unter dem
+  Kühl-Sollwert oder wärmer ist (oder ein heißer Tag ≥ 26 °C kommt) und die
+  Sonne ≥ 250 W/m² scheint; lässt die Sonne herein, wenn der Raum kühl ist
+  und es draußen unter 18 °C hat. Sonst bleibt alles, wie es ist (Nacht,
+  Sichtschutz, eigene Automationen). Markisen fahren ab 30 km/h Wind ein
+  (Windsensor unter *Außen*). Braucht die Sonneneinstrahlung.
 * **Diesel-/Ölheizung**: wird **nie geschaltet**, ihre Wärme (Verbrauch in
   L/h × 8,9 kW) zählt aber zur Wärmezufuhr des Raums, zur Hausbilanz und zum
   Lernen.

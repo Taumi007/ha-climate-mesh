@@ -62,6 +62,8 @@ function planText(t, fmt, key, plan) {
   if (plan.humidity !== undefined) parts.push(`${plan.humidity} %`);
   if (plan.percentage !== undefined) parts.push(`${plan.percentage} %`);
   if (plan.mode) parts.push(plan.mode);
+  if (plan.current_position !== undefined) parts.push(`${plan.current_position} %`);
+  if (!parts.length && /^(cover|awning):/.test(key)) parts.push(t.shade_leave);
   if (!parts.length && plan.state === "on") parts.push(t.on_state);
   return parts.join(" · ");
 }
@@ -180,7 +182,10 @@ export class RoomSheet {
     // Fans have one entry per entity ("fan:<id>", "supply:<id>") and the radon suction.
     const fans = Object.keys(attrs).filter((k) => /^(fan|supply):/.test(k))
       .map((k) => [k, k.startsWith("supply:") ? "fan-plus" : "fan"]);
-    const devices = [...DEVICES.filter(([key]) => attrs[key]), ...fans, ...(attrs.radon_fan ? [["radon_fan", "fan-alert"]] : [])];
+    const covers = Object.keys(attrs).filter((k) => /^(cover|awning):/.test(k))
+      .map((k) => [k, k.startsWith("awning:") ? "awning-outline" : "blinds"]);
+    const shadeReason = this.hass.states[room.entities.thermostat]?.attributes?.shading?.reason;
+    const devices = [...DEVICES.filter(([key]) => attrs[key]), ...fans, ...(attrs.radon_fan ? [["radon_fan", "fan-alert"]] : []), ...covers];
     const devName = (key, d) => {
       if (t[key]) return t[key];
       const name = this.hass.states[d.entity_id]?.attributes?.friendly_name ?? d.entity_id;
@@ -198,7 +203,7 @@ export class RoomSheet {
                 icon(ico),
                 h("div", { class: "txt" },
                   h("span", {}, `${devName(key, d)}: ${planText(t, fmt, key, d.plan)}`),
-                  h("span", { class: "sub" }, d.reason || ""),
+                  h("span", { class: "sub" }, d.reason || (/^(cover|awning):/.test(key) ? shadeReason : "") || ""),
                   loads[key] !== undefined && loads[key] !== null ? loadBar(t, loads[key]) : null),
                 h("span", { class: `pill ${st.cls}`, title: st.detail }, st.label));
             })),
@@ -326,7 +331,10 @@ export class RoomSheet {
             }, t.presets[p] ?? p)))
         : null,
       this.planLine(room),
-      this.preheatLine(room));
+      this.preheatLine(room),
+      this.p.hass.states[room.entities.thermostat]?.attributes?.free_cooling
+        ? h("div", { class: "hint" }, icon("snowflake-melt"), ` ${this.p.t.free_cooling}`)
+        : null);
   }
 
   // "Heizt vor für 06:30" / "Vorheizen etwa 45 min vorher" (core/preheat.py)

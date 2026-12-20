@@ -22,10 +22,12 @@
               "outdoor_humidity": "Außenluftfeuchtigkeit",
               "outdoor_pm25": "Feinstaub PM2.5 außen",
               "weather": "Wettervorhersage",
-              "solar_radiation": "Sonneneinstrahlung"
+              "solar_radiation": "Sonneneinstrahlung",
+              "wind_speed": "Windgeschwindigkeit"
             },
             "data_description": {
-              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber."
+              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber.",
+              "wind_speed": "Markisen fahren ab 30 km/h ein."
             }
           },
           "district_heating": {
@@ -123,10 +125,12 @@
               "outdoor_humidity": "Außenluftfeuchtigkeit",
               "outdoor_pm25": "Feinstaub PM2.5 außen",
               "weather": "Wettervorhersage",
-              "solar_radiation": "Sonneneinstrahlung"
+              "solar_radiation": "Sonneneinstrahlung",
+              "wind_speed": "Windgeschwindigkeit"
             },
             "data_description": {
-              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber."
+              "solar_radiation": "Globalstrahlung in W/m², z. B. von einer Wetterstation. An trüben Tagen lernen die Raummodelle dann auch tagsüber.",
+              "wind_speed": "Markisen fahren ab 30 km/h ein."
             }
           },
           "district_heating": {
@@ -346,6 +350,20 @@
                 "ventilation_abs_start": "Läuft zusätzlich, sobald die Raumluft so viel mehr Wasser enthält als die Außenluft (g/m³), egal bei welcher relativen Feuchte; aus 0,5 g/m³ darunter. Leer: nur über der Feuchte-Grenze."
               }
             },
+            "shading": {
+              "name": "Beschattung",
+              "description": "Jalousien, Rollläden und Markisen als Sonnen-Stellglied: beschatten, wenn der Raum warm ist und die Sonne stark, Sonne hereinlassen, wenn der Raum kühl ist. Sonst bleiben sie, wie sie sind.",
+              "data": {
+                "covers": "Jalousien und Rollläden",
+                "awnings": "Markisen",
+                "shade_position": "Position beim Beschatten"
+              },
+              "data_description": {
+                "covers": "100 % = offen.",
+                "awnings": "100 % = ausgefahren. Bei 30 km/h Wind fahren sie ein (Windsensor unter Außen).",
+                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %."
+              }
+            },
             "schedule": {
               "name": "Zeitplan",
               "data": {
@@ -502,6 +520,20 @@
                 "ventilation_interval": "Stunden zwischen den Intervall-Läufen, ab Mitternacht gezählt. Standard 2 h.",
                 "ventilation_interval_run": "Minuten je Intervall-Lauf. Standard 15.",
                 "ventilation_abs_start": "Läuft zusätzlich, sobald die Raumluft so viel mehr Wasser enthält als die Außenluft (g/m³), egal bei welcher relativen Feuchte; aus 0,5 g/m³ darunter. Leer: nur über der Feuchte-Grenze."
+              }
+            },
+            "shading": {
+              "name": "Beschattung",
+              "description": "Jalousien, Rollläden und Markisen als Sonnen-Stellglied: beschatten, wenn der Raum warm ist und die Sonne stark, Sonne hereinlassen, wenn der Raum kühl ist. Sonst bleiben sie, wie sie sind.",
+              "data": {
+                "covers": "Jalousien und Rollläden",
+                "awnings": "Markisen",
+                "shade_position": "Position beim Beschatten"
+              },
+              "data_description": {
+                "covers": "100 % = offen.",
+                "awnings": "100 % = ausgefahren. Bei 30 km/h Wind fahren sie ein (Windsensor unter Außen).",
+                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %."
               }
             },
             "schedule": {
@@ -832,7 +864,8 @@
         "fuel_heaters": "Diesel-/Ölheizungen",
         "radiators": "Heizkörper",
         "fans": "Lüfter",
-        "radon": "Radon"
+        "radon": "Radon",
+        "shading": "Beschattung (Jalousien, Markisen)"
       }
     },
     "ventilation_purpose": {
@@ -841,7 +874,8 @@
         "presence": "Anwesenheit (Geruch, mit Nachlauf)",
         "air_quality": "Luftqualität (CO₂, VOC)",
         "radon": "Radon (auch durch offene Tür)",
-        "interval": "Intervall (feste Laufzeit alle paar Stunden)"
+        "interval": "Intervall (feste Laufzeit alle paar Stunden)",
+        "cooling": "Freie Kühlung (kühlere Außenluft, wenn der Raum warm ist)"
       }
     }
   },

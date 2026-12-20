@@ -803,3 +803,27 @@ async def test_preheat_starts_next_block_early(
     hass.states.async_set("schedule.bedroom", "on", {})
     await hass.async_block_till_done()
     assert hass.states.get("climate.schlafzimmer").attributes["preset_mode"] == "comfort"
+
+
+async def test_shading_moves_blinds_only_in_active_mode(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("sensor.bedroom_temperature", "26.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.radiation", "600", {"unit_of_measurement": "W/m²"})
+    hass.states.async_set("cover.bedroom_blind", "open", {"current_position": 100})
+    await _setup(
+        hass,
+        extra={"shading": {"covers": ["cover.bedroom_blind"], "shade_position": 30}},
+        outdoor={"solar_radiation": "sensor.radiation"},
+    )
+    calls = async_mock_service(hass, "cover", "set_cover_position")
+    select = hass.states.get("select.schlafzimmer_control")
+    assert select.attributes["cover:cover.bedroom_blind"]["plan"] == {"current_position": 30}
+    assert hass.states.get("climate.schlafzimmer").attributes["shading"]["mode"] == "shade"
+    assert not calls
+
+    await _activate(hass)
+    assert calls and calls[-1].data["position"] == 30
