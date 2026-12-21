@@ -177,3 +177,51 @@ def test_move_device_refuses_an_occupied_room_and_merges_lists() -> None:
     src, dst = move_device(a, b, "ventilation")
     assert dst["air"] == {"ventilation": ["fan.b", "fan.a"], "purifier": "fan.p"}
     assert "ventilation" not in src["air"]
+
+
+async def test_radiator_table_saves_all_rooms_or_none(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    before = dict(entry.subentries["bad"].data["radiator"])
+    msg = await _call(
+        client,
+        type="climate_mesh/config/radiators",
+        rooms={
+            "bad": {"type": "22", "length": 800, "height": 600, "nominal_power": 1410},
+            "gang": {"nominal_power": 900, "exponent": 1.28, "type": None},
+        },
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    bad = entry.subentries["bad"].data["radiator"]
+    assert (bad["type"], bad["length"], bad["height"], bad["nominal_power"]) == (
+        "22",
+        800,
+        600,
+        1410,
+    )
+    # Fields the table does not edit stay.
+    assert bad["climate"] == before["climate"]
+    gang = entry.subentries["gang"].data["radiator"]
+    assert gang["nominal_power"] == 900
+    assert gang["exponent"] == 1.28
+    assert "type" not in gang
+
+    # One bad row saves nothing.
+    msg = await _call(
+        client,
+        type="climate_mesh/config/radiators",
+        rooms={"bad": {"nominal_power": 1500}, "gang": {"exponent": 9}},
+    )
+    assert msg["error"]["code"] == "invalid"
+    assert msg["error"]["message"].startswith("Gang EG: ")
+    await hass.async_block_till_done()
+    assert entry.subentries["bad"].data["radiator"]["nominal_power"] == 1410
+
+    msg = await _call(
+        client, type="climate_mesh/config/radiators", rooms={"bad": {"climate": "climate.x"}}
+    )
+    assert msg["error"]["code"] == "invalid"
+    msg = await _call(client, type="climate_mesh/config/radiators", rooms={"nope": {"type": "22"}})
+    assert msg["error"]["code"] == "unknown_room"

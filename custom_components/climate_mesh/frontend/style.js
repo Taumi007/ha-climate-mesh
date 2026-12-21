@@ -197,6 +197,10 @@ main { flex: 1; min-height: 0; position: relative; }
 .rad-list th.n, .rad-list td.n { text-align: right; white-space: nowrap; }
 .rad-list tfoot td { border-top: 1px solid var(--cm-div); }
 .rad-list a.link { cursor: pointer; color: var(--primary-color); }
+.rad-list.edit td { padding: 2px 4px; vertical-align: middle; }
+.rad-list.edit select.text.tiny { width: auto; max-width: 170px; min-height: 36px; font-size: 14px; padding: 0 6px; }
+.rad-list.edit input.text.short { width: 84px; min-height: 36px; font-size: 14px; padding: 0 6px; }
+.rad-list.edit input.text.tiny { width: 64px; min-height: 36px; font-size: 14px; padding: 0 6px; }
 .hl-ov th.grp { text-align: center; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; border-bottom: 2px solid var(--cm-div); padding-bottom: 4px; --mdc-icon-size: 14px; }
 .hl-ov th.grp .ico { margin-right: 4px; vertical-align: -2px; }
 .hl-ov th.grp.calc { color: var(--cm-sub); border-bottom-color: var(--cm-sub); }

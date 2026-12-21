@@ -76,6 +76,8 @@ const PARTS = [
     present: (d) => !!(d.covers?.length || d.awnings?.length) },
 ];
 // Parts that can move to another room as a whole (climate_mesh/config/move_device).
+const RAD_TYPES = ["10", "11", "20", "21", "22", "33", "sections", "towel"];
+const RAD_FIELDS = ["type", "length", "height", "nominal_power", "exponent", "manual_valve"];
 const MOVABLE = new Set(["radiator", "heat_pump", "electric_heater", "fuel_heater", "humidifier", "purifier", "ventilation", "radon_fan", "shading"]);
 // Fields whose entity should sit in the room's own HA area (fallbacks and
 // interior doors may belong to a neighbour on purpose).
@@ -261,6 +263,7 @@ export class SettingsView {
   // ── Draft (what the open page edits) ───────────────────────────────────
   startDraft() {
     this.dirty = false;
+    this.radDraft = null;
     this.error = null;
     this.armed = null;
     this.shown = new Set();
@@ -482,20 +485,24 @@ export class SettingsView {
     return out;
   }
 
-  // All radiators with their size, valve and output now (district heating page).
+  // All radiators with their size, valve and output now (district heating
+  // page). "Edit" turns type, size, rated output and exponent of every room
+  // into one table that is saved at once (climate_mesh/config/radiators).
   radiatorsCard(district) {
     const t = this.t;
     const fmt = this.panel.fmt;
+    const ed = this.radDraft;
     const num = (st) => (st && !["unknown", "unavailable"].includes(st.state) ? Number(st.state) : null);
-    const rows = (this.cfg.rooms ?? []).filter((r) => {
+    const has = (r) => {
       const d = r.data.radiator ?? {};
       return d.climate || d.valve || d.nominal_power;
-    }).map((r) => {
-      const d = r.data.radiator;
+    };
+    const rows = (this.cfg.rooms ?? []).filter((r) => has(r) || (ed && ed[r.id])).map((r) => {
+      const d = ed?.[r.id] ?? r.data.radiator ?? {};
       const ent = this.panel.desc?.rooms.find((x) => x.id === r.id)?.entities?.radiator_power;
       const st = ent && this.hass.states[ent];
       return { room: r, d, st, power: num(st), valve: st?.attributes.valve ?? null, method: st?.attributes.method ?? null };
-    });
+    }).sort((a, b) => a.room.name.localeCompare(b.room.name));
     const total = rows.reduce((s, x) => s + (x.power ?? 0), 0);
     const nominal = rows.reduce((s, x) => s + (Number(x.d.nominal_power) || 0), 0);
     const mst = district.district_heating_power && this.hass.states[district.district_heating_power];
@@ -503,24 +510,91 @@ export class SettingsView {
     const meter = num(mst) === null ? null : num(mst) * (unit === "kW" ? 1000 : unit === "MW" ? 1e6 : 1);
     const size = (d) => (d.length && d.height ? `${fmt(d.length, 0)} × ${fmt(d.height, 0)}` : d.height ? `– × ${fmt(d.height, 0)}` : "–");
     const td = (v, cls = "n") => h("td", { class: cls }, v);
-    const table = h("table", { class: "hl-ov rad-list" },
-      h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.rl_type), h("th", { class: "n" }, t.rl_size),
-        h("th", { class: "n" }, t.rl_nominal), h("th", { class: "n" }, t.rl_valve), h("th", { class: "n" }, t.rl_power), h("th", { class: "n" }, t.rl_share))),
-      h("tbody", {}, rows.map((x) => h("tr", { title: t.rad_methods[x.method] ?? "" },
-        h("td", {}, h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: x.room.id, part: "radiator", tab: "settings" }) }, x.room.name)),
+    const roomLink = (x) => h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: x.room.id, part: "radiator", tab: "settings" }) }, x.room.name);
+    const numIn = (d, k, step, cls = "tiny") => h("input", { class: `text ${cls}`, type: "number", inputmode: "decimal", step, value: d[k] ?? "",
+      oninput: (e) => { d[k] = e.target.value === "" ? null : Number(e.target.value); this.dirty = true; }, onchange: () => this.touch() });
+    let thead;
+    let body;
+    if (!ed) {
+      thead = h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.rl_type), h("th", { class: "n" }, t.rl_size),
+        h("th", { class: "n" }, t.rl_nominal), h("th", { class: "n" }, t.rl_valve), h("th", { class: "n" }, t.rl_power), h("th", { class: "n" }, t.rl_share));
+      body = rows.map((x) => h("tr", { title: t.rad_methods[x.method] ?? "" },
+        h("td", {}, roomLink(x)),
         td(x.d.type ? (t.ra_types[x.d.type] ?? x.d.type) : "–", ""),
         td(size(x.d)),
         td(x.d.nominal_power ? fmt(x.d.nominal_power, 0, " W") : "–"),
         td(x.valve !== null ? `${fmt(x.valve, 0)} %${x.st?.attributes.valve_set_by_hand ? " ✋" : ""}` : "–"),
         td(x.power !== null ? fmt(x.power, 0, " W") : "–"),
-        td(x.power !== null && total > 0 ? `${fmt((x.power / total) * 100, 0)} %` : "–")))),
-      h("tfoot", {}, h("tr", {}, h("td", {}, h("b", {}, t.rl_total)), td(""), td(""), td(nominal ? fmt(nominal, 0, " W") : "–"), td(""),
-        td(h("b", {}, fmt(total, 0, " W"))), td(total > 0 ? "100 %" : "–"))));
-    const body = [h("div", { class: "hint" }, t.rl_hint), h("div", { class: "hl-scroll" }, table)];
-    if (meter !== null) {
-      body.push(h("div", { class: "muted small" }, t.rl_meter(fmt(meter, 0, " W"), meter > 0 && total > 0 ? fmt((total / meter) * 100, 0, " %") : "–")));
+        td(x.power !== null && total > 0 ? `${fmt((x.power / total) * 100, 0)} %` : "–")));
+    } else {
+      thead = h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.rl_kind), h("th", {}, t.rl_type), h("th", { class: "n" }, t.rl_length),
+        h("th", { class: "n" }, t.rl_height), h("th", { class: "n" }, t.rl_nominal_w), h("th", { class: "n" }, t.rl_exponent), h("th", {}, ""));
+      body = rows.map((x) => {
+        const d = x.d;
+        const smart = !!x.room.data.radiator?.climate;
+        const kind = smart ? h("span", { class: "muted" }, t.st_rad_smart)
+          : h("select", { class: "text tiny", onchange: (e) => { d.manual_valve = e.target.value; this.touch(); } },
+            [["valve", t.st_rad_valve], ["thermostat_head", t.st_rad_head]].map(([k, l]) => h("option", { value: k, selected: (d.manual_valve ?? "valve") === k }, l)));
+        const type = h("select", { class: "text tiny", onchange: (e) => { d.type = e.target.value || null; this.touch(); } },
+          h("option", { value: "", selected: !d.type }, "–"),
+          RAD_TYPES.map((k) => h("option", { value: k, selected: d.type === k }, t.ra_types[k] ?? k)));
+        const calc = h("button", { class: "icon-btn", title: t.ra_title, onclick: () => openRadiatorAssistant(this.panel, d, (r) => {
+          d.nominal_power = r.power;
+          d.exponent = r.exponent;
+          for (const k of ["type", "height", "length"]) if (r[k] !== undefined && r[k] !== null && r[k] !== "") d[k] = r[k];
+          this.touch();
+        }) }, icon("calculator-variant-outline"));
+        return h("tr", {}, h("td", {}, x.room.name), h("td", {}, kind), h("td", {}, type),
+          h("td", { class: "n" }, numIn(d, "length", 10, "short")), h("td", { class: "n" }, numIn(d, "height", 10, "short")),
+          h("td", { class: "n" }, numIn(d, "nominal_power", 10, "short")), h("td", { class: "n" }, numIn(d, "exponent", 0.01)),
+          h("td", {}, calc));
+      });
     }
-    return this.card("radiator", t.rl_title, body);
+    const foot = ed
+      ? h("tr", {}, h("td", {}, h("b", {}, t.rl_total)), td(""), td(""), td(""), td(""), td(nominal ? fmt(nominal, 0, " W") : "–"), td(""), td(""))
+      : h("tr", {}, h("td", {}, h("b", {}, t.rl_total)), td(""), td(""), td(nominal ? fmt(nominal, 0, " W") : "–"), td(""),
+        td(h("b", {}, fmt(total, 0, " W"))), td(total > 0 ? "100 %" : "–"));
+    const table = h("table", { class: `hl-ov rad-list${ed ? " edit" : ""}` }, h("thead", {}, thead), h("tbody", {}, body), h("tfoot", {}, foot));
+    const out = [h("div", { class: "hint" }, ed ? t.rl_edit_hint : t.rl_hint), h("div", { class: "hl-scroll" }, table)];
+    if (ed) {
+      const free = (this.cfg.rooms ?? []).filter((r) => !has(r) && !ed[r.id]).sort((a, b) => a.name.localeCompare(b.name));
+      if (free.length) {
+        out.push(h("select", { class: "text", onchange: (e) => {
+          if (e.target.value) ed[e.target.value] = { manual_valve: "valve", exponent: 1.3 };
+          this.touch();
+        } }, h("option", { value: "", selected: true }, t.rl_add), free.map((r) => h("option", { value: r.id }, r.name))));
+      }
+    } else if (meter !== null) {
+      out.push(h("div", { class: "muted small" }, t.rl_meter(fmt(meter, 0, " W"), meter > 0 && total > 0 ? fmt((total / meter) * 100, 0, " %") : "–")));
+    }
+    const action = ed ? null : h("button", { class: "chip act", disabled: !!this.busy, onclick: () => this.editRadiators() }, icon("pencil-outline"), t.rl_edit);
+    return this.card("radiator", t.rl_title, out, null, action);
+  }
+
+  // A copy of every room's table fields to edit.
+  editRadiators() {
+    this.radDraft = {};
+    for (const r of this.cfg.rooms ?? []) {
+      const d = r.data.radiator ?? {};
+      if (!(d.climate || d.valve || d.nominal_power)) continue;
+      this.radDraft[r.id] = Object.fromEntries(RAD_FIELDS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]]));
+    }
+    this.rerender();
+  }
+
+  // Only what changed, per room (null clears a field).
+  radiatorChanges() {
+    const out = {};
+    for (const [id, d] of Object.entries(this.radDraft ?? {})) {
+      const cur = this.room(id)?.data.radiator ?? {};
+      const diff = {};
+      for (const k of RAD_FIELDS) {
+        const v = d[k] === undefined || d[k] === "" ? null : d[k];
+        if (v !== (cur[k] ?? null)) diff[k] = v;
+      }
+      if (Object.keys(diff).length) out[id] = diff;
+    }
+    return out;
   }
 
   // Hydraulic check (core/hydraulics.py): is the flow temperature right,
@@ -1030,11 +1104,8 @@ export class SettingsView {
   // All devices of a kind at a glance; each is edited in its room.
   sourceOverview(p) {
     const t = this.t;
+    if (p.key === "radiator") return [this.radiatorsCard(this.draft?.district_heating ?? this.cfg.options?.district_heating ?? {})];
     const out = [h("div", { class: "hint" }, t.st_sys_edit_in_room)];
-    if (p.key === "radiator") {
-      out.push(this.radiatorsCard(this.draft?.district_heating ?? this.cfg.options?.district_heating ?? {}));
-      return out;
-    }
     const fmt = this.panel.fmt;
     const rooms = this.cfg.rooms.filter((r) => this.hasPart(p, r.data)).sort((a, b) => a.name.localeCompare(b.name));
     if (!rooms.length) {
@@ -1434,7 +1505,11 @@ export class SettingsView {
     const hass = this.hass;
     this.error = null;
     try {
-      if (!this.roomCat) {
+      if (this.radDraft) {
+        this.busy = t.st_saving;
+        this.rerender();
+        await hass.callWS({ type: "climate_mesh/config/radiators", rooms: this.radiatorChanges() });
+      } else if (!this.roomCat) {
         this.busy = t.st_saving;
         this.rerender();
         await hass.callWS({ type: "climate_mesh/config/hub", options: this.draft });
@@ -1524,7 +1599,13 @@ export class SettingsView {
     const t = this.t;
     const code = err?.code;
     if (code === "invalid") return `${t.st_err_invalid}: ${err.message}`;
-    if (t[`st_err_${code}`]) return t[`st_err_${code}`];
+    // The radiator table names the room the error is in.
+    const where = this.radDraft && err?.message && err.message !== code ? `${err.message}: ` : "";
+    if (t[`st_err_${code}`]) return where + t[`st_err_${code}`];
+    if (this.radDraft) {
+      const known = this.res[`component.climate_mesh.config_subentries.room.error.${code}`];
+      if (known) return where + known;
+    }
     const scope = !this.roomCat ? "options" : this.sel?.kind === "conn" ? "config_subentries.connection" : "config_subentries.room";
     const known = this.res[`component.climate_mesh.${scope}.error.${code}`];
     if (known) return known;

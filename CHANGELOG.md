@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0-beta.21
+
+- **Heizkörper-Tabelle:** *Energie und Anlagen → Heizkörper → Bearbeiten*
+  zeigt alle Heizkörper in einer Tabelle: Art (Handventil oder
+  Thermostatkopf), Typ, Länge, Höhe, Nennleistung und Exponent. Der Rechner
+  pro Zeile füllt Nennleistung und Exponent aus Typ und Größe; über
+  *Heizkörper in einem weiteren Raum* kommt ein Raum dazu. *Speichern*
+  übernimmt alle Räume auf einmal, oder keinen, wenn ein Wert nicht passt
+  (die Meldung nennt den Raum). Thermostat, Ventilsensor und Offset bleiben
+  in der Raumeinstellung.
+- CI: `habluetooth` für die Tests unter Python 3.14 auf < 10 festgehalten.
+
 ## 0.7.0-beta.20
 
 - **Heizlüfter mit PID:** neue Einstellung *Regelung* im Abschnitt

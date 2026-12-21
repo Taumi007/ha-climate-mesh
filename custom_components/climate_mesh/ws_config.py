@@ -49,9 +49,12 @@ from .const import (
     CONF_PURIFIER,
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
+    CONF_RAD_HEIGHT,
+    CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
+    CONF_RAD_TYPE,
     CONF_RAD_VALVE,
     CONF_RADON_FAN,
     CONF_ROOM_A,
@@ -153,6 +156,7 @@ def async_register_config_commands(hass: HomeAssistant) -> None:
         ws_config_connection,
         ws_config_connection_remove,
         ws_config_move_device,
+        ws_config_radiators,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -343,6 +347,72 @@ def ws_config_move_device(
         return {"subentry_id": dst.subentry_id}
 
     _run(hass, connection, msg, change)
+
+
+# Fields the radiator table edits; everything else in a room's radiator
+# section (thermostat, valve, offset entity) stays as it is.
+RADIATOR_TABLE_FIELDS = (
+    CONF_RAD_TYPE,
+    CONF_RAD_LENGTH,
+    CONF_RAD_HEIGHT,
+    CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_EXPONENT,
+    CONF_RAD_HEIGHT,
+    CONF_RAD_LENGTH,
+    CONF_RAD_MANUAL,
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/config/radiators",
+        # subentry id -> the table's fields; None clears a field
+        vol.Required("rooms"): {str: dict},
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_config_radiators(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Save the radiator table: several rooms' radiators at once, all or none."""
+
+    def change(entry: ConfigEntry) -> None:
+        rooms = _subentries(entry, SUBENTRY_ROOM)
+        updates = []
+        for sid, fields in msg["rooms"].items():
+            room = rooms.get(sid)
+            if room is None:
+                raise ConfigError("unknown_room")
+            data = merge_radiator(dict(room.data), fields)
+            try:
+                data = _validate(room_schema(room.data, include_name=False), data)
+                _check(validate_room(data))
+            except ConfigError as err:
+                # Name the room; "invalid" also keeps which field.
+                where = f"{room.title}: {err}" if err.code == "invalid" else room.title
+                raise ConfigError(err.code, where) from err
+            updates.append((room, data))
+        # Validate every room first so a bad row saves nothing.
+        for room, data in updates:
+            if data != dict(room.data):
+                hass.config_entries.async_update_subentry(entry, room, data=data)
+
+    _run(hass, connection, msg, change)
+
+
+def merge_radiator(data: dict, fields: Mapping[str, Any]) -> dict:
+    """Room data with the radiator table's ``fields`` applied."""
+    unknown = set(fields) - set(RADIATOR_TABLE_FIELDS)
+    if unknown:
+        raise ConfigError("invalid", f"radiator: {', '.join(sorted(unknown))}")
+    rad = dict(data.get(SECTION_RADIATOR, {}))
+    for name, value in fields.items():
+        if value is None or value == "":
+            rad.pop(name, None)
+        else:
+            rad[name] = value
+    return {**data, SECTION_RADIATOR: rad}
 
 
 def move_device(src: dict, dst: dict, device: str) -> tuple[dict, dict]:
