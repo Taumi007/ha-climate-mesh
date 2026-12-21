@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-beta.30
+
+- Einstellungen: Ja/Nein-Optionen (z. B. *PV-Überschuss automatisch einspeichern*) erscheinen als Aus/Ein-Schalter statt als leeres Feld.
+
 ## 0.7.0-beta.29
 
 - **Zentrale Wärmepumpe (Phase 13):** neuer Abschnitt in den Haus-Einstellungen (Luft/Wasser oder Sole/Wasser). COP aus Vorlauf und Quelle (Carnot × Gütegrad, Luft/Wasser mit Abschlag im Abtaubereich −5…+5 °C); mit elektrischer und thermischer Leistung wird der COP gemessen und der Gütegrad gelernt. EVU-Sperre und Warmwasser-Vorrang werden erkannt und begründet. Der Preis ihrer Wärme (Strompreis / COP) ersetzt den Fernwärmepreis für Heizkörper und Flächenheizung – Split-Vergleich und Bivalenz rechnen damit. Sensor *COP zentrale Wärmepumpe*.

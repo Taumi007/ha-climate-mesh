@@ -1436,6 +1436,11 @@ export class SettingsView {
           value: data[name] ?? "", placeholder: f.default ?? "",
           onchange: (e) => set(e.target.value === "" ? null : Number(e.target.value)) }),
         n.unit_of_measurement ? h("span", { class: "muted" }, n.unit_of_measurement) : null);
+    } else if (sel.boolean !== undefined) {
+      const cur = !!(data[name] ?? f.default);
+      ctl = h("div", { class: "segment small" },
+        h("button", { class: cur ? "" : "active", onclick: () => set(null) }, this.t.off),
+        h("button", { class: cur ? "active" : "", onclick: () => set(true) }, this.t.on_state));
     } else if (sel.time !== undefined) {
       ctl = h("input", { class: "text time", type: "time", value: String(data[name] ?? f.default ?? "").slice(0, 5),
         onchange: (e) => set(e.target.value ? `${e.target.value}:00` : null) });
