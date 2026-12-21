@@ -119,6 +119,8 @@ def describe(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             "rooms": {room_id: hub.presets.table(room_id) for room_id in hub.rooms},
         },
         "schedules": hub.schedules.plans,
+        # How long the evaluations take (s): for diagnosing a slow system.
+        "evaluation": dict(hub.eval_stats),
     }
 
 

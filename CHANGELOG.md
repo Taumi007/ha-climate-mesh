@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.25
+
+- **Weniger Last:** Bisher hat ClimateMesh bei jeder Änderung eines beobachteten Sensors das ganze Haus neu berechnet, bei vielen Leistungs- und Temperatursensoren mehrmals pro Sekunde. Jetzt werden Sensoränderungen 5 Sekunden lang gesammelt und dann einmal berechnet. Die Minutenrunde und Bedienungen wirken weiter sofort.
+- Dauert eine Berechnung länger als 0,5 s, steht das (einmal als Warnung) im Log. Die Dauer der letzten und der langsamsten Berechnung liefert `climate_mesh/get` unter `evaluation`.
+
 ## 0.7.0-beta.24
 
 - **Parallelverschiebung:** Räume mit Handventil oder Thermostatkopf ohne Stellantrieb zählen nicht mehr mit. Ihr Ventilwert ist keine gemessene Öffnung, ein kalter Raum dort verschiebt die Heizkurve also nicht mehr.

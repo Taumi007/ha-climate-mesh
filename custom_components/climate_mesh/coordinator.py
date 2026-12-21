@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time as _time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -39,6 +40,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_state_change_event,
     async_track_time_interval,
 )
@@ -237,6 +239,13 @@ from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
 _LOGGER = logging.getLogger(__name__)
+
+# A sensor change asks for an evaluation; changes within this many seconds are
+# taken together, so a house of fast power and temperature sensors does not
+# re-evaluate every room many times a second.
+EVAL_DEBOUNCE_SECONDS = 5.0
+# An evaluation slower than this is logged (once at warning level).
+EVAL_SLOW_SECONDS = 0.5
 
 FORECAST_INTERVAL = timedelta(minutes=30)
 
@@ -691,6 +700,10 @@ class ClimateMeshHub:
         self.configuration: tuple = ()
         self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._eval_pending: CALLBACK_TYPE | None = None
+        self._slow_logged = False
+        # Duration of the evaluations (s): last, slowest, count; see diagnostics.
+        self.eval_stats: dict[str, Any] = {"last": None, "max": 0.0, "count": 0}
         self._unsubs: list[CALLBACK_TYPE] = []
         self.presets = PresetStore(hass, entry.entry_id)
         self._unsubs.append(self.presets.add_listener(self._presets_changed))
@@ -1225,6 +1238,7 @@ class ClimateMeshHub:
 
     @callback
     def async_stop(self) -> None:
+        self._cancel_pending_eval()
         while self._unsubs:
             self._unsubs.pop()()
 
@@ -1246,7 +1260,29 @@ class ClimateMeshHub:
             for control in room.controls.values():
                 if control.entity_id == entity_id:
                     control.observe(event.data["old_state"], event.data["new_state"], now)
-        self.async_evaluate()
+        self._request_evaluate()
+
+    @callback
+    def _request_evaluate(self) -> None:
+        """Evaluate soon, taking the sensor changes until then together."""
+        if EVAL_DEBOUNCE_SECONDS <= 0:
+            self.async_evaluate()
+            return
+        if self._eval_pending is not None:
+            return
+
+        @callback
+        def _run(_now: datetime) -> None:
+            self._eval_pending = None
+            self.async_evaluate()
+
+        self._eval_pending = async_call_later(self.hass, EVAL_DEBOUNCE_SECONDS, _run)
+
+    @callback
+    def _cancel_pending_eval(self) -> None:
+        if self._eval_pending is not None:
+            self._eval_pending()
+            self._eval_pending = None
 
     @staticmethod
     def _flows(graph: RoomGraph, owners: list[RoomController]) -> list[dict[str, Any]]:
@@ -1730,6 +1766,20 @@ class ClimateMeshHub:
 
     def async_evaluate(self) -> None:
         """Re-evaluate the hub and every room, then notify entities."""
+        self._cancel_pending_eval()  # this run covers the changes it waited for
+        start = _time.perf_counter()
+        self._evaluate()
+        took = _time.perf_counter() - start
+        stats = self.eval_stats
+        stats["last"] = round(took, 3)
+        stats["max"] = round(max(stats["max"], took), 3)
+        stats["count"] += 1
+        if took > EVAL_SLOW_SECONDS:
+            level = logging.DEBUG if self._slow_logged else logging.WARNING
+            self._slow_logged = True
+            _LOGGER.log(level, "ClimateMesh evaluation took %.2f s", took)
+
+    def _evaluate(self) -> None:
         now = dt_util.utcnow()
         hass = self.hass
         self._run_schedules(now)

@@ -647,3 +647,25 @@ async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
     rooms[rid] = {"valve": 100, "temperature": 18.0, "setpoint": 21.0, "note": None}
     out = hub._shift_pass(state, attrs, now + 4 * 3600, "scheduled")
     assert out["direction"] != 1 and room.name not in out["rooms"]
+
+
+async def test_sensor_changes_are_taken_together(hass: HomeAssistant, monkeypatch) -> None:
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    from custom_components.climate_mesh import coordinator
+
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    monkeypatch.setattr(coordinator, "EVAL_DEBOUNCE_SECONDS", 5.0)
+    count = hub.eval_stats["count"]
+    for value in ("20.1", "20.2", "20.3"):
+        hass.states.async_set("sensor.bedroom_temperature", value, {"unit_of_measurement": "°C"})
+        await hass.async_block_till_done()
+    assert hub.eval_stats["count"] == count  # waiting for more changes
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done()
+    assert hub.eval_stats["count"] == count + 1  # one run for all three
+    assert hub.eval_stats["last"] is not None
