@@ -581,7 +581,8 @@
         }
       },
       "error": {
-        "nominal_power_required": "Für den Ventilsensor wird die Nennleistung des Heizkörpers benötigt."
+        "nominal_power_required": "Für den Ventilsensor wird die Nennleistung des Heizkörpers benötigt.",
+        "invalid_radiators": "Weitere Heizkörper: höchstens 6, jeder mit einer Nennleistung von 1–10000 W und einem Exponenten von 1,0–1,6."
       },
       "abort": {
         "reconfigure_successful": "Raum aktualisiert."

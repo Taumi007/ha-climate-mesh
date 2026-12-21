@@ -129,6 +129,10 @@ WIRELESS_CHOICES: Final = [WIRELESS_AUTO, WIRELESS_YES, WIRELESS_NO]
 CONF_RAD_TYPE: Final = "type"
 CONF_RAD_HEIGHT: Final = "height"
 CONF_RAD_LENGTH: Final = "length"
+# Further radiators of the room on the same valve or thermostat: a list of
+# {nominal_power, exponent, type, height, length} (radiator table only).
+CONF_RAD_MORE: Final = "more"
+MAX_MORE_RADIATORS: Final = 6
 RADIATOR_TYPES: Final = ["10", "11", "20", "21", "22", "33", "sections", "towel"]
 MANUAL_VALVE: Final = "valve"
 MANUAL_HEAD: Final = "thermostat_head"

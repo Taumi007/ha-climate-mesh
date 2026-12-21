@@ -581,7 +581,8 @@
         }
       },
       "error": {
-        "nominal_power_required": "A valve sensor needs the radiator's nominal power."
+        "nominal_power_required": "A valve sensor needs the radiator's nominal power.",
+        "invalid_radiators": "Further radiators: up to 6, each with a nominal power of 1–10000 W and an exponent of 1.0–1.6."
       },
       "abort": {
         "reconfigure_successful": "Room updated."

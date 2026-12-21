@@ -77,3 +77,15 @@ def test_valve_advice() -> None:
     assert (close.value, close.key) == (50, "close")
     keep = advise_valve(40, 21.1, 21.0, backup=False)
     assert (keep.value, keep.key) == (40, "keep")
+
+
+def test_radiators_on_one_valve_add_up() -> None:
+    from custom_components.climate_mesh.core.radiator import Radiator, combined
+
+    both = combined([Radiator(1000, 1.3), Radiator(500, 1.3)])
+    assert both is not None and both.nominal_power == 1500 and both.exponent == 1.3
+    single = Radiator(1000, 1.3).full_output(55, 45, 20) + Radiator(500, 1.3).full_output(
+        55, 45, 20
+    )
+    assert both.full_output(55, 45, 20) == pytest.approx(single)
+    assert combined([]) is None

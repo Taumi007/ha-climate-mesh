@@ -76,6 +76,20 @@ class Radiator:
         return self.nominal_power * min(max(valve, 0.0), 1.0)
 
 
+def combined(radiators: list[Radiator]) -> Radiator | None:
+    """Several radiators on one valve as one: outputs add up.
+
+    The exponent is the output-weighted mean; for radiators of one kind
+    (all panels: 1.3) that is exact, otherwise it is off by a few percent
+    far from the rating point only.
+    """
+    total = sum(r.nominal_power for r in radiators)
+    if total <= 0:
+        return None
+    exponent = sum(r.nominal_power * r.exponent for r in radiators) / total
+    return Radiator(nominal_power=total, exponent=exponent)
+
+
 def share_of_meter(weight: float, total_weight: float, meter_power: float) -> float:
     """Share of the meter's power for one radiator (nominal-share method)."""
     if weight <= 0 or total_weight <= 0 or meter_power <= 0:

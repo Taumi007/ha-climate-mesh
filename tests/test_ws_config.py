@@ -225,3 +225,46 @@ async def test_radiator_table_saves_all_rooms_or_none(hass: HomeAssistant, hass_
     assert msg["error"]["code"] == "invalid"
     msg = await _call(client, type="climate_mesh/config/radiators", rooms={"nope": {"type": "22"}})
     assert msg["error"]["code"] == "unknown_room"
+
+
+async def test_further_radiators_add_up(hass: HomeAssistant, hass_ws_client) -> None:
+    """A second radiator on the same valve: saved by the table, kept by forms."""
+    _states(hass)
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    more = [{"nominal_power": 600, "exponent": 1.3, "type": "11"}]
+    msg = await _call(
+        client,
+        type="climate_mesh/config/radiators",
+        rooms={"bad": {"nominal_power": 1000, "exponent": 1.3, "more": more}},
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.subentries["bad"].data["radiator"]["more"] == more
+    room = entry.runtime_data.rooms["bad"]
+    assert room.radiator.nominal_power == 1600
+    assert len(room.radiators) == 2
+
+    # Saving the room from the settings form (without the list) keeps it.
+    data = {
+        k: dict(v) if isinstance(v, dict) else v for k, v in entry.subentries["bad"].data.items()
+    }
+    data["radiator"].pop("more")
+    msg = await _call(
+        client, type="climate_mesh/config/room", subentry_id="bad", name="Bad EG", data=data
+    )
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.subentries["bad"].data["radiator"]["more"] == more
+
+    # Nonsense is refused; an empty list removes them.
+    msg = await _call(
+        client,
+        type="climate_mesh/config/radiators",
+        rooms={"bad": {"more": [{"nominal_power": -5}]}},
+    )
+    assert msg["error"]["code"] == "invalid_radiators"
+    msg = await _call(client, type="climate_mesh/config/radiators", rooms={"bad": {"more": []}})
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert "more" not in entry.subentries["bad"].data["radiator"]

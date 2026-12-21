@@ -22,6 +22,7 @@ from .config_flow import (
     connection_schema,
     connection_title,
     hub_schema,
+    keep_more_radiators,
     room_schema,
     validate_connection,
     validate_hub,
@@ -52,6 +53,7 @@ from .const import (
     CONF_RAD_HEIGHT,
     CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
+    CONF_RAD_MORE,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_TYPE,
@@ -94,6 +96,7 @@ MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
             CONF_RAD_MANUAL,
             CONF_RAD_OFFSET,
             CONF_RAD_WIRELESS,
+            CONF_RAD_MORE,
         ),
         (CONF_RAD_CLIMATE, CONF_RAD_VALVE, CONF_RAD_NOMINAL_POWER),
     ),
@@ -296,7 +299,8 @@ def ws_config_room(
         if msg.get("subentry_id") and current is None:
             raise ConfigError("unknown_room")
         data = _validate(
-            room_schema(current.data if current else {}, include_name=False), msg["data"]
+            room_schema(current.data if current else {}, include_name=False),
+            keep_more_radiators(msg["data"], current.data if current else {}),
         )
         _check(validate_room(data))
         if current is None:
@@ -362,6 +366,7 @@ RADIATOR_TABLE_FIELDS = (
     CONF_RAD_HEIGHT,
     CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
+    CONF_RAD_MORE,
 )
 
 
@@ -410,7 +415,7 @@ def merge_radiator(data: dict, fields: Mapping[str, Any]) -> dict:
         raise ConfigError("invalid", f"radiator: {', '.join(sorted(unknown))}")
     rad = dict(data.get(SECTION_RADIATOR, {}))
     for name, value in fields.items():
-        if value is None or value == "":
+        if value is None or value == "" or value == []:
             rad.pop(name, None)
         else:
             rad[name] = value

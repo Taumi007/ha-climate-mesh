@@ -196,6 +196,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .rad-list th { text-align: left; }
 .rad-list th.n, .rad-list td.n { text-align: right; white-space: nowrap; }
 .rad-list tfoot td { border-top: 1px solid var(--cm-div); }
+.rad-list tr.sub-row td { padding-top: 0; font-size: 0.92em; }
 .rad-list a.link { cursor: pointer; color: var(--primary-color); }
 .rad-list.edit td { padding: 2px 4px; vertical-align: middle; }
 .rad-list.edit select.text.tiny { width: auto; max-width: 170px; min-height: 36px; font-size: 14px; padding: 0 6px; }

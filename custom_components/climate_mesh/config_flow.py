@@ -93,6 +93,7 @@ from .const import (
     CONF_RAD_HEIGHT,
     CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
+    CONF_RAD_MORE,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_TYPE,
@@ -141,6 +142,7 @@ from .const import (
     HP_KINDS,
     MANUAL_HEAD,
     MANUAL_VALVE,
+    MAX_MORE_RADIATORS,
     NAME,
     OUTSIDE,
     RADIATOR_TYPES,
@@ -551,7 +553,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_RAD_TYPE, rad): _choice(RADIATOR_TYPES, "radiator_type"),
                 _opt(CONF_RAD_HEIGHT, rad): _mm(),
                 _opt(CONF_RAD_LENGTH, rad): _mm(),
-            }
+            },
+            # Further radiators (CONF_RAD_MORE) are kept, not shown in the form.
+            extra=vol.ALLOW_EXTRA,
         ),
         {"collapsed": True},
     )
@@ -698,6 +702,7 @@ class RoomSubentryFlow(ConfigSubentryFlow):
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = keep_more_radiators(user_input, subentry.data)
             errors = validate_room(user_input)
             if not errors:
                 return self.async_update_and_abort(self._get_entry(), subentry, data=user_input)
@@ -761,7 +766,57 @@ def validate_room(data: Mapping[str, Any]) -> dict[str, str]:
     rad = data.get(SECTION_RADIATOR, {})
     if rad.get(CONF_RAD_VALVE) and not rad.get(CONF_RAD_NOMINAL_POWER):
         errors[SECTION_RADIATOR] = "nominal_power_required"
+    more = rad.get(CONF_RAD_MORE)
+    if more is not None and not _valid_more(more):
+        errors[SECTION_RADIATOR] = "invalid_radiators"
+    elif more and not rad.get(CONF_RAD_NOMINAL_POWER):
+        errors[SECTION_RADIATOR] = "nominal_power_required"
     return errors
+
+
+MORE_KEYS = {
+    CONF_RAD_NOMINAL_POWER,
+    CONF_RAD_EXPONENT,
+    CONF_RAD_TYPE,
+    CONF_RAD_HEIGHT,
+    CONF_RAD_LENGTH,
+}
+
+
+def _valid_more(more: Any) -> bool:
+    """Further radiators: a short list of sizes, each with its rated output."""
+    if not isinstance(more, list) or len(more) > MAX_MORE_RADIATORS:
+        return False
+    for item in more:
+        if not isinstance(item, Mapping) or set(item) - MORE_KEYS:
+            return False
+        power = item.get(CONF_RAD_NOMINAL_POWER)
+        if not isinstance(power, int | float) or not 0 < power <= 10000:
+            return False
+        exponent = item.get(CONF_RAD_EXPONENT, DEFAULT_RAD_EXPONENT)
+        if not isinstance(exponent, int | float) or not 1.0 <= exponent <= 1.6:
+            return False
+        if item.get(CONF_RAD_TYPE) not in (None, *RADIATOR_TYPES):
+            return False
+        for key in (CONF_RAD_HEIGHT, CONF_RAD_LENGTH):
+            size = item.get(key)
+            if size is not None and (not isinstance(size, int | float) or not 0 < size <= 10000):
+                return False
+    return True
+
+
+def keep_more_radiators(new: Mapping[str, Any], current: Mapping[str, Any]) -> dict[str, Any]:
+    """``new`` room data with the further radiators of ``current`` kept.
+
+    The forms do not show them, so a form answer without the key keeps them.
+    """
+    data = dict(new)
+    more = (current.get(SECTION_RADIATOR) or {}).get(CONF_RAD_MORE)
+    rad = dict(data.get(SECTION_RADIATOR) or {})
+    if more and CONF_RAD_MORE not in rad:
+        rad[CONF_RAD_MORE] = more
+        data[SECTION_RADIATOR] = rad
+    return data
 
 
 class ConnectionSubentryFlow(ConfigSubentryFlow):

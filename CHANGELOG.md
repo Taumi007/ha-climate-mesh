@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0-beta.27
+
+- **Mehrere Heizkörper pro Raum:** In der Heizkörper-Tabelle (Fernwärme-Seite, „Bearbeiten“) hat jeder Raum mit Heizkörper ein „+“, das einen weiteren Heizkörper am selben Ventil bzw. Thermostat anlegt – mit Typ, Länge, Höhe, Nennleistung, Exponent und dem Heizkörper-Assistenten. Bis zu sechs weitere je Raum.
+- Alle Heizkörper eines Raums zählen zusammen: Leistung, Hydraulik-Check (unterdimensioniert, nötige Vorlauftemperatur), Parallelverschiebung und Bivalenz rechnen mit der Summe. In der Ansicht steht jeder weitere Heizkörper als eigene Zeile mit seinem Anteil an der Leistung.
+- Die Raum-Einstellungen (Panel und Home-Assistant-Formular) zeigen die weiteren Heizkörper nicht, behalten sie aber beim Speichern.
+- Räume, deren Heizkörper-Abschnitt nur Exponent oder Ventilart enthält (keine Nennleistung), gelten wie bisher als Räume ohne Heizkörper.
+
 ## 0.7.0-beta.26
 
 - **Gelernte Kopplung je Verbindung:** Bisher hat das Raummodell den Luftaustausch über alle offenen Türen, Durchgänge und Treppen eines Raums zusammen gelernt. Jetzt lernt ClimateMesh zusätzlich für jede Verbindung einzeln, wie viel Wärme sie im offenen Zustand je Kelvin Unterschied austauscht (W/K). Gelernt wird aus dem Rest der Raumbilanz, den das gelernte Raummodell ohne die offenen Verbindungen nicht erklärt, und nur in Halbstunden, in denen genau eine Verbindung einen spürbaren Temperaturunterschied hatte. Beide Räume einer Verbindung lernen am selben Wert mit.

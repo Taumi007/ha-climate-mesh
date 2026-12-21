@@ -116,6 +116,7 @@ from .const import (
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
     CONF_RAD_MANUAL,
+    CONF_RAD_MORE,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_VALVE,
@@ -231,6 +232,7 @@ from .core.radiator import (
     head_setpoint,
     share_of_meter,
 )
+from .core.radiator import combined as combined_radiators
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
 from .heat_load import HeatLoadStore
@@ -1976,13 +1978,19 @@ class RoomController:
                 key = prefix if prefix == "radon_fan" else f"{prefix}:{entity_id}"
                 self.controls[key] = DeviceControl(hass, entity_id, builder, spawn)
 
-        nominal = self.radiator_conf.get(CONF_RAD_NOMINAL_POWER)
-        self.radiator: Radiator | None = (
+        self.radiators: list[Radiator] = [
             Radiator(
-                nominal_power=float(nominal),
-                exponent=float(self.radiator_conf.get(CONF_RAD_EXPONENT, DEFAULT_RAD_EXPONENT)),
+                nominal_power=float(item[CONF_RAD_NOMINAL_POWER]),
+                exponent=float(item.get(CONF_RAD_EXPONENT) or DEFAULT_RAD_EXPONENT),
             )
-            if nominal
+            for item in (self.radiator_conf, *(self.radiator_conf.get(CONF_RAD_MORE) or ()))
+            if item.get(CONF_RAD_NOMINAL_POWER)
+        ]
+        # All radiators of the room hang on its one valve or thermostat (a
+        # further one without the first is not a radiator of this room).
+        self.radiator: Radiator | None = (
+            combined_radiators(self.radiators)
+            if self.radiator_conf.get(CONF_RAD_NOMINAL_POWER)
             else None
         )
 
