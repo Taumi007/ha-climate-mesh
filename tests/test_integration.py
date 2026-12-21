@@ -87,6 +87,8 @@ async def _setup(
     extra: dict | None = None,
     district: dict | None = None,
     outdoor: dict | None = None,
+    hub_extra: dict | None = None,
+    energy: dict | None = None,
 ) -> MockConfigEntry:
     room = {**BEDROOM, "schedule": {**BEDROOM["schedule"], **(schedule or {})}}
     if radiator is not None:
@@ -101,6 +103,8 @@ async def _setup(
             "notifications": notifications or {},
             "district_heating": {**HUB_OPTIONS["district_heating"], **(district or {})},
             "outdoor": {**HUB_OPTIONS["outdoor"], **(outdoor or {})},
+            "energy": {**HUB_OPTIONS["energy"], **(energy or {})},
+            **(hub_extra or {}),
         },
         subentries_data=[
             ConfigSubentryData(

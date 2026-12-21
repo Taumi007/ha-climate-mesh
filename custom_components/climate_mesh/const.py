@@ -172,6 +172,33 @@ CONF_FUEL_RATED: Final = "rated_power"  # W, nameplate heat output
 # of it reaches the room (the exhaust leaves outside).
 FUEL_HEAT_PER_LITRE: Final = 8900.0  # Wh/L
 
+# Central generators of the water circuit (phase 13), hub options.
+SECTION_CENTRAL_HP: Final = "central_heat_pump"
+CONF_CHP_KIND: Final = "kind"  # air_water | brine_water
+CONF_CHP_ELECTRIC: Final = "electric_power"
+CONF_CHP_THERMAL: Final = "thermal_power"
+CONF_CHP_FLOW: Final = "flow_temperature"
+CONF_CHP_BRINE: Final = "brine_temperature"
+CONF_CHP_LOCK: Final = "lock"  # utility lock (EVU-Sperre)
+CONF_CHP_HOT_WATER: Final = "hot_water"  # on while it makes hot water
+CHP_KINDS: Final = ["air_water", "brine_water"]
+SECTION_BUFFER: Final = "buffer"
+CONF_BUF_VOLUME: Final = "volume"  # L
+CONF_BUF_LAYERS: Final = "layers"  # temperature sensors, top to bottom
+CONF_BUF_MAX: Final = "max_temperature"  # °C
+CONF_BUF_PV_ENTITY: Final = "pv_charge_entity"  # number: the tank setpoint
+CONF_BUF_PV_NORMAL: Final = "pv_charge_normal"  # °C
+CONF_BUF_PV_BOOST: Final = "pv_charge_boost"  # °C
+CONF_BUF_PV_AUTO: Final = "pv_charge_auto"
+DEFAULT_BUF_MAX: Final = 60.0
+SECTION_SOLAR_THERMAL: Final = "solar_thermal"
+CONF_ST_COLLECTOR: Final = "collector_temperature"
+CONF_ST_TANK: Final = "tank_temperature"
+CONF_ST_PUMP: Final = "pump"
+CONF_ST_AREA: Final = "area"  # m² aperture
+CONF_ST_FLOW: Final = "flow_rate"  # L/min
+CONF_ST_RETURN: Final = "return_temperature"
+
 # Surface heating/cooling: an underfloor or ceiling circuit (core/floor_heating.py).
 SECTION_FLOOR: Final = "floor_heating"
 CONF_FLOOR_KIND: Final = "kind"  # floor | ceiling

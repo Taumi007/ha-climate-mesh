@@ -49,6 +49,20 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_AREA,
     CONF_AWNINGS,
+    CONF_BUF_LAYERS,
+    CONF_BUF_MAX,
+    CONF_BUF_PV_AUTO,
+    CONF_BUF_PV_BOOST,
+    CONF_BUF_PV_ENTITY,
+    CONF_BUF_PV_NORMAL,
+    CONF_BUF_VOLUME,
+    CONF_CHP_BRINE,
+    CONF_CHP_ELECTRIC,
+    CONF_CHP_FLOW,
+    CONF_CHP_HOT_WATER,
+    CONF_CHP_KIND,
+    CONF_CHP_LOCK,
+    CONF_CHP_THERMAL,
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
@@ -143,6 +157,12 @@ from .const import (
     CONF_SETBACK_PRESET,
     CONF_SHADE_POSITION,
     CONF_SOLAR_RADIATION,
+    CONF_ST_AREA,
+    CONF_ST_COLLECTOR,
+    CONF_ST_FLOW,
+    CONF_ST_PUMP,
+    CONF_ST_RETURN,
+    CONF_ST_TANK,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
@@ -160,6 +180,7 @@ from .const import (
     CONF_WINDOWS,
     CONTROL_ACTIVE,
     CONTROL_SHADOW,
+    DEFAULT_BUF_MAX,
     DEFAULT_COOL_SETPOINT,
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
@@ -187,6 +208,8 @@ from .const import (
     MIN_CYCLE_SECONDS,
     OUTSIDE,
     SECTION_AIR,
+    SECTION_BUFFER,
+    SECTION_CENTRAL_HP,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_FLOOR,
@@ -200,6 +223,7 @@ from .const import (
     SECTION_SCHEDULE,
     SECTION_SENSORS,
     SECTION_SHADING,
+    SECTION_SOLAR_THERMAL,
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
     WIRELESS_AUTO,
@@ -218,7 +242,9 @@ from .control import (
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
 from .core import balance as bal
 from .core import bivalence as biv
+from .core import buffer_tank as buf
 from .core import calibration as cal
+from .core import central_heat_pump as chp
 from .core import coupling as cpl
 from .core import defrost as df
 from .core import floor_heating as fh
@@ -229,6 +255,7 @@ from .core import hydraulics as hyd
 from .core import preheat as ph
 from .core import rc_model as rc
 from .core import shading as shade
+from .core import solar_thermal as sol
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
@@ -663,6 +690,10 @@ def _cool_summary(cool: dict[str, Any] | None) -> dict[str, Any] | None:
 
 @dataclass(slots=True)
 class HubSnapshot:
+    # Central generators (phase 13): see _central_heat_pump / _generation_pass.
+    central_hp: dict[str, Any] | None = None
+    buffer: dict[str, Any] | None = None
+    solar_thermal: dict[str, Any] | None = None
     outdoor_temperature: float | None = None
     outdoor_humidity: float | None = None
     outdoor_pm25: float | None = None
@@ -702,6 +733,9 @@ class ClimateMeshHub:
         options = entry.options
         self.outdoor: Mapping[str, Any] = options.get(SECTION_OUTDOOR, {})
         self.district: Mapping[str, Any] = options.get(SECTION_DISTRICT_HEATING, {})
+        self.central_hp: Mapping[str, Any] = options.get(SECTION_CENTRAL_HP) or {}
+        self.buffer: Mapping[str, Any] = options.get(SECTION_BUFFER) or {}
+        self.solar: Mapping[str, Any] = options.get(SECTION_SOLAR_THERMAL) or {}
         self.energy: Mapping[str, Any] = options.get(SECTION_ENERGY, {})
         self.notify: Mapping[str, Any] = options.get(SECTION_NOTIFICATIONS, {})
         self.low_tariff = _low_tariff(self.energy)
@@ -1140,6 +1174,148 @@ class ClimateMeshHub:
             "automatic": auto,
             "limit": hc.SHIFT_LIMIT,
         }
+
+    @property
+    def has_central_heat_pump(self) -> bool:
+        return bool(self.central_hp.get(CONF_CHP_ELECTRIC) or self.central_hp.get(CONF_CHP_THERMAL))
+
+    @property
+    def has_buffer(self) -> bool:
+        return bool(self.buffer.get(CONF_BUF_LAYERS) and self.buffer.get(CONF_BUF_VOLUME))
+
+    @property
+    def has_solar_thermal(self) -> bool:
+        return bool(self.solar.get(CONF_ST_COLLECTOR))
+
+    def _central_heat_pump(self, snap: HubSnapshot, now: datetime) -> None:
+        """COP, lock and hot water of the central heat pump; its heat price for the water."""
+        if not self.has_central_heat_pump:
+            return
+        hass, conf = self.hass, self.central_hp
+        kind = conf.get(CONF_CHP_KIND) or chp.AIR
+        flow = _float(hass, conf.get(CONF_CHP_FLOW), now)
+        if flow is None:
+            flow = snap.flow_temperature
+        elif snap.flow_temperature is None:
+            snap.flow_temperature = flow  # the circuit's flow for the radiators
+        reading = chp.Reading(
+            flow=flow,
+            outdoor=snap.outdoor_temperature,
+            brine=_float(hass, conf.get(CONF_CHP_BRINE), now),
+            electric=_power_w(hass, conf.get(CONF_CHP_ELECTRIC), now),
+            thermal=_power_w(hass, conf.get(CONF_CHP_THERMAL), now),
+            locked=bool(conf.get(CONF_CHP_LOCK)) and _is_on(hass, conf[CONF_CHP_LOCK]),
+            hot_water=bool(conf.get(CONF_CHP_HOT_WATER)) and _is_on(hass, conf[CONF_CHP_HOT_WATER]),
+        )
+        state = self.learning.house.setdefault("central_hp", chp.new_state())
+        out = chp.step(state, kind, reading)
+        if state.get("samples"):
+            self.learning.stepped()
+        tariffs = snap.tariffs
+        price = chp.heat_price(tariffs.electricity_price, out["cop"]) if tariffs else None
+        out["heat_price"] = None if price is None else round(price, 4)
+        if price is not None and tariffs is not None:
+            # The water's heat comes from the heat pump, not from a district network.
+            snap.tariffs = Tariffs(
+                electricity_price=tariffs.electricity_price,
+                feed_in_tariff=tariffs.feed_in_tariff,
+                district_heat_price=price,
+            )
+            snap.price_sources["district_heat_price"] = "central_heat_pump"
+        snap.central_hp = out
+
+    def _generation_pass(self, now: datetime) -> None:
+        """Buffer charge (and PV surplus into it), solar thermal yield and priority."""
+        hass, snap = self.hass, self.snapshot
+        needed = (snap.hydraulics or {}).get("required_flow")
+        layers: list[float] = []
+        if self.has_buffer:
+            conf = self.buffer
+            for entity_id in _flatten([conf.get(CONF_BUF_LAYERS)]):
+                if (t := _float(hass, entity_id, now)) is not None:
+                    layers.append(t)
+            t_min = max(buf.MIN_USEFUL, float(needed or 0.0))
+            out = buf.charge(
+                layers,
+                float(conf[CONF_BUF_VOLUME]),
+                t_min,
+                float(conf.get(CONF_BUF_MAX) or DEFAULT_BUF_MAX),
+            )
+            if out is not None:
+                export = -snap.grid_power if snap.grid_power is not None else None
+                threshold = float(
+                    self.energy.get(CONF_PV_EXPORT_THRESHOLD, DEFAULT_PV_EXPORT_THRESHOLD)
+                )
+                state = self.learning.house.setdefault("buffer_pv", {})
+                plan = buf.plan_pv_charge(
+                    state,
+                    now=now.timestamp(),
+                    export=export,
+                    threshold=threshold,
+                    charge_share=out["charge"],
+                )
+                out["pv_charge"] = plan.boost
+                out["reason"] = plan.reason
+                out["pv_automatic"] = bool(conf.get(CONF_BUF_PV_AUTO))
+                self._buffer_setpoint(plan.boost)
+            snap.buffer = out
+        if self.has_solar_thermal:
+            conf = self.solar
+            collector = _float(hass, conf.get(CONF_ST_COLLECTOR), now)
+            tank = _float(hass, conf.get(CONF_ST_TANK), now)
+            if tank is None and layers:
+                tank = layers[-1]
+            pump = _is_on(hass, conf[CONF_ST_PUMP]) if conf.get(CONF_ST_PUMP) else None
+            area = conf.get(CONF_ST_AREA)
+            watts = sol.power(
+                pump_on=pump,
+                collector=collector,
+                tank=tank,
+                outdoor=snap.outdoor_temperature,
+                radiation=snap.solar_radiation,
+                area=float(area) if area else None,
+                flow_lmin=_float(hass, conf.get(CONF_ST_FLOW), now),
+                return_temp=_float(hass, conf.get(CONF_ST_RETURN), now),
+            )
+            state = self.learning.house.setdefault("solar_thermal", {})
+            day = dt_util.as_local(now).date().isoformat()
+            today = sol.integrate(state, now.timestamp(), watts, day)
+            first, why = sol.priority(collector=collector, tank=tank, needed=needed, watts=watts)
+            snap.solar_thermal = {
+                "power": None if watts is None else round(watts),
+                "today_kwh": today,
+                "collector": collector,
+                "tank": tank,
+                "pump": pump,
+                "priority": first,
+                "reason": why,
+            }
+            self.learning.stepped()
+
+    def _buffer_setpoint(self, boost: bool) -> None:
+        """Opt-in: the tank setpoint for PV surplus, else the normal one."""
+        conf = self.buffer
+        entity_id = conf.get(CONF_BUF_PV_ENTITY)
+        if not conf.get(CONF_BUF_PV_AUTO) or not entity_id:
+            return
+        value = conf.get(CONF_BUF_PV_BOOST if boost else CONF_BUF_PV_NORMAL)
+        state = self.hass.states.get(entity_id)
+        if value is None or state is None:
+            return
+        try:
+            if abs(float(state.state) - float(value)) < 0.05:
+                return
+        except ValueError:
+            pass
+        last = self.learning.house.get("buffer_pv", {}).get("call_at") or 0.0
+        t = dt_util.utcnow().timestamp()
+        if t - last < 300:
+            return  # give the device time to report back
+        self.learning.house.setdefault("buffer_pv", {})["call_at"] = t
+        domain = entity_id.split(".", 1)[0]
+        self.hass.async_create_task(
+            self._controller_call(domain, "set_value", entity_id, {"value": float(value)})
+        )
 
     async def _controller_call(
         self, domain: str, service: str, entity_id: str, data: dict[str, Any]
@@ -1850,6 +2026,7 @@ class ClimateMeshHub:
             "feed_in_tariff": feed_in_src,
             "district_heat_price": district_src,
         }
+        self._central_heat_pump(snap, now)
         self.snapshot = snap
 
         # First pass: every room on its own.
@@ -1890,6 +2067,7 @@ class ClimateMeshHub:
         self._curve_pass(now)
         self._fault_pass(now)
         self._balance_pass()
+        self._generation_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()

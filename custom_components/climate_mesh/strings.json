@@ -56,6 +56,63 @@
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics)."
             }
           },
+          "central_heat_pump": {
+            "name": "Central heat pump",
+            "description": "The heat pump that heats the water circuit (radiators, underfloor). ClimateMesh only reads it: COP, lock times, hot water; the price of its heat replaces the district heat price.",
+            "data": {
+              "kind": "Kind",
+              "electric_power": "Electric power",
+              "thermal_power": "Heat output",
+              "flow_temperature": "Flow temperature",
+              "brine_temperature": "Brine temperature",
+              "lock": "Utility lock",
+              "hot_water": "Making hot water"
+            },
+            "data_description": {
+              "electric_power": "With the heat output, the COP is measured and the unit's quality learned.",
+              "thermal_power": "Heat meter or the unit's own figure.",
+              "flow_temperature": "Empty: the heating circuit's flow (district heating section).",
+              "brine_temperature": "Brine/water only; empty: 5 °C.",
+              "lock": "On while the utility blocks the heat pump (EVU-Sperre).",
+              "hot_water": "On while it heats the hot water tank (no heat for the rooms then)."
+            }
+          },
+          "buffer": {
+            "name": "Buffer tank",
+            "description": "State of charge from the temperature sensors in the tank. Optionally stores PV surplus as heat by raising the tank setpoint (off by default).",
+            "data": {
+              "volume": "Volume",
+              "layers": "Temperature sensors",
+              "max_temperature": "Full at",
+              "pv_charge_entity": "Tank setpoint (number)",
+              "pv_charge_normal": "Setpoint normally",
+              "pv_charge_boost": "Setpoint with PV surplus",
+              "pv_charge_auto": "Store PV surplus automatically"
+            },
+            "data_description": {
+              "layers": "From top to bottom; one is enough, more give the layering.",
+              "max_temperature": "Temperature of a full tank, e.g. 60 °C.",
+              "pv_charge_entity": "The heat pump's number entity for the tank or flow setpoint.",
+              "pv_charge_auto": "When on, ClimateMesh writes the boost setpoint while the export is above the PV threshold (energy section), and the normal one after."
+            }
+          },
+          "solar_thermal": {
+            "name": "Solar thermal",
+            "description": "Collectors that load a tank. ClimateMesh only reads them: yield now and today, and whether the sun covers the heat.",
+            "data": {
+              "collector_temperature": "Collector temperature",
+              "tank_temperature": "Tank temperature",
+              "pump": "Solar pump",
+              "area": "Collector area",
+              "flow_rate": "Flow rate",
+              "return_temperature": "Return temperature"
+            },
+            "data_description": {
+              "tank_temperature": "Empty: the lowest buffer sensor.",
+              "area": "Aperture area, for the yield from the irradiance when there is no flow meter.",
+              "flow_rate": "L/min; with it the yield is measured."
+            }
+          },
           "energy": {
             "name": "Energy and tariffs",
             "data": {
@@ -104,7 +161,8 @@
       "already_configured": "ClimateMesh is already set up. Add rooms with the + button of the entry."
     },
     "error": {
-      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone."
+      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone.",
+      "pv_charge_incomplete": "Storing PV surplus needs the setpoint entity and both setpoints."
     }
   },
   "options": {
@@ -163,6 +221,63 @@
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics)."
             }
           },
+          "central_heat_pump": {
+            "name": "Central heat pump",
+            "description": "The heat pump that heats the water circuit (radiators, underfloor). ClimateMesh only reads it: COP, lock times, hot water; the price of its heat replaces the district heat price.",
+            "data": {
+              "kind": "Kind",
+              "electric_power": "Electric power",
+              "thermal_power": "Heat output",
+              "flow_temperature": "Flow temperature",
+              "brine_temperature": "Brine temperature",
+              "lock": "Utility lock",
+              "hot_water": "Making hot water"
+            },
+            "data_description": {
+              "electric_power": "With the heat output, the COP is measured and the unit's quality learned.",
+              "thermal_power": "Heat meter or the unit's own figure.",
+              "flow_temperature": "Empty: the heating circuit's flow (district heating section).",
+              "brine_temperature": "Brine/water only; empty: 5 °C.",
+              "lock": "On while the utility blocks the heat pump (EVU-Sperre).",
+              "hot_water": "On while it heats the hot water tank (no heat for the rooms then)."
+            }
+          },
+          "buffer": {
+            "name": "Buffer tank",
+            "description": "State of charge from the temperature sensors in the tank. Optionally stores PV surplus as heat by raising the tank setpoint (off by default).",
+            "data": {
+              "volume": "Volume",
+              "layers": "Temperature sensors",
+              "max_temperature": "Full at",
+              "pv_charge_entity": "Tank setpoint (number)",
+              "pv_charge_normal": "Setpoint normally",
+              "pv_charge_boost": "Setpoint with PV surplus",
+              "pv_charge_auto": "Store PV surplus automatically"
+            },
+            "data_description": {
+              "layers": "From top to bottom; one is enough, more give the layering.",
+              "max_temperature": "Temperature of a full tank, e.g. 60 °C.",
+              "pv_charge_entity": "The heat pump's number entity for the tank or flow setpoint.",
+              "pv_charge_auto": "When on, ClimateMesh writes the boost setpoint while the export is above the PV threshold (energy section), and the normal one after."
+            }
+          },
+          "solar_thermal": {
+            "name": "Solar thermal",
+            "description": "Collectors that load a tank. ClimateMesh only reads them: yield now and today, and whether the sun covers the heat.",
+            "data": {
+              "collector_temperature": "Collector temperature",
+              "tank_temperature": "Tank temperature",
+              "pump": "Solar pump",
+              "area": "Collector area",
+              "flow_rate": "Flow rate",
+              "return_temperature": "Return temperature"
+            },
+            "data_description": {
+              "tank_temperature": "Empty: the lowest buffer sensor.",
+              "area": "Aperture area, for the yield from the irradiance when there is no flow meter.",
+              "flow_rate": "L/min; with it the yield is measured."
+            }
+          },
           "energy": {
             "name": "Energy and tariffs",
             "data": {
@@ -208,7 +323,8 @@
       }
     },
     "error": {
-      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone."
+      "invalid_service": "Use the form domain.service, e.g. notify.mobile_app_phone.",
+      "pv_charge_incomplete": "Storing PV surplus needs the setpoint entity and both setpoints."
     }
   },
   "config_subentries": {
@@ -863,6 +979,15 @@
       },
       "floor_power": {
         "name": "Surface heating"
+      },
+      "central_heat_pump_cop": {
+        "name": "Central heat pump COP"
+      },
+      "buffer_charge": {
+        "name": "Buffer charge"
+      },
+      "solar_thermal_power": {
+        "name": "Solar thermal output"
       }
     },
     "select": {
@@ -954,6 +1079,9 @@
         "split_ac": "Air conditioners (split units)",
         "electric_heaters": "Electric heaters",
         "fuel_heaters": "Diesel/oil heaters",
+        "central_heat_pump": "Central heat pump",
+        "buffer_tank": "Buffer tank",
+        "solar_thermal": "Solar thermal",
         "radiators": "Radiators",
         "surface_heating": "Underfloor/ceiling heating",
         "fans": "Fans (ventilation)",
@@ -999,6 +1127,12 @@
         "laminate": "Laminate",
         "parquet": "Parquet",
         "carpet": "Carpet"
+      }
+    },
+    "central_heat_pump_kind": {
+      "options": {
+        "air_water": "Air/water",
+        "brine_water": "Brine/water (ground)"
       }
     }
   },

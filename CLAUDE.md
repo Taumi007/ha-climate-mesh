@@ -12,7 +12,8 @@
   and the hub reads the hourly forecast (`weather.get_forecasts`, read only)
   (`tests/test_integration.py::test_no_service_calls_in_shadow_mode`). The
   heating-controller automatics (curve step, comfort shift, summer preset) call the
-  controller only when their opt-in options are on (default off). Device
+  controller only when their opt-in options are on (default off); so does
+  the buffer tank's PV-surplus setpoint (`buffer.pv_charge_auto`). Device
   plans are pure functions in `core/actuation.py`; `control.py` executes them
   only for rooms in active mode.
 - Code, comments and commit messages in English; UI strings in `strings.json`,

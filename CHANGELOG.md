@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0-beta.29
+
+- **Zentrale Wärmepumpe (Phase 13):** neuer Abschnitt in den Haus-Einstellungen (Luft/Wasser oder Sole/Wasser). COP aus Vorlauf und Quelle (Carnot × Gütegrad, Luft/Wasser mit Abschlag im Abtaubereich −5…+5 °C); mit elektrischer und thermischer Leistung wird der COP gemessen und der Gütegrad gelernt. EVU-Sperre und Warmwasser-Vorrang werden erkannt und begründet. Der Preis ihrer Wärme (Strompreis / COP) ersetzt den Fernwärmepreis für Heizkörper und Flächenheizung – Split-Vergleich und Bivalenz rechnen damit. Sensor *COP zentrale Wärmepumpe*.
+- **Pufferspeicher:** Ladezustand und nutzbare Energie aus den Schichtfühlern (oben → unten), nutzbar ab der Vorlauftemperatur, die die Räume brauchen. PV-Überschuss: über der PV-Schwelle wird empfohlen, den Speicher-Sollwert anzuheben (mit Haltezeit gegen Wolken). Nur wenn *PV-Überschuss automatisch einspeichern* eingeschaltet ist (Standard aus), schreibt ClimateMesh den erhöhten bzw. normalen Sollwert in die Number-Entität der Wärmepumpe. Sensor *Pufferladung*.
+- **Solarthermie:** Ertrag jetzt (mit Durchflussmesser gemessen, sonst aus der Kollektorkennlinie und der Einstrahlung) und heute; Vorrang, wenn der Speicher warm genug ist oder der Kollektor gerade lädt. Sensor *Solarthermie-Leistung*.
+- Neue Module und Seiten in den Einstellungen (Wärmeerzeugung): Zentrale Wärmepumpe, Pufferspeicher, Solarthermie – je mit Live-Werten und Einstellungen.
+
 ## 0.7.0-beta.28
 
 - **Fußboden- und Deckenheizung (Phase 12):** neuer Abschnitt *Fußboden-/Deckenheizung* je Raum: Art (Fußboden/Decke), beheizte Fläche, Bodenbelag, Estrichdicke, Vor- und Rücklauf des Kreises (leer: der des Hauses), höchste Oberflächentemperatur, Kühlen im Sommer.

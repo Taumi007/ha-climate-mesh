@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -1008,3 +1009,54 @@ async def test_floor_heating_hands_a_duty_to_the_esp(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert float(hass.states.get("sensor.schlafzimmer_surface_heating").state) > 0
+
+
+async def test_central_heat_pump_prices_the_water_and_fills_the_buffer(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """The heat pump's COP prices the radiators' heat; PV surplus raises the tank (opt-in)."""
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("sensor.hp_electric", "1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.hp_thermal", "3500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.hp_flow", "35", {"unit_of_measurement": "°C"})
+    for name, value in (("top", "55"), ("mid", "45"), ("bottom", "35")):
+        hass.states.async_set(f"sensor.buffer_{name}", value, {"unit_of_measurement": "°C"})
+    hass.states.async_set("number.hp_tank_setpoint", "45", {"min": 20, "max": 70})
+    hass.states.async_set("sensor.grid", "-2500", {"unit_of_measurement": "W"})
+    entry = await _setup(
+        hass,
+        hub_extra={
+            "central_heat_pump": {
+                "kind": "air_water",
+                "electric_power": "sensor.hp_electric",
+                "thermal_power": "sensor.hp_thermal",
+                "flow_temperature": "sensor.hp_flow",
+            },
+            "buffer": {
+                "volume": 800,
+                "layers": ["sensor.buffer_top", "sensor.buffer_mid", "sensor.buffer_bottom"],
+                "max_temperature": 60,
+                "pv_charge_entity": "number.hp_tank_setpoint",
+                "pv_charge_normal": 45,
+                "pv_charge_boost": 55,
+                "pv_charge_auto": True,
+            },
+        },
+        energy={"grid_power": "sensor.grid"},
+    )
+    set_value = async_mock_service(hass, "number", "set_value")
+    hub = entry.runtime_data
+    freezer.tick(timedelta(minutes=6))  # the first call at setup went to the real service
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    cop = hass.states.get("sensor.climatemesh_central_heat_pump_cop")
+    assert float(cop.state) == 3.5
+    assert hub.snapshot.price_sources["district_heat_price"] == "central_heat_pump"
+    assert hub.snapshot.tariffs.district_heat_price == pytest.approx(
+        hub.snapshot.tariffs.electricity_price / 3.5
+    )
+    charge = hass.states.get("sensor.climatemesh_buffer_charge")
+    assert charge.attributes["pv_charge"] is True
+    assert set_value and set_value[-1].data["value"] == 55

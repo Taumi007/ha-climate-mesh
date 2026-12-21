@@ -56,6 +56,63 @@
               "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
             }
           },
+          "central_heat_pump": {
+            "name": "Zentrale Wärmepumpe",
+            "description": "Die Wärmepumpe, die den Wasserkreis heizt (Heizkörper, Fußbodenheizung). ClimateMesh liest sie nur: COP, Sperrzeiten, Warmwasser; der Preis ihrer Wärme ersetzt den Fernwärmepreis.",
+            "data": {
+              "kind": "Art",
+              "electric_power": "Elektrische Leistung",
+              "thermal_power": "Wärmeleistung",
+              "flow_temperature": "Vorlauftemperatur",
+              "brine_temperature": "Soletemperatur",
+              "lock": "EVU-Sperre",
+              "hot_water": "Bereitet Warmwasser"
+            },
+            "data_description": {
+              "electric_power": "Mit der Wärmeleistung wird der COP gemessen und die Güte des Geräts gelernt.",
+              "thermal_power": "Wärmemengenzähler oder der Wert des Geräts.",
+              "flow_temperature": "Leer: der Vorlauf des Heizkreises (Abschnitt Fernwärme).",
+              "brine_temperature": "Nur Sole/Wasser; leer: 5 °C.",
+              "lock": "Ein, solange der Netzbetreiber die Wärmepumpe sperrt.",
+              "hot_water": "Ein, solange sie den Warmwasserspeicher lädt (dann keine Wärme für die Räume)."
+            }
+          },
+          "buffer": {
+            "name": "Pufferspeicher",
+            "description": "Ladezustand aus den Temperaturfühlern im Speicher. Optional wird PV-Überschuss als Wärme gespeichert, indem der Speicher-Sollwert steigt (standardmäßig aus).",
+            "data": {
+              "volume": "Volumen",
+              "layers": "Temperaturfühler",
+              "max_temperature": "Voll bei",
+              "pv_charge_entity": "Speicher-Sollwert (Number)",
+              "pv_charge_normal": "Sollwert normal",
+              "pv_charge_boost": "Sollwert bei PV-Überschuss",
+              "pv_charge_auto": "PV-Überschuss automatisch einspeichern"
+            },
+            "data_description": {
+              "layers": "Von oben nach unten; einer reicht, mehrere zeigen die Schichtung.",
+              "max_temperature": "Temperatur eines vollen Speichers, z. B. 60 °C.",
+              "pv_charge_entity": "Die Number-Entität der Wärmepumpe für den Speicher- oder Vorlaufsollwert.",
+              "pv_charge_auto": "Wenn ein, schreibt ClimateMesh den erhöhten Sollwert, solange die Einspeisung über der PV-Schwelle (Abschnitt Energie) liegt, danach wieder den normalen."
+            }
+          },
+          "solar_thermal": {
+            "name": "Solarthermie",
+            "description": "Kollektoren, die einen Speicher laden. ClimateMesh liest sie nur: Ertrag jetzt und heute, und ob die Sonne die Wärme deckt.",
+            "data": {
+              "collector_temperature": "Kollektortemperatur",
+              "tank_temperature": "Speichertemperatur",
+              "pump": "Solarpumpe",
+              "area": "Kollektorfläche",
+              "flow_rate": "Durchfluss",
+              "return_temperature": "Rücklauftemperatur"
+            },
+            "data_description": {
+              "tank_temperature": "Leer: der unterste Pufferfühler.",
+              "area": "Aperturfläche, für den Ertrag aus der Einstrahlung, wenn kein Durchflussmesser da ist.",
+              "flow_rate": "L/min; damit wird der Ertrag gemessen."
+            }
+          },
           "energy": {
             "name": "Energie und Tarife",
             "data": {
@@ -104,7 +161,8 @@
       "already_configured": "ClimateMesh ist bereits eingerichtet. Räume fügst du mit dem +-Knopf des Eintrags hinzu."
     },
     "error": {
-      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy."
+      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy.",
+      "pv_charge_incomplete": "Für das Einspeichern von PV-Überschuss werden die Sollwert-Entität und beide Sollwerte benötigt."
     }
   },
   "options": {
@@ -163,6 +221,63 @@
               "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
             }
           },
+          "central_heat_pump": {
+            "name": "Zentrale Wärmepumpe",
+            "description": "Die Wärmepumpe, die den Wasserkreis heizt (Heizkörper, Fußbodenheizung). ClimateMesh liest sie nur: COP, Sperrzeiten, Warmwasser; der Preis ihrer Wärme ersetzt den Fernwärmepreis.",
+            "data": {
+              "kind": "Art",
+              "electric_power": "Elektrische Leistung",
+              "thermal_power": "Wärmeleistung",
+              "flow_temperature": "Vorlauftemperatur",
+              "brine_temperature": "Soletemperatur",
+              "lock": "EVU-Sperre",
+              "hot_water": "Bereitet Warmwasser"
+            },
+            "data_description": {
+              "electric_power": "Mit der Wärmeleistung wird der COP gemessen und die Güte des Geräts gelernt.",
+              "thermal_power": "Wärmemengenzähler oder der Wert des Geräts.",
+              "flow_temperature": "Leer: der Vorlauf des Heizkreises (Abschnitt Fernwärme).",
+              "brine_temperature": "Nur Sole/Wasser; leer: 5 °C.",
+              "lock": "Ein, solange der Netzbetreiber die Wärmepumpe sperrt.",
+              "hot_water": "Ein, solange sie den Warmwasserspeicher lädt (dann keine Wärme für die Räume)."
+            }
+          },
+          "buffer": {
+            "name": "Pufferspeicher",
+            "description": "Ladezustand aus den Temperaturfühlern im Speicher. Optional wird PV-Überschuss als Wärme gespeichert, indem der Speicher-Sollwert steigt (standardmäßig aus).",
+            "data": {
+              "volume": "Volumen",
+              "layers": "Temperaturfühler",
+              "max_temperature": "Voll bei",
+              "pv_charge_entity": "Speicher-Sollwert (Number)",
+              "pv_charge_normal": "Sollwert normal",
+              "pv_charge_boost": "Sollwert bei PV-Überschuss",
+              "pv_charge_auto": "PV-Überschuss automatisch einspeichern"
+            },
+            "data_description": {
+              "layers": "Von oben nach unten; einer reicht, mehrere zeigen die Schichtung.",
+              "max_temperature": "Temperatur eines vollen Speichers, z. B. 60 °C.",
+              "pv_charge_entity": "Die Number-Entität der Wärmepumpe für den Speicher- oder Vorlaufsollwert.",
+              "pv_charge_auto": "Wenn ein, schreibt ClimateMesh den erhöhten Sollwert, solange die Einspeisung über der PV-Schwelle (Abschnitt Energie) liegt, danach wieder den normalen."
+            }
+          },
+          "solar_thermal": {
+            "name": "Solarthermie",
+            "description": "Kollektoren, die einen Speicher laden. ClimateMesh liest sie nur: Ertrag jetzt und heute, und ob die Sonne die Wärme deckt.",
+            "data": {
+              "collector_temperature": "Kollektortemperatur",
+              "tank_temperature": "Speichertemperatur",
+              "pump": "Solarpumpe",
+              "area": "Kollektorfläche",
+              "flow_rate": "Durchfluss",
+              "return_temperature": "Rücklauftemperatur"
+            },
+            "data_description": {
+              "tank_temperature": "Leer: der unterste Pufferfühler.",
+              "area": "Aperturfläche, für den Ertrag aus der Einstrahlung, wenn kein Durchflussmesser da ist.",
+              "flow_rate": "L/min; damit wird der Ertrag gemessen."
+            }
+          },
           "energy": {
             "name": "Energie und Tarife",
             "data": {
@@ -208,7 +323,8 @@
       }
     },
     "error": {
-      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy."
+      "invalid_service": "Format dienst.name verwenden, z. B. notify.mobile_app_handy.",
+      "pv_charge_incomplete": "Für das Einspeichern von PV-Überschuss werden die Sollwert-Entität und beide Sollwerte benötigt."
     }
   },
   "config_subentries": {
@@ -863,6 +979,15 @@
       },
       "floor_power": {
         "name": "Flächenheizung"
+      },
+      "central_heat_pump_cop": {
+        "name": "COP zentrale Wärmepumpe"
+      },
+      "buffer_charge": {
+        "name": "Pufferladung"
+      },
+      "solar_thermal_power": {
+        "name": "Solarthermie-Leistung"
       }
     },
     "select": {
@@ -954,6 +1079,9 @@
         "split_ac": "Klimaanlagen (Split-Geräte)",
         "electric_heaters": "Elektroheizungen",
         "fuel_heaters": "Diesel-/Ölheizungen",
+        "central_heat_pump": "Zentrale Wärmepumpe",
+        "buffer_tank": "Pufferspeicher",
+        "solar_thermal": "Solarthermie",
         "radiators": "Heizkörper",
         "surface_heating": "Fußboden-/Deckenheizung",
         "fans": "Lüfter",
@@ -999,6 +1127,12 @@
         "laminate": "Laminat",
         "parquet": "Parkett",
         "carpet": "Teppich"
+      }
+    },
+    "central_heat_pump_kind": {
+      "options": {
+        "air_water": "Luft/Wasser",
+        "brine_water": "Sole/Wasser (Erdwärme)"
       }
     }
   },

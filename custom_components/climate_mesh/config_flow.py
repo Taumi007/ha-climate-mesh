@@ -20,8 +20,23 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
+    CHP_KINDS,
     CONF_AREA,
     CONF_AWNINGS,
+    CONF_BUF_LAYERS,
+    CONF_BUF_MAX,
+    CONF_BUF_PV_AUTO,
+    CONF_BUF_PV_BOOST,
+    CONF_BUF_PV_ENTITY,
+    CONF_BUF_PV_NORMAL,
+    CONF_BUF_VOLUME,
+    CONF_CHP_BRINE,
+    CONF_CHP_ELECTRIC,
+    CONF_CHP_FLOW,
+    CONF_CHP_HOT_WATER,
+    CONF_CHP_KIND,
+    CONF_CHP_LOCK,
+    CONF_CHP_THERMAL,
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
@@ -121,6 +136,12 @@ from .const import (
     CONF_SETBACK_PRESET,
     CONF_SHADE_POSITION,
     CONF_SOLAR_RADIATION,
+    CONF_ST_AREA,
+    CONF_ST_COLLECTOR,
+    CONF_ST_FLOW,
+    CONF_ST_PUMP,
+    CONF_ST_RETURN,
+    CONF_ST_TANK,
     CONF_TEMPERATURE,
     CONF_TEMPERATURE_FALLBACKS,
     CONF_TRANSFER,
@@ -137,6 +158,7 @@ from .const import (
     CONF_WIND_SPEED,
     CONF_WINDOWS,
     CONNECTION_KINDS,
+    DEFAULT_BUF_MAX,
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
@@ -161,6 +183,8 @@ from .const import (
     OUTSIDE,
     RADIATOR_TYPES,
     SECTION_AIR,
+    SECTION_BUFFER,
+    SECTION_CENTRAL_HP,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_FLOOR,
@@ -175,6 +199,7 @@ from .const import (
     SECTION_SCHEDULE,
     SECTION_SENSORS,
     SECTION_SHADING,
+    SECTION_SOLAR_THERMAL,
     SETBACK_PRESETS,
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
@@ -247,6 +272,13 @@ def validate_hub(data: Mapping[str, Any]) -> dict[str, str]:
     service = data.get(SECTION_NOTIFICATIONS, {}).get(CONF_NOTIFY_SERVICE)
     if service and not SERVICE_PATTERN.match(service.strip()):
         errors[SECTION_NOTIFICATIONS] = "invalid_service"
+    buf = data.get(SECTION_BUFFER) or {}
+    if buf.get(CONF_BUF_PV_AUTO) and not (
+        buf.get(CONF_BUF_PV_ENTITY)
+        and buf.get(CONF_BUF_PV_NORMAL) is not None
+        and buf.get(CONF_BUF_PV_BOOST) is not None
+    ):
+        errors[SECTION_BUFFER] = "pv_charge_incomplete"
     return errors
 
 
@@ -278,6 +310,9 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
     energy = current.get(SECTION_ENERGY, {})
     notify = current.get(SECTION_NOTIFICATIONS, {})
     modules = current.get(SECTION_MODULES, {})
+    chp = current.get(SECTION_CENTRAL_HP, {})
+    buf = current.get(SECTION_BUFFER, {})
+    sol = current.get(SECTION_SOLAR_THERMAL, {})
     return vol.Schema(
         {
             # Which systems the house has (core/modules.py): only what the
@@ -330,6 +365,56 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                     }
                 ),
                 {"collapsed": False},
+            ),
+            # Central generators (phase 13); optional, older options stay valid.
+            vol.Optional(SECTION_CENTRAL_HP, default={}): section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            CONF_CHP_KIND, default=chp.get(CONF_CHP_KIND, CHP_KINDS[0])
+                        ): _choice(CHP_KINDS, "central_heat_pump_kind"),
+                        _opt(CONF_CHP_ELECTRIC, chp): _sensor("power"),
+                        _opt(CONF_CHP_THERMAL, chp): _sensor("power"),
+                        _opt(CONF_CHP_FLOW, chp): _sensor("temperature"),
+                        _opt(CONF_CHP_BRINE, chp): _sensor("temperature"),
+                        _opt(CONF_CHP_LOCK, chp): _entity(["binary_sensor", "switch"]),
+                        _opt(CONF_CHP_HOT_WATER, chp): _entity(
+                            ["binary_sensor", "switch", "input_boolean"]
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            vol.Optional(SECTION_BUFFER, default={}): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_BUF_VOLUME, buf): _number(50, 10000, 10, "L"),
+                        _opt(CONF_BUF_LAYERS, buf): _sensor("temperature", multiple=True),
+                        vol.Optional(
+                            CONF_BUF_MAX, default=buf.get(CONF_BUF_MAX, DEFAULT_BUF_MAX)
+                        ): _number(35, 95, 1, "°C"),
+                        _opt(CONF_BUF_PV_ENTITY, buf): _entity(["number", "input_number"]),
+                        _opt(CONF_BUF_PV_NORMAL, buf): _number(20, 80, 0.5, "°C"),
+                        _opt(CONF_BUF_PV_BOOST, buf): _number(20, 95, 0.5, "°C"),
+                        vol.Optional(
+                            CONF_BUF_PV_AUTO, default=buf.get(CONF_BUF_PV_AUTO, False)
+                        ): selector.BooleanSelector(),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            vol.Optional(SECTION_SOLAR_THERMAL, default={}): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_ST_COLLECTOR, sol): _sensor("temperature"),
+                        _opt(CONF_ST_TANK, sol): _sensor("temperature"),
+                        _opt(CONF_ST_PUMP, sol): _entity(["binary_sensor", "switch"]),
+                        _opt(CONF_ST_AREA, sol): _number(1, 100, 0.1, "m²"),
+                        _opt(CONF_ST_FLOW, sol): _sensor(),
+                        _opt(CONF_ST_RETURN, sol): _sensor("temperature"),
+                    }
+                ),
+                {"collapsed": True},
             ),
             vol.Required(SECTION_ENERGY): section(
                 vol.Schema(

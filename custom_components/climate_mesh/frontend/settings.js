@@ -28,6 +28,9 @@ const SYS = [
   { key: "splits", icon: "air-conditioner", group: "generation", module: "split_ac", part: "heat_pump" },
   { key: "heaters", icon: "heat-wave", group: "generation", module: "electric_heaters", part: "electric_heater" },
   { key: "fuel", icon: "fire", group: "generation", module: "fuel_heaters", part: "fuel_heater" },
+  { key: "central_hp", icon: "heat-pump-outline", group: "generation", module: "central_heat_pump", section: "central_heat_pump", sensor: "central_heat_pump_cop" },
+  { key: "buffer", icon: "storage-tank-outline", group: "generation", module: "buffer_tank", section: "buffer", sensor: "buffer_charge" },
+  { key: "solar_thermal", icon: "solar-panel", group: "generation", module: "solar_thermal", section: "solar_thermal", sensor: "solar_thermal_power" },
   { key: "radiators", icon: "radiator", group: "distribution", module: "radiators", part: "radiator" },
   { key: "surface", icon: "heating-coil", group: "distribution", module: "surface_heating", part: "floor_heating" },
   { key: "airing", icon: "window-open-variant", group: "ventilation" },
@@ -35,9 +38,9 @@ const SYS = [
   { key: "radon", icon: "radioactive", group: "ventilation", module: "radon" },
 ];
 const SYS_GROUPS = ["power", "generation", "distribution", "ventilation"];
-const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "surface_heating", "fans", "radon"];
+const MODULES = ["pv", "district_heating", "central_heat_pump", "buffer_tank", "solar_thermal", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "surface_heating", "fans", "radon"];
 const MODULE_ICON = {
-  pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave", fuel_heaters: "fire",
+  pv: "solar-power", district_heating: "heating-coil", central_heat_pump: "heat-pump-outline", buffer_tank: "storage-tank-outline", solar_thermal: "solar-panel", split_ac: "air-conditioner", electric_heaters: "heat-wave", fuel_heaters: "fire",
   radiators: "radiator", surface_heating: "heating-coil", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
@@ -861,10 +864,44 @@ export class SettingsView {
           h("button", { class: "chip act", onclick: () => this.go("notify") }, t.st_cat_notify))]));
     } else if (key === "radon") {
       out.push(this.radonCard());
+    } else if (page.section) {
+      // A central generator: its live state, then its settings (hub options).
+      const sec = (this.draft[page.section] ??= {});
+      const ent = this.panel.desc?.hub?.[page.sensor];
+      const st = ent && this.hass.states[ent];
+      if (st) out.push(this.generatorCard(page, st));
+      out.push(this.card(page.icon, this.L(`options.step.init.sections.${page.section}.name`, t[`st_sys_${key}`]),
+        [h("div", { class: "hint" }, this.L(`options.step.init.sections.${page.section}.description`, "")),
+          ...fields(this.cfg.schema.hub, page.section).map((x) => this.field("hub", page.section, x, sec))]));
     } else {
       out.push(...this.sourceOverview(PARTS.find((x) => x.key === page.part)));
     }
     return out;
+  }
+
+  // Live values of a central generator (core/central_heat_pump.py, buffer_tank.py, solar_thermal.py).
+  generatorCard(page, st) {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const a = st.attributes;
+    const row = (label, value) => (value === null || value === undefined || value === "" ? null
+      : h("div", { class: "st-kv" }, h("span", { class: "muted" }, label), h("b", {}, value)));
+    let rows = [];
+    if (page.key === "central_hp") {
+      rows = [row(t.gen_status, a.reason), row("COP", a.cop !== null ? fmt(a.cop, 2) : null),
+        row(t.gen_cop_model, a.cop_model !== null ? `${fmt(a.cop_model, 2)} (η ${fmt(a.eta, 2)}${a.eta_learned ? ` · ${t.cp_learned}` : ""})` : null),
+        row(t.gen_source, a.source !== null ? fmt(a.source, 1, " °C") : null), row(t.gen_flow, a.flow !== null ? fmt(a.flow, 1, " °C") : null),
+        row(t.gen_heat_price, a.heat_price !== null ? fmt(a.heat_price, 3, " €/kWh") : null)];
+    } else if (page.key === "buffer") {
+      rows = [row(t.gen_charge, `${fmt(Number(st.state), 0)} %`), row(t.gen_energy, `${fmt(a.energy_kwh, 1)} / ${fmt(a.capacity_kwh, 1)} kWh`),
+        row(t.gen_layers, `${fmt(a.top, 1)} → ${fmt(a.bottom, 1)} °C`), row(t.gen_usable_from, fmt(a.t_min, 1, " °C")),
+        row(t.gen_pv, `${a.reason}${a.pv_automatic ? "" : ` · ${t.gen_pv_manual}`}`)];
+    } else {
+      rows = [row(t.gen_power, st.state !== "unknown" ? fmt(Number(st.state), 0, " W") : null), row(t.gen_today, fmt(a.today_kwh, 1, " kWh")),
+        row(t.gen_collector, a.collector !== null ? fmt(a.collector, 1, " °C") : null), row(t.gen_tank, a.tank !== null ? fmt(a.tank, 1, " °C") : null),
+        row(t.gen_priority, a.reason)];
+    }
+    return this.card("information-outline", t.gen_now, rows.filter(Boolean));
   }
 
   // A price: fixed, from an entity, or with a low tariff (electricity).

@@ -15,6 +15,9 @@ from typing import Any
 MODULES: tuple[str, ...] = (
     "pv",
     "district_heating",
+    "central_heat_pump",
+    "buffer_tank",
+    "solar_thermal",
     "split_ac",
     "electric_heaters",
     "fuel_heaters",
@@ -37,6 +40,13 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
         found.add("pv")
     if _set(options.get("district_heating")):
         found.add("district_heating")
+    for section, keys, module in (
+        ("central_heat_pump", ("electric_power", "thermal_power"), "central_heat_pump"),
+        ("buffer", ("layers",), "buffer_tank"),
+        ("solar_thermal", ("collector_temperature",), "solar_thermal"),
+    ):
+        if any((options.get(section) or {}).get(k) for k in keys):
+            found.add(module)
     for room in rooms:
         rad = room.get("radiator") or {}
         if rad.get("climate") or rad.get("valve") or rad.get("nominal_power"):
