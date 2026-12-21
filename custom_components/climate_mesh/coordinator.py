@@ -35,6 +35,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
@@ -49,6 +50,7 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
@@ -56,6 +58,7 @@ from .const import (
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SHIFT_AUTO,
     CONF_DH_SUMMER_AUTO,
     CONF_DH_SUMMER_LIMIT,
     CONF_DISTRICT_HEAT_PRICE,
@@ -114,6 +117,7 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_VALVE,
+    CONF_RAD_WIRELESS,
     CONF_RADON,
     CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
@@ -182,6 +186,8 @@ from .const import (
     SECTION_SHADING,
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
+    WIRELESS_AUTO,
+    WIRELESS_YES,
 )
 from .control import (
     Desired,
@@ -195,6 +201,7 @@ from .control import (
 )
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
 from .core import balance as bal
+from .core import bivalence as biv
 from .core import calibration as cal
 from .core import defrost as df
 from .core import forecast as fc
@@ -352,6 +359,8 @@ class RoomSnapshot:
     defrosting: bool | None = None
     defrost: dict[str, Any] | None = None
     defrost_factor: float | None = None
+    # Split against district heating by outdoor temperature (core/bivalence.py).
+    bivalence: dict[str, Any] | None = None
     # Radiator thermostat against the room sensor (core/thermostat_offset.py).
     thermostat_offset: dict[str, Any] | None = None
     # Faults found in the room (core/faults.py): {code, reason, since}.
@@ -421,6 +430,22 @@ def _wind_kmh(hass: HomeAssistant, entity_id: str | None, now: datetime) -> floa
         return None
     unit = hass.states.get(entity_id).attributes.get("unit_of_measurement")  # type: ignore[union-attr]
     return value * _WIND_FACTOR.get(unit, 1.0)
+
+
+# Wall units a tado valve regulates on instead of its own sensor (the
+# Smart Thermostat with its wireless receiver SU02; older RU01/RU02).
+WIRELESS_THERMOSTAT_MODELS = frozenset({"SU02", "ST01", "RU01", "RU02"})
+
+
+def find_wireless_thermostat(hass: HomeAssistant, area_id: str | None) -> bool:
+    """A wireless room thermostat among the devices of the area."""
+    if not area_id:
+        return False
+    for device in dr.async_entries_for_area(dr.async_get(hass), area_id):
+        maker = (device.manufacturer or "").lower()
+        if "tado" in maker and (device.model or "").upper() in WIRELESS_THERMOSTAT_MODELS:
+            return True
+    return False
 
 
 def _setting(state: State | None) -> float | None:
@@ -924,6 +949,11 @@ class ClimateMeshHub:
         if learned:
             self.learning.stepped()
         comfort = num("comfort_setpoint") or num("temperature")
+        # The slope is fitted for the unshifted comfort setpoint: with the
+        # shifted one it would undo the parallel shift.
+        base = (state.get("shift") or {}).get("base")
+        if base is not None and self.district.get(CONF_DH_COMFORT_ENTITY):
+            comfort = base
         hyd_out = snap.hydraulics or {}
         auto = bool(self.district.get(CONF_DH_CURVE_AUTO)) and bool(
             self.district.get(CONF_DH_CURVE_ENTITY)
@@ -976,6 +1006,10 @@ class ClimateMeshHub:
             "outdoor_slow": snap.outdoor_slow,
         }
 
+        shift = self._shift_pass(state, attrs, t, preset)
+        if shift is not None:
+            snap.heat_curve["shift"] = shift
+
         # Automatic: only when the user turned it on (default off).
         if advice.auto_step is not None:
             state["auto_at"] = t
@@ -1005,6 +1039,66 @@ class ClimateMeshHub:
                 )
             )
         self._curve_issues(advice, summer, auto)
+
+    def _shift_pass(
+        self, curve_state: dict[str, Any], attrs: Mapping[str, Any], t: float, preset: str | None
+    ) -> dict[str, Any] | None:
+        """Parallel shift of the curve through the comfort setpoint (heating_curve.py)."""
+        entity_id = self.district.get(CONF_DH_COMFORT_ENTITY)
+        if not entity_id:
+            return None
+        state = curve_state.setdefault("shift", hc.new_shift_state())
+        number = self.hass.states.get(entity_id)
+        comfort = _setting(number)
+        try:
+            active = float(attrs["temperature"])
+        except (KeyError, TypeError, ValueError):
+            active = None
+        exclude = set()
+        for rid, r in self.rooms.items():
+            s = r.snapshot
+            if (
+                (s.heat_pump_thermal_power or 0) > 0  # the split heats it
+                or s.window_open
+                or self.measurement.running(rid)
+            ):
+                exclude.add(rid)
+        hyd_out = self.snapshot.hydraulics or {}
+        auto = bool(self.district.get(CONF_DH_SHIFT_AUTO))
+        n_attrs = number.attributes if number is not None else {}
+        advice = hc.plan_shift(
+            state,
+            now=t,
+            comfort=comfort,
+            active=active,
+            rooms=hyd_out.get("rooms"),
+            exclude=exclude,
+            auto=auto and preset != hc.SUMMER_PRESET,
+            pump_on=self.snapshot.heating_pump_on,
+            min_value=float(n_attrs.get("min", 10.0)),
+            max_value=float(n_attrs.get("max", 30.0)),
+            step=max(float(n_attrs.get("step", hc.SHIFT_STEP)), hc.SHIFT_STEP),
+        )
+        if advice.target is not None:
+            self.learning.stepped()
+            self.hass.async_create_task(
+                self._controller_call("number", "set_value", entity_id, {"value": advice.target})
+            )
+        name = {rid: r.name for rid, r in self.rooms.items()}
+        return {
+            "current": advice.current,
+            "base": advice.base,
+            "shift": None
+            if advice.current is None or advice.base is None
+            else round(advice.current - advice.base, 1),
+            "direction": advice.direction,
+            "reason": advice.reason,
+            "rooms": [name.get(r, r) for r in advice.rooms],
+            "left_out": [name.get(r, r) for r in advice.left_out],
+            "lead": name.get(advice.lead, advice.lead) if advice.lead else None,
+            "automatic": auto,
+            "limit": hc.SHIFT_LIMIT,
+        }
 
     async def _controller_call(
         self, domain: str, service: str, entity_id: str, data: dict[str, Any]
@@ -1735,6 +1829,7 @@ class RoomController:
         self.openings: Mapping[str, Any] = data.get(SECTION_OPENINGS, {})
         self.heat_pump: Mapping[str, Any] = data.get(SECTION_HEAT_PUMP, {})
         self.radiator_conf: Mapping[str, Any] = data.get(SECTION_RADIATOR, {})
+        self._wireless: bool | None = None
         self.schedule: Mapping[str, Any] = data.get(SECTION_SCHEDULE, {})
         self.shading_conf: Mapping[str, Any] = data.get(SECTION_SHADING) or {}
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
@@ -1861,6 +1956,28 @@ class RoomController:
     def heat_pump_heats(self) -> bool:
         """A unit that can heat: not a cooling-only portable."""
         return self.has_heat_pump and self.heat_pump.get(CONF_HP_KIND) != HP_KIND_COOL_ONLY
+
+    def _bivalence(self, model: HeatPumpModel, tariffs: Tariffs) -> dict[str, Any] | None:
+        """Below which outdoor temperature district heating should take over."""
+        setpoint = self.targets.effective_heat_setpoint
+        if setpoint is None:
+            return None
+        load = self.heat_loss_coefficient()
+        limit = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
+        capacity = self.heat_pump.get(CONF_HP_CAPACITY)
+        out = biv.bivalence(
+            model,
+            setpoint=setpoint,
+            electricity_price=tariffs.electricity_price,
+            district_price=tariffs.district_heat_price,
+            ua=load[0] if load else None,
+            gains=load[1] if load else 0.0,
+            capacity=float(capacity) if capacity else None,
+            limit=float(limit) if limit is not None else None,
+        ).as_dict()
+        out["setpoint"] = setpoint
+        out["ua_source"] = load[2] if load else None
+        return out
 
     @property
     def heat_pump_prior(self) -> HeatPumpModel:
@@ -2054,6 +2171,8 @@ class RoomController:
                     grid -= snap.heat_pump_electric_power
                 price = marginal_electricity_price(tariffs, grid, load)
                 snap.heat_pump_heat_cost = heat_pump_heat_cost(price, snap.heat_pump_cop)
+                if self.heat_pump_heats and self.radiator is not None:
+                    snap.bivalence = self._bivalence(model, tariffs)
 
         # --- Radiator ---------------------------------------------------------
         if self.has_thermostat_head:
@@ -2967,6 +3086,18 @@ class RoomController:
             f"PID {duty:.0%} ({how}), {setpoint - snap.temperature:+.1f} K to {setpoint:g} °C",
         )
 
+    @property
+    def wireless_thermostat(self) -> bool:
+        """The valve regulates on a wireless room thermostat (see const)."""
+        choice = self.radiator_conf.get(CONF_RAD_WIRELESS, WIRELESS_AUTO)
+        if choice != WIRELESS_AUTO:
+            return choice == WIRELESS_YES
+        if self._wireless is None:
+            self._wireless = find_wireless_thermostat(
+                self.hub.hass, self.subentry.data.get(CONF_AREA)
+            )
+        return self._wireless
+
     def _thermostat_pass(
         self, snap: RoomSnapshot, rad_climate: State | None, now: datetime
     ) -> None:
@@ -3041,6 +3172,18 @@ class RoomController:
         learning = self.hub.learning
         record = learning.offset_transfer.get(self.room_id)
         state = self.hub.hass.states.get(control.entity_id)
+        if self.wireless_thermostat:
+            # The valve regulates on the wall unit, not on its own reading:
+            # its offset setting would change nothing (or the wrong reading).
+            # The learned offset stays a setpoint correction; nothing is sent.
+            if self.snapshot.thermostat_offset is not None:
+                self.snapshot.thermostat_offset["setting"] = _setting(state)
+                self.snapshot.thermostat_offset["wireless"] = True
+                self.snapshot.thermostat_offset["transfer"] = (
+                    "wireless room thermostat in the room: the valve regulates on it, "
+                    "the offset is not moved into the valve"
+                )
+            return {}
         attrs = state.attributes if state is not None else {}
         base = record["value"] if record and record["value"] is not None else _setting(state)
         transfer = tof.plan_transfer(

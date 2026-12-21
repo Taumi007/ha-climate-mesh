@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.0-beta.22
+
+- **Parallelverschiebung der Heizkurve:** neue Fernwärme-Optionen
+  *Komfort-Sollwert des Reglers* (beim ECL310 die Number-Entität
+  „Komfort-Temperatur“) und *Heizkurve automatisch parallel verschieben*
+  (Standard aus). ClimateMesh liest die Ventile: Bleibt das am weitesten
+  offene Ventil 3 h unter 40 %, ist das Wasser wärmer als nötig, also 0,5 K
+  runter. Ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf.
+  Höchstens ein Schritt in 6 h, höchstens ±3 K vom eingestellten Wert, nicht
+  in der Absenkzeit. **Unterdimensionierte Heizkörper und der Engpass zählen
+  gar nicht**, ebenso Räume, die gerade der Split heizt, offene Fenster,
+  laufende Messungen und auffällige Ventile. Ein von Hand geänderter
+  Komfortwert wird zum neuen Ausgangswert. Der Steigungsvorschlag rechnet
+  mit dem unverschobenen Wert, damit sich beide nicht gegenseitig aufheben.
+  Anzeige: *Daten → Hydraulik → Parallelverschiebung*.
+- **Tado-Offset nur ohne Funk-Raumthermostat:** neue Heizkörper-Einstellung
+  *Funk-Raumthermostat* (Automatisch / Ja / Nein). Automatisch erkennt
+  ClimateMesh ein tado Smart Thermostat (SU02) im Bereich des Raums. Dort
+  regelt das Ventil auf das Wandthermostat, der gelernte Offset wird nicht
+  ins Ventil übertragen (bleibt eine Sollwert-Korrektur). In Räumen ohne
+  Wandthermostat überträgt ClimateMesh im aktiven Modus wie bisher.
+- **Bivalenzpunkt** je Raum mit Split und Heizkörper (Tab *Daten* →
+  Gelernt und gemessen): ab welcher Außentemperatur die Wärme aus dem Split
+  billiger ist als die Fernwärme (gelernter COP, aktuelle Preise), ab wann
+  seine Leistung allein reicht (Nennleistung gegen Wärmeverlust) und die
+  Einsatzgrenze. Nur Anzeige, auch als Attribut `bivalence` am Raum-Thermostat.
+
 ## 0.7.0-beta.21
 
 - **Heizkörper-Tabelle:** *Energie und Anlagen → Heizkörper → Bearbeiten*

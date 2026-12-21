@@ -171,6 +171,7 @@ def _measurements(hub: Any) -> dict[str, Any]:
             "results": store.results.get(rid, []),
             "ready": _readiness(room),
             "heater_control": room.snapshot.heater_control,
+            "bivalence": room.snapshot.bivalence,
         }
         for rid, room in hub.rooms.items()
     }

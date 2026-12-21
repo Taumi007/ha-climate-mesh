@@ -25,6 +25,7 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
@@ -32,6 +33,7 @@ from .const import (
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SHIFT_AUTO,
     CONF_DH_SUMMER_AUTO,
     CONF_DH_SUMMER_LIMIT,
     CONF_DISTRICT_HEAT_PRICE,
@@ -95,6 +97,7 @@ from .const import (
     CONF_RAD_OFFSET,
     CONF_RAD_TYPE,
     CONF_RAD_VALVE,
+    CONF_RAD_WIRELESS,
     CONF_RADON,
     CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
@@ -158,6 +161,8 @@ from .const import (
     SETBACK_PRESETS,
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
+    WIRELESS_AUTO,
+    WIRELESS_CHOICES,
 )
 from .core import heater_pid
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
@@ -293,6 +298,10 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_DH_CURVE_ENTITY, dh): _entity("number"),
                         vol.Optional(
                             CONF_DH_CURVE_AUTO, default=dh.get(CONF_DH_CURVE_AUTO, False)
+                        ): selector.BooleanSelector(),
+                        _opt(CONF_DH_COMFORT_ENTITY, dh): _entity("number"),
+                        vol.Optional(
+                            CONF_DH_SHIFT_AUTO, default=dh.get(CONF_DH_SHIFT_AUTO, False)
                         ): selector.BooleanSelector(),
                         vol.Optional(
                             CONF_DH_SUMMER_LIMIT,
@@ -516,6 +525,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_RAD_CLIMATE, rad): _entity("climate"),
                 _opt(CONF_RAD_VALVE, rad): _sensor(),
                 _opt(CONF_RAD_OFFSET, rad): _entity("number"),
+                vol.Optional(
+                    CONF_RAD_WIRELESS, default=rad.get(CONF_RAD_WIRELESS, WIRELESS_AUTO)
+                ): _choice(WIRELESS_CHOICES, CONF_RAD_WIRELESS),
                 _opt(CONF_RAD_NOMINAL_POWER, rad): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=0,

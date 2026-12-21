@@ -35,6 +35,10 @@ CONF_DH_RETURN_TEMP: Final = "heating_circuit_return_temperature"
 CONF_DH_CONTROLLER: Final = "heating_controller"
 CONF_DH_CURVE_ENTITY: Final = "heating_curve_entity"  # number entity of the slope
 CONF_DH_CURVE_AUTO: Final = "heating_curve_auto"
+# Parallel shift of the curve through the controller's comfort setpoint
+# (a number entity, ECL310 "Komfort-Temperatur"), from the valve openings.
+CONF_DH_COMFORT_ENTITY: Final = "comfort_entity"
+CONF_DH_SHIFT_AUTO: Final = "curve_shift_auto"
 CONF_DH_SUMMER_LIMIT: Final = "summer_limit"
 CONF_DH_SUMMER_AUTO: Final = "summer_auto"
 
@@ -113,6 +117,14 @@ CONF_RAD_MANUAL: Final = "manual_valve"
 # The thermostat's own temperature offset (a number entity, e.g. Tado's): a
 # settled learned offset is moved into it (core/thermostat_offset.py).
 CONF_RAD_OFFSET: Final = "offset_entity"
+# Does the thermostat regulate on a wireless room thermostat (tado Smart
+# Thermostat, a wall unit)? Then its own reading is not the valve's and the
+# offset is not moved into the valve. auto: found from the room's devices.
+CONF_RAD_WIRELESS: Final = "wireless_thermostat"
+WIRELESS_AUTO: Final = "auto"
+WIRELESS_YES: Final = "yes"
+WIRELESS_NO: Final = "no"
+WIRELESS_CHOICES: Final = [WIRELESS_AUTO, WIRELESS_YES, WIRELESS_NO]
 # Type and size, as the radiator assistant took them (shown in the panel's list)
 CONF_RAD_TYPE: Final = "type"
 CONF_RAD_HEIGHT: Final = "height"

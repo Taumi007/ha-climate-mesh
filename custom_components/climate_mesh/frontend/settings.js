@@ -57,7 +57,7 @@ const PARTS = [
     fields: ["temperature", "humidity"],
     extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon", "presence"] },
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
-  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "offset_entity", "nominal_power", "exponent", "manual_valve"],
+  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "offset_entity", "wireless_thermostat", "nominal_power", "exponent", "manual_valve"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
   { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "kind", "power", "capacity", "scop", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
@@ -745,6 +745,17 @@ export class SettingsView {
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${cls}` }, hc.current === null || hc.current === undefined ? "–" : fmt(hc.current, 1)),
           h("span", {}, hc.reason)),
         h("div", { class: "muted small" }, hc.automatic ? t.hc_auto_on : t.hc_auto_off));
+      const sh = hc.shift;
+      if (sh) {
+        const dcls = sh.direction > 0 ? "bad" : sh.direction < 0 ? "warn" : "ok";
+        body.push(h("h4", { class: "hy-sub" }, t.cs_title),
+          h("div", { class: "hy-verdict" }, h("span", { class: `pill ${dcls}` },
+            sh.current === null || sh.current === undefined ? "–" : `${fmt(sh.current, 1, " °C")}${sh.shift ? ` (${sh.shift > 0 ? "+" : ""}${fmt(sh.shift, 1)} K)` : ""}`),
+          h("span", {}, sh.reason)),
+          h("div", { class: "muted small" }, sh.automatic ? t.cs_auto_on : t.cs_auto_off),
+          sh.rooms?.length ? h("div", { class: "muted small" }, t.cs_rooms(sh.rooms.join(", "))) : null,
+          sh.left_out?.length ? h("div", { class: "muted small" }, t.cs_left_out(sh.left_out.join(", "))) : null);
+      }
       const scls = hc.summer === true ? "warn" : hc.summer === false ? "bad" : "";
       body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),
@@ -1252,14 +1263,14 @@ export class SettingsView {
     const kind = sec.climate ? "smart" : (sec.manual_valve ?? "valve");
     const set = (k) => {
       if (k === "smart") { this.shown.add("radiator.smart"); sec.manual_valve = "valve"; }
-      else { this.shown.delete("radiator.smart"); delete sec.climate; delete sec.valve; delete sec.offset_entity; sec.manual_valve = k; }
+      else { this.shown.delete("radiator.smart"); delete sec.climate; delete sec.valve; delete sec.offset_entity; delete sec.wireless_thermostat; sec.manual_valve = k; }
       this.touch();
     };
     const shownKind = this.shown.has("radiator.smart") ? "smart" : kind;
     const rows = [h("div", { class: "st-field" }, h("label", {}, t.st_rad_kind),
       h("div", { class: "segment small" }, [["smart", t.st_rad_smart], ["valve", t.st_rad_valve], ["thermostat_head", t.st_rad_head]].map(([k, l]) =>
         h("button", { class: shownKind === k ? "active" : "", onclick: () => set(k) }, l))))];
-    const names = shownKind === "smart" ? ["climate", "valve", "offset_entity", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
+    const names = shownKind === "smart" ? ["climate", "valve", "offset_entity", "wireless_thermostat", "nominal_power", "exponent"] : ["nominal_power", "exponent"];
     rows.push(...[...names, "type", "height", "length"].filter((n) => by[n]).map((n) => this.field("room", "radiator", by[n], sec)));
     rows.push(h("button", { class: "st-addent", onclick: () => openRadiatorAssistant(this.panel, sec, (r) => {
       sec.nominal_power = r.power;

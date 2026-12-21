@@ -664,6 +664,74 @@ async def test_settled_offset_moves_into_the_thermostat(
     assert all(c.data["value"] != -0.5 for c in set_value)
 
 
+async def test_offset_stays_out_of_a_valve_on_a_wall_thermostat(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set(OFFSET, "-1.0", OFFSET_ATTRS)
+    entry = await _setup(
+        hass,
+        radiator={
+            "climate": "climate.bedroom_radiator",
+            "valve": "sensor.bedroom_valve",
+            "nominal_power": 2350,
+            "exponent": 1.3,
+            "offset_entity": OFFSET,
+            "wireless_thermostat": "yes",
+        },
+    )
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+    _mock_services(hass)
+    set_value = async_mock_service(hass, "number", "set_value")
+    hub.learning.thermostat[room.room_id] = {
+        "since": 0.0,
+        "last": None,
+        "offset": 0.8,
+        "hours": 14.0,
+        "heating_offset": 0.8,
+        "heating_hours": 14.0,
+    }
+    await _activate(hass)
+    assert not [c for c in set_value if c.data["entity_id"] == OFFSET]
+    out = room.snapshot.thermostat_offset
+    assert out["wireless"] is True
+    assert "wireless room thermostat" in out["transfer"]
+
+
+def test_wireless_thermostat_found_from_the_area(hass: HomeAssistant) -> None:
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.climate_mesh.coordinator import find_wireless_thermostat
+
+    area = ar.async_get(hass).async_create("Bedroom")
+    other = ar.async_get(hass).async_create("Hall")
+    entry = MockConfigEntry(domain="tado")
+    entry.add_to_hass(hass)
+    reg = dr.async_get(hass)
+    valve = reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("tado", "VA1")},
+        manufacturer="tado°",
+        model="SRT01",
+    )
+    reg.async_update_device(valve.id, area_id=other.id)
+    wall = reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("tado", "SU1")},
+        manufacturer="tado°",
+        model="SU02",
+    )
+    reg.async_update_device(wall.id, area_id=area.id)
+    assert find_wireless_thermostat(hass, area.id)
+    assert not find_wireless_thermostat(hass, other.id)
+    assert not find_wireless_thermostat(hass, None)
+
+
 def test_measurement_message() -> None:
     from custom_components.climate_mesh.coordinator import _measurement_text
 

@@ -600,3 +600,43 @@ async def test_summer_mode_automatic(hass: HomeAssistant) -> None:
         {"entity_id": "climate.ecl", "preset_mode": "frost_protection"}
     ]
     assert hub.learning.house["heat_curve"]["summer_by_us"] is True
+
+
+async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    hass.states.async_set("number.ecl_comfort", "22.0", {"min": 10, "max": 30, "step": 0.5})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.ecl",
+            "comfort_entity": "number.ecl_comfort",
+            "curve_shift_auto": True,
+        },
+    )
+    hub = entry.runtime_data
+    calls = async_mock_service(hass, "number", "set_value")
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    shift = hub.snapshot.heat_curve["shift"]
+    assert shift["current"] == 22.0 and shift["base"] == 22.0 and shift["automatic"]
+    assert not calls
+
+    # Every counted valve throttles: one step down once it held for 3 h.
+    rooms = {
+        "a": {"valve": 25, "temperature": 21.0, "setpoint": 21.0, "note": None},
+        "b": {"valve": 30, "temperature": 21.2, "setpoint": 21.0, "note": None},
+        "c": {"valve": 100, "temperature": 18.0, "setpoint": 21.0, "undersized": True},
+    }
+    hub.snapshot.hydraulics = {"rooms": rooms}
+    state = hub.learning.house["heat_curve"]
+    now = dt_util.utcnow().timestamp()
+    attrs = hass.states.get("climate.ecl").attributes
+    out = hub._shift_pass(state, attrs, now, "scheduled")
+    assert out["direction"] == -1 and not calls
+    out = hub._shift_pass(state, attrs, now + 3 * 3600, "scheduled")
+    await hass.async_block_till_done()
+    assert [c.data for c in calls] == [{"entity_id": "number.ecl_comfort", "value": 21.5}]
+    assert out["left_out"] == ["c"]

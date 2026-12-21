@@ -963,6 +963,30 @@ export class HeatLoadView {
     return s.card("chart-bell-curve-cumulative", t.ms_title, body);
   }
 
+  // ── Bivalence point: split against district heating (core/bivalence.py)
+  bivalence(roomId) {
+    const id = this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.thermostat;
+    const st = id ? this.s.hass.states[id] : null;
+    return st?.attributes?.bivalence ?? this.data.measurements?.[roomId]?.bivalence ?? null;
+  }
+
+  bivalenceCard(roomId) {
+    const t = this.t;
+    const s = this.s;
+    const b = this.bivalence(roomId);
+    if (!b) return null;
+    const deg = (v) => (v === null || v === undefined ? "–" : this.fmt(v, 1, " °C"));
+    const cost = b.cost_side === "always" ? t.bv_always : b.cost_side === "never" ? t.bv_never : deg(b.cost);
+    const body = [
+      h("div", { class: "hint" }, t.bv_hint),
+      s.row(t.bv_point, h("b", {}, b.cost_side === "never" ? t.bv_never : deg(b.point)), t.bv_point_hint),
+      s.row(t.bv_cost, h("span", {}, cost), b.cop_needed ? t.bv_cost_hint(this.fmt(b.cop_needed, 2)) : ""),
+      s.row(t.bv_capacity, h("span", {}, deg(b.capacity)), b.capacity === null || b.capacity === undefined ? t.bv_capacity_missing : t.bv_capacity_hint(t.bv_ua[b.ua_source] ?? "")),
+      s.row(t.bv_limit, h("span", {}, deg(b.limit))),
+    ];
+    return s.card("scale-balance", t.bv_title, body);
+  }
+
   // ── Heater PID and autotune (core/heater_pid.py) ──────────────────────
   heaterControl(roomId) {
     const id = this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.thermostat;

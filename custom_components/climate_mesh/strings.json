@@ -41,7 +41,9 @@
               "heating_curve_entity": "Heating curve slope (number)",
               "heating_curve_auto": "Adjust heating curve automatically",
               "summer_limit": "Heating limit (summer mode)",
-              "summer_auto": "Switch summer mode automatically"
+              "summer_auto": "Switch summer mode automatically",
+              "comfort_entity": "Comfort setpoint of the controller",
+              "curve_shift_auto": "Shift the heating curve automatically"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -49,7 +51,9 @@
               "heating_curve_entity": "Needed only for the automatic adjustment.",
               "heating_curve_auto": "At most one step of 0.1 per day, only after a suggestion has held for a day. Off: suggestion only (repair notice).",
               "summer_limit": "Above this day mean outdoor temperature the heating circuit can go to frost protection (warm water keeps running); back on 2 K below.",
-              "summer_auto": "Off: suggestion only (repair notice)."
+              "summer_auto": "Off: suggestion only (repair notice).",
+              "comfort_entity": "Optional: the controller's comfort temperature (a number entity, e.g. the ECL310's \"Comfort temperature\"). It shifts the whole heating curve up or down. ClimateMesh reads the valves: if the most open one stays below 40 % for 3 h the water is warmer than needed (lower by 0.5 K); if a room is 0.5 K too cold with its valve wide open, raise by 0.5 K. At most one step per 6 h, at most ±3 K from the setpoint you set. Undersized radiators and the bottleneck are left out completely, as are rooms the split heats, open windows and faulty valves.",
+              "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics)."
             }
           },
           "energy": {
@@ -144,7 +148,9 @@
               "heating_curve_entity": "Heating curve slope (number)",
               "heating_curve_auto": "Adjust heating curve automatically",
               "summer_limit": "Heating limit (summer mode)",
-              "summer_auto": "Switch summer mode automatically"
+              "summer_auto": "Switch summer mode automatically",
+              "comfort_entity": "Comfort setpoint of the controller",
+              "curve_shift_auto": "Shift the heating curve automatically"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -152,7 +158,9 @@
               "heating_curve_entity": "Needed only for the automatic adjustment.",
               "heating_curve_auto": "At most one step of 0.1 per day, only after a suggestion has held for a day. Off: suggestion only (repair notice).",
               "summer_limit": "Above this day mean outdoor temperature the heating circuit can go to frost protection (warm water keeps running); back on 2 K below.",
-              "summer_auto": "Off: suggestion only (repair notice)."
+              "summer_auto": "Off: suggestion only (repair notice).",
+              "comfort_entity": "Optional: the controller's comfort temperature (a number entity, e.g. the ECL310's \"Comfort temperature\"). It shifts the whole heating curve up or down. ClimateMesh reads the valves: if the most open one stays below 40 % for 3 h the water is warmer than needed (lower by 0.5 K); if a room is 0.5 K too cold with its valve wide open, raise by 0.5 K. At most one step per 6 h, at most ±3 K from the setpoint you set. Undersized radiators and the bottleneck are left out completely, as are rooms the split heats, open windows and faulty valves.",
+              "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics)."
             }
           },
           "energy": {
@@ -276,7 +284,8 @@
                 "manual_valve": "Radiator without thermostat",
                 "type": "Radiator type",
                 "height": "Height",
-                "length": "Length"
+                "length": "Length",
+                "wireless_thermostat": "Wireless room thermostat"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
@@ -286,7 +295,8 @@
                 "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",
                 "type": "Only for the overview; the radiator assistant fills it in.",
                 "height": "Overall height in mm (only for the overview).",
-                "length": "Overall length in mm, width for a towel radiator (only for the overview)."
+                "length": "Overall length in mm, width for a towel radiator (only for the overview).",
+                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area."
               }
             },
             "electric_heater": {
@@ -454,7 +464,8 @@
                 "manual_valve": "Radiator without thermostat",
                 "type": "Radiator type",
                 "height": "Height",
-                "length": "Length"
+                "length": "Length",
+                "wireless_thermostat": "Wireless room thermostat"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
@@ -464,7 +475,8 @@
                 "manual_valve": "Only without a valve sensor: a plain valve (opening in %) or a thermostatic head (level * and 1–5). You enter the opening or level on the room's entity or in the ClimateMesh panel.",
                 "type": "Only for the overview; the radiator assistant fills it in.",
                 "height": "Overall height in mm (only for the overview).",
-                "length": "Overall length in mm, width for a towel radiator (only for the overview)."
+                "length": "Overall length in mm, width for a towel radiator (only for the overview).",
+                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area."
               }
             },
             "electric_heater": {
@@ -895,6 +907,13 @@
         "hysteresis": "On until the setpoint (hysteresis)",
         "pid_pwm": "PID with SlowPWM",
         "pid_sigma_delta": "PID with SigmaDelta"
+      }
+    },
+    "wireless_thermostat": {
+      "options": {
+        "auto": "Automatic",
+        "yes": "Yes, wall unit",
+        "no": "No, the valve's own sensor"
       }
     }
   },

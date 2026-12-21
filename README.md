@@ -228,6 +228,15 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   der nächsten 24 Stunden stehen im Tab **Daten**, der Plan-Editor mit Etagen
   und Dach unter *Einstellungen → Haus und Räume → Plan bearbeiten* (iPad oder
   Computer).
+* **Parallelverschiebung der Heizkurve** (Einstellungen → Fernwärme →
+  *Komfort-Sollwert des Reglers*): ClimateMesh liest die Ventile der
+  Heizkörper und schlägt vor, die Komforttemperatur des Reglers in Schritten
+  von 0,5 K zu senken (alle Ventile drosseln) oder zu heben (ein Raum zu kalt
+  bei offenem Ventil); automatisch nur mit *Heizkurve automatisch parallel
+  verschieben*. Unterdimensionierte Heizkörper und der Engpass zählen nicht.
+* **Bivalenzpunkt** (Tab *Daten*, Räume mit Split und Heizkörper): ab welcher
+  Außentemperatur der Split billiger heizt als die Fernwärme und ab wann
+  seine Leistung allein reicht.
 * **Heizlüfter-Regelung** (Raum → Heizlüfter → *Regelung*): *Hysterese*
   schaltet den Heizlüfter als teures Extra nur ein, wenn der Raum deutlich
   hinterher ist, und aus, sobald der Sollwert erreicht ist. Mit *PID* hält

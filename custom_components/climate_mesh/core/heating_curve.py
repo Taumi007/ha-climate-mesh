@@ -236,3 +236,167 @@ def plan_summer(
     if outdoor_slow >= limit:
         return SummerAdvice(None, None, "warm outside, but a room still needs heat")
     return SummerAdvice(None, None, f"heating season (day mean {outdoor_slow:.1f} °C)")
+
+
+# --- Parallel shift through the comfort setpoint --------------------------------
+#
+# The controller has no room sensor; its comfort setpoint only moves the whole
+# curve up or down (parallel shift, about the slope's worth of flow per K at
+# mild weather, more in the cold). The rooms' own thermostats keep the rooms
+# at their setpoints, so the valves tell how much flow the circuit really
+# needs: one valve nearly shut everywhere means the water is warmer than any
+# room needs (losses in the pipes and through the substation, a high return),
+# a room below its setpoint with its valve wide open means it is too cold.
+#
+# Only rooms whose radiator can do the job count. A radiator that is
+# undersized (needs more than the circuit should give at design) or the
+# bottleneck of the house is left out completely: following it would keep
+# every other room hot; those rooms need other heat (the split). Rooms that
+# the split heats right now, an open window, a heat-loss measurement or a
+# faulty valve (shut although the room is cold) are left out too.
+
+SHIFT_STEP = 0.5  # K per step, the controller's setpoint step
+SHIFT_LIMIT = 3.0  # K the shift may move away from the base comfort setpoint
+SHIFT_HOLD = 3 * 3600.0  # s the same direction must hold before a step
+SHIFT_EVERY = 6 * 3600.0  # s between two steps (the house is slow)
+VALVE_LOW = 40.0  # % mean valve of the most open room: the water is too warm
+VALVE_HIGH = 85.0  # % from which a cold room's valve counts as wide open
+COLD = 0.5  # K below the setpoint: the room is short of heat
+NEAR = 0.3  # K below the setpoint that still allow a lower curve
+MIN_ROOMS = 2  # rooms that must count before the curve is lowered
+
+
+def new_shift_state() -> dict[str, Any]:
+    return {"base": None, "written": None, "dir": 0, "since": None, "at": None}
+
+
+@dataclass(slots=True, frozen=True)
+class ShiftAdvice:
+    current: float | None  # comfort setpoint now
+    base: float | None  # the comfort setpoint the shift is counted from
+    direction: int  # +1 raise, -1 lower, 0 hold
+    target: float | None  # setpoint to write now (automatic mode), else None
+    reason: str
+    rooms: tuple[str, ...] = ()  # rooms that counted
+    left_out: tuple[str, ...] = ()  # rooms left out (undersized, bottleneck)
+    lead: str | None = None  # the room that decided
+
+
+def _reference(
+    rooms: dict[str, dict[str, Any]], exclude: set[str]
+) -> tuple[list[tuple[str, dict[str, Any]]], list[str]]:
+    used, left_out = [], []
+    for rid, e in rooms.items():
+        if e.get("undersized") or e.get("bottleneck"):
+            left_out.append(rid)
+            continue
+        if rid in exclude or e.get("valve") is None or e.get("temperature") is None:
+            continue
+        if e.get("note") in ("head_warm", "closed"):  # the valve says nothing about the flow
+            continue
+        if e.get("setpoint") is None:
+            continue
+        used.append((rid, e))
+    return used, left_out
+
+
+def plan_shift(
+    state: dict[str, Any],
+    *,
+    now: float,
+    comfort: float | None,
+    active: float | None,
+    rooms: dict[str, dict[str, Any]] | None,
+    exclude: set[str] | None = None,
+    auto: bool = False,
+    pump_on: bool | None = True,
+    min_value: float = 10.0,
+    max_value: float = 30.0,
+    step: float = SHIFT_STEP,
+) -> ShiftAdvice:
+    """Raise, lower or hold the comfort setpoint (see the comment above).
+
+    ``active`` is the setpoint the controller works with now: in a setback
+    period it is lower than ``comfort`` and the valves say nothing about the
+    comfort curve.
+    """
+    if comfort is None:
+        return ShiftAdvice(None, None, 0, None, "comfort setpoint of the controller unknown")
+    written = state.get("written")
+    if state.get("base") is None or (written is not None and abs(comfort - written) > 0.05):
+        # First sight, or set by hand since our last step: that is the new base.
+        state.update(base=comfort, written=None, dir=0, since=None)
+    base = state["base"]
+    used, left_out = _reference(rooms or {}, exclude or set())
+
+    def advice(direction: int, reason: str, lead: str | None = None, target=None) -> ShiftAdvice:
+        return ShiftAdvice(
+            comfort,
+            base,
+            direction,
+            target,
+            reason,
+            tuple(r for r, _ in used),
+            tuple(left_out),
+            lead,
+        )
+
+    if pump_on is False:
+        state.update(dir=0, since=None)
+        return advice(0, "heating circuit pump off")
+    if active is not None and abs(active - comfort) > 0.05:
+        return advice(0, "setback period: the curve is lowered on purpose")
+    if not used:
+        state.update(dir=0, since=None)
+        return advice(0, "no room whose valve tells the flow it needs")
+
+    cold = [
+        (e["setpoint"] - e["temperature"], rid)
+        for rid, e in used
+        if e["temperature"] < e["setpoint"] - COLD and e["valve"] >= VALVE_HIGH
+    ]
+    widest = max(used, key=lambda x: x[1]["valve"])
+    short = [rid for rid, e in used if e["temperature"] < e["setpoint"] - NEAR]
+    if cold:
+        gap, lead = max(cold)
+        direction = 1
+        why = f"{lead} {gap:.1f} K below its setpoint with the valve open"
+    elif widest[1]["valve"] < VALVE_LOW and not short and len(used) >= MIN_ROOMS:
+        lead = widest[0]
+        direction = -1
+        why = (
+            f"the most open valve ({lead}) is at {widest[1]['valve']:.0f} %: "
+            "the water is warmer than the rooms need"
+        )
+    else:
+        state.update(dir=0, since=None)
+        return advice(
+            0, f"the valves fit the flow (most open {widest[1]['valve']:.0f} %, {widest[0]})"
+        )
+
+    target = comfort + direction * step
+    if direction > 0 and target > base + SHIFT_LIMIT + 1e-6:
+        return advice(0, f"{why}; shift at its limit (+{SHIFT_LIMIT:g} K)", lead)
+    if direction < 0 and target < base - SHIFT_LIMIT - 1e-6:
+        return advice(0, f"{why}; shift at its limit (−{SHIFT_LIMIT:g} K)", lead)
+    target = min(max(target, min_value), max_value)
+    if state.get("dir") != direction or state.get("since") is None:
+        state.update(dir=direction, since=now)
+    held = now - state["since"]
+    word = "raise" if direction > 0 else "lower"
+    if held < SHIFT_HOLD:
+        left = (SHIFT_HOLD - held) / 3600
+        return advice(
+            direction,
+            f"{why}; {word} the comfort setpoint to {target:g} °C if it holds another {left:.1f} h",
+            lead,
+        )
+    at = state.get("at")
+    if at is not None and now - at < SHIFT_EVERY:
+        left = (SHIFT_EVERY - (now - at)) / 3600
+        return advice(direction, f"{why}; next step in {left:.1f} h", lead)
+    reason = f"{why}: comfort setpoint {comfort:g} → {target:g} °C (shift {target - base:+g} K)"
+    if not auto:
+        return advice(direction, reason + " (suggestion)", lead)
+    state.update(written=target, at=now, since=now)
+    return advice(direction, reason, lead, target)

@@ -41,7 +41,9 @@
               "heating_curve_entity": "Heizkurve Steigung (Number)",
               "heating_curve_auto": "Heizkurve automatisch anpassen",
               "summer_limit": "Heizgrenze (Sommerbetrieb)",
-              "summer_auto": "Sommerbetrieb automatisch schalten"
+              "summer_auto": "Sommerbetrieb automatisch schalten",
+              "comfort_entity": "Komfort-Sollwert des Reglers",
+              "curve_shift_auto": "Heizkurve automatisch parallel verschieben"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -49,7 +51,9 @@
               "heating_curve_entity": "Nur für die automatische Anpassung nötig.",
               "heating_curve_auto": "Höchstens ein Schritt um 0,1 pro Tag, erst wenn ein Vorschlag einen Tag lang gilt. Aus: nur Vorschlag (Reparaturhinweis).",
               "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
-              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis)."
+              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
+              "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
+              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
             }
           },
           "energy": {
@@ -144,7 +148,9 @@
               "heating_curve_entity": "Heizkurve Steigung (Number)",
               "heating_curve_auto": "Heizkurve automatisch anpassen",
               "summer_limit": "Heizgrenze (Sommerbetrieb)",
-              "summer_auto": "Sommerbetrieb automatisch schalten"
+              "summer_auto": "Sommerbetrieb automatisch schalten",
+              "comfort_entity": "Komfort-Sollwert des Reglers",
+              "curve_shift_auto": "Heizkurve automatisch parallel verschieben"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -152,7 +158,9 @@
               "heating_curve_entity": "Nur für die automatische Anpassung nötig.",
               "heating_curve_auto": "Höchstens ein Schritt um 0,1 pro Tag, erst wenn ein Vorschlag einen Tag lang gilt. Aus: nur Vorschlag (Reparaturhinweis).",
               "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
-              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis)."
+              "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
+              "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
+              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
             }
           },
           "energy": {
@@ -276,7 +284,8 @@
                 "manual_valve": "Heizkörper ohne Thermostat",
                 "type": "Heizkörpertyp",
                 "height": "Bauhöhe",
-                "length": "Baulänge"
+                "length": "Baulänge",
+                "wireless_thermostat": "Funk-Raumthermostat"
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
@@ -286,7 +295,8 @@
                 "manual_valve": "Nur ohne Ventilsensor: Handventil (Öffnung in %) oder Thermostatkopf (Stufe * und 1–5). Öffnung bzw. Stufe stellst du an der Entität des Raums oder in der ClimateMesh-Oberfläche ein.",
                 "type": "Nur für die Übersicht; der Heizkörper-Assistent trägt ihn ein.",
                 "height": "Bauhöhe in mm (nur für die Übersicht).",
-                "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht)."
+                "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht).",
+                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums."
               }
             },
             "electric_heater": {
@@ -454,7 +464,8 @@
                 "manual_valve": "Heizkörper ohne Thermostat",
                 "type": "Heizkörpertyp",
                 "height": "Bauhöhe",
-                "length": "Baulänge"
+                "length": "Baulänge",
+                "wireless_thermostat": "Funk-Raumthermostat"
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
@@ -464,7 +475,8 @@
                 "manual_valve": "Nur ohne Ventilsensor: Handventil (Öffnung in %) oder Thermostatkopf (Stufe * und 1–5). Öffnung bzw. Stufe stellst du an der Entität des Raums oder in der ClimateMesh-Oberfläche ein.",
                 "type": "Nur für die Übersicht; der Heizkörper-Assistent trägt ihn ein.",
                 "height": "Bauhöhe in mm (nur für die Übersicht).",
-                "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht)."
+                "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht).",
+                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums."
               }
             },
             "electric_heater": {
@@ -895,6 +907,13 @@
         "hysteresis": "Ein bis Sollwert (Hysterese)",
         "pid_pwm": "PID mit SlowPWM",
         "pid_sigma_delta": "PID mit SigmaDelta"
+      }
+    },
+    "wireless_thermostat": {
+      "options": {
+        "auto": "Automatisch",
+        "yes": "Ja, Wandthermostat",
+        "no": "Nein, eigener Fühler des Ventils"
       }
     }
   },
