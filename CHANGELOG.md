@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-beta.23
+
+- **Fix:** die Erkennung des Funk-Raumthermostats überspringt Unter-Geräte (Child Devices). Damit verschwindet die Warnung „accesses ChildDeviceEntry.manufacturer“ im Home-Assistant-Log.
+
 ## 0.7.0-beta.22
 
 - **Parallelverschiebung der Heizkurve:** neue Fernwärme-Optionen

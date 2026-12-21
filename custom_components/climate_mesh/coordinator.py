@@ -442,6 +442,8 @@ def find_wireless_thermostat(hass: HomeAssistant, area_id: str | None) -> bool:
     if not area_id:
         return False
     for device in dr.async_entries_for_area(dr.async_get(hass), area_id):
+        if hasattr(device, "parent_device_id"):
+            continue  # a child device has no manufacturer or model of its own
         maker = (device.manufacturer or "").lower()
         if "tado" in maker and (device.model or "").upper() in WIRELESS_THERMOSTAT_MODELS:
             return True
