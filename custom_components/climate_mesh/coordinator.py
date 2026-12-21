@@ -1061,6 +1061,7 @@ class ClimateMeshHub:
             s = r.snapshot
             if (
                 (s.heat_pump_thermal_power or 0) > 0  # the split heats it
+                or s.radiator_valve_by_hand  # a hand valve is not a measured opening
                 or s.window_open
                 or self.measurement.running(rid)
             ):
@@ -1087,6 +1088,9 @@ class ClimateMeshHub:
                 self._controller_call("number", "set_value", entity_id, {"value": advice.target})
             )
         name = {rid: r.name for rid, r in self.rooms.items()}
+        reason = advice.reason
+        for rid, room_name in name.items():
+            reason = reason.replace(rid, room_name)
         return {
             "current": advice.current,
             "base": advice.base,
@@ -1094,7 +1098,7 @@ class ClimateMeshHub:
             if advice.current is None or advice.base is None
             else round(advice.current - advice.base, 1),
             "direction": advice.direction,
-            "reason": advice.reason,
+            "reason": reason,
             "rooms": [name.get(r, r) for r in advice.rooms],
             "left_out": [name.get(r, r) for r in advice.left_out],
             "lead": name.get(advice.lead, advice.lead) if advice.lead else None,

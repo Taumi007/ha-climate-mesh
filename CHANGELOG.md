@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.24
+
+- **Parallelverschiebung:** Räume mit Handventil oder Thermostatkopf ohne Stellantrieb zählen nicht mehr mit. Ihr Ventilwert ist keine gemessene Öffnung, ein kalter Raum dort verschiebt die Heizkurve also nicht mehr.
+- Die Begründung der Verschiebung nennt den Raum beim Namen statt mit seiner ID.
+
 ## 0.7.0-beta.23
 
 - **Fix:** die Erkennung des Funk-Raumthermostats überspringt Unter-Geräte (Child Devices). Damit verschwindet die Warnung „accesses ChildDeviceEntry.manufacturer“ im Home-Assistant-Log.

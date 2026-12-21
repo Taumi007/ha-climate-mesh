@@ -640,3 +640,10 @@ async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert [c.data for c in calls] == [{"entity_id": "number.ecl_comfort", "value": 21.5}]
     assert out["left_out"] == ["c"]
+
+    # A cold room behind a hand valve (no actuator) does not raise the curve.
+    rid, room = next(iter(hub.rooms.items()))
+    room.snapshot.radiator_valve_by_hand = True
+    rooms[rid] = {"valve": 100, "temperature": 18.0, "setpoint": 21.0, "note": None}
+    out = hub._shift_pass(state, attrs, now + 4 * 3600, "scheduled")
+    assert out["direction"] != 1 and room.name not in out["rooms"]
