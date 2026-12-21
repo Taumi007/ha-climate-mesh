@@ -297,14 +297,20 @@
                 "plug": "Steckdose",
                 "power": "Elektrische Leistung",
                 "start_below": "Start unter Sollwert",
-                "rated_power": "Nennleistung"
+                "rated_power": "Nennleistung",
+                "control": "Regelung",
+                "pwm_period": "PWM-Periode",
+                "min_cycle": "Mindest-Ein/Aus-Zeit"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
                 "plug": "Wird vor dem Heizgerät eingeschaltet, aber nie ausgeschaltet (ein Heizlüfter braucht seinen Nachlauf).",
                 "power": "Zählt zur Wärmezufuhr des Raums (1 W Strom = 1 W Wärme).",
                 "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort.",
-                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
+                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel.",
+                "control": "Hysterese: ein bis zum Sollwert, als teures Extra nur wenn der Raum deutlich hinterher ist. PID: der Heizlüfter hält den Sollwert selbst, mit SlowPWM (feste Periode) oder SigmaDelta (Pulse nach Bedarf). PID-Werte im Panel einmessen (Daten → Lernen).",
+                "pwm_period": "Nur SlowPWM: der Heizlüfter läuft seinen Anteil am Anfang jeder Periode.",
+                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter)."
               }
             },
             "fuel_heater": {
@@ -469,14 +475,20 @@
                 "plug": "Steckdose",
                 "power": "Elektrische Leistung",
                 "start_below": "Start unter Sollwert",
-                "rated_power": "Nennleistung"
+                "rated_power": "Nennleistung",
+                "control": "Regelung",
+                "pwm_period": "PWM-Periode",
+                "min_cycle": "Mindest-Ein/Aus-Zeit"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
                 "plug": "Wird vor dem Heizgerät eingeschaltet, aber nie ausgeschaltet (ein Heizlüfter braucht seinen Nachlauf).",
                 "power": "Zählt zur Wärmezufuhr des Raums (1 W Strom = 1 W Wärme).",
                 "start_below": "Das Heizgerät startet, wenn der Raum so weit unter dem Sollwert liegt; mit Preset Boost sofort.",
-                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel."
+                "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel.",
+                "control": "Hysterese: ein bis zum Sollwert, als teures Extra nur wenn der Raum deutlich hinterher ist. PID: der Heizlüfter hält den Sollwert selbst, mit SlowPWM (feste Periode) oder SigmaDelta (Pulse nach Bedarf). PID-Werte im Panel einmessen (Daten → Lernen).",
+                "pwm_period": "Nur SlowPWM: der Heizlüfter läuft seinen Anteil am Anfang jeder Periode.",
+                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter)."
               }
             },
             "fuel_heater": {
@@ -876,6 +888,13 @@
         "radon": "Radon (auch durch offene Tür)",
         "interval": "Intervall (feste Laufzeit alle paar Stunden)",
         "cooling": "Freie Kühlung (kühlere Außenluft, wenn der Raum warm ist)"
+      }
+    },
+    "heater_control": {
+      "options": {
+        "hysteresis": "Ein bis Sollwert (Hysterese)",
+        "pid_pwm": "PID mit SlowPWM",
+        "pid_sigma_delta": "PID mit SigmaDelta"
       }
     }
   },

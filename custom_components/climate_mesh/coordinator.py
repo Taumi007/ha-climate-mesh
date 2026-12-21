@@ -71,6 +71,9 @@ from .const import (
     CONF_FUEL_RATED,
     CONF_GRID_POWER,
     CONF_HEATER,
+    CONF_HEATER_CONTROL,
+    CONF_HEATER_MIN_CYCLE,
+    CONF_HEATER_PERIOD,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
     CONF_HEATER_RATED,
@@ -162,6 +165,7 @@ from .const import (
     HUMIDIFIER_DROPLET_SECONDS,
     MANUAL_HEAD,
     MANUAL_VALVE,
+    MIN_CYCLE_SECONDS,
     OUTSIDE,
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
@@ -194,6 +198,7 @@ from .core import balance as bal
 from .core import calibration as cal
 from .core import defrost as df
 from .core import forecast as fc
+from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import preheat as ph
@@ -368,6 +373,7 @@ class RoomSnapshot:
     next_preset: str | None = None
     # Preheat for the next warmer block (core/preheat.py)
     preheat: dict[str, Any] | None = None
+    heater_control: dict[str, Any] | None = None
     # Outdoor air would cool the room (windows shut): the reason, else None
     free_cooling: str | None = None
     # Blinds and awnings (core/shading.py): mode and reason
@@ -2826,6 +2832,14 @@ class RoomController:
             setpoint = run["target"] if run else setpoint
             cmd = actuation.HeaterCommand(force.heater_on, force.reason)
         else:
+            cmd = self._heater_pid(setpoint, demand, master_off, window)
+        pulsed = cmd is not None and force is None
+        control.min_cycle_s = (
+            float(self.heater_conf.get(CONF_HEATER_MIN_CYCLE, hpid.DEFAULT_MIN_CYCLE)) * 60
+            if pulsed
+            else MIN_CYCLE_SECONDS
+        )
+        if cmd is None:
             cmd = actuation.plan_heater(
                 room=snap.temperature,
                 heat_setpoint=setpoint,
@@ -2852,6 +2866,106 @@ class RoomController:
             # Only ever switched on: a fan heater needs its after-run.
             plan["heater_plug"] = ({"state": STATE_ON}, "power for the heater")
         return plan
+
+    def heater_state(self) -> dict[str, Any]:
+        """PID, modulator and autotune state of the room's electric heater."""
+        return self.hub.learning.house.setdefault("heater_pid", {}).setdefault(
+            self.room_id, hpid.new_state()
+        )
+
+    def _heater_pid(
+        self, setpoint: float, demand: Demand, master_off: bool, window: bool
+    ) -> actuation.HeaterCommand | None:
+        """The heater under PID control or in an autotune; None for hysteresis."""
+        snap = self.snapshot
+        mode = self.heater_conf.get(CONF_HEATER_CONTROL, hpid.HYSTERESIS)
+        if mode not in hpid.MODES:
+            mode = hpid.HYSTERESIS
+        state = self.heater_state()
+        now = dt_util.utcnow().timestamp()
+        active = self.control_mode == CONTROL_ACTIVE
+        learning = self.hub.learning
+
+        def summary(duty: float | None = None) -> None:
+            g, learned = hpid.gains(state)
+            snap.heater_control = {
+                "mode": mode,
+                "gains": g.as_dict(),
+                "learned": learned,
+                "tuned_at": (state.get("gains") or {}).get("at"),
+                "duty": None if duty is None else round(duty, 3),
+                "tune": hpid.tune_summary(state, now),
+                "last_tune": state.get("last_tune"),
+            }
+
+        blocked = (
+            "master thermostat off"
+            if master_off
+            else "window open"
+            if window
+            else "cooling"
+            if demand is Demand.COOL
+            else "room temperature unknown"
+            if snap.temperature is None
+            else None
+        )
+        if self.hub.measurement.running(self.room_id) is not None:
+            if state.get("tune") is not None:
+                hpid.stop_tune(state, "measurement", now)
+                learning.stepped()
+            summary()
+            return None  # the measurement drives the heater
+        if state.get("tune") is not None:
+            if blocked or not active:
+                reason = "not_active" if not active else "window_open" if window else "blocked"
+                hpid.stop_tune(state, reason, now)
+                learning.stepped()
+            else:
+                step = hpid.tune_step(
+                    state, now=now, temperature=snap.temperature, setpoint=setpoint
+                )
+                learning.stepped()
+                if step.done is None and step.failed is None:
+                    summary()
+                    tune = snap.heater_control["tune"] or {}
+                    return actuation.HeaterCommand(
+                        step.on,
+                        f"autotune: {'on' if step.on else 'off'} around {setpoint:g} °C, "
+                        f"swing {tune.get('cycles', 0)} of {hpid.TUNE_CYCLES}",
+                    )
+                hpid.force_off(state, now)
+        if mode == hpid.HYSTERESIS:
+            summary()
+            return None
+        if blocked is not None or snap.temperature is None:
+            hpid.hold(state, now=now, temperature=snap.temperature)
+            hpid.force_off(state, now)
+            summary()
+            return actuation.HeaterCommand(False, blocked or "room temperature unknown")
+        gains, _learned = hpid.gains(state)
+        duty = hpid.pid_step(
+            state,
+            now=now,
+            temperature=snap.temperature,
+            setpoint=setpoint,
+            gains=gains,
+            learn=active,
+        )
+        on = hpid.modulate(
+            state,
+            mode,
+            now=now,
+            duty=duty,
+            period=float(self.heater_conf.get(CONF_HEATER_PERIOD, hpid.DEFAULT_PERIOD)),
+            min_cycle=float(self.heater_conf.get(CONF_HEATER_MIN_CYCLE, hpid.DEFAULT_MIN_CYCLE)),
+        )
+        learning.stepped()
+        summary(duty)
+        how = "PWM" if mode == hpid.PID_PWM else "sigma-delta"
+        return actuation.HeaterCommand(
+            on,
+            f"PID {duty:.0%} ({how}), {setpoint - snap.temperature:+.1f} K to {setpoint:g} °C",
+        )
 
     def _thermostat_pass(
         self, snap: RoomSnapshot, rad_climate: State | None, now: datetime

@@ -47,6 +47,9 @@ from .const import (
     CONF_FUEL_RATED,
     CONF_GRID_POWER,
     CONF_HEATER,
+    CONF_HEATER_CONTROL,
+    CONF_HEATER_MIN_CYCLE,
+    CONF_HEATER_PERIOD,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
     CONF_HEATER_RATED,
@@ -156,6 +159,7 @@ from .const import (
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
 )
+from .core import heater_pid
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
@@ -559,6 +563,18 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                         mode=selector.NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Optional(
+                    CONF_HEATER_CONTROL,
+                    default=heater.get(CONF_HEATER_CONTROL, heater_pid.HYSTERESIS),
+                ): _choice(list(heater_pid.MODES), "heater_control"),
+                vol.Optional(
+                    CONF_HEATER_PERIOD,
+                    default=heater.get(CONF_HEATER_PERIOD, heater_pid.DEFAULT_PERIOD),
+                ): _number(5, 60, 1, "min"),
+                vol.Optional(
+                    CONF_HEATER_MIN_CYCLE,
+                    default=heater.get(CONF_HEATER_MIN_CYCLE, heater_pid.DEFAULT_MIN_CYCLE),
+                ): _number(1, 30, 1, "min"),
             }
         ),
         {"collapsed": True},

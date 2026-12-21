@@ -141,7 +141,7 @@ export class DataView extends SettingsView {
     const hl = this.hl;
     const id = this.sel?.kind === "room" ? this.sel.id : null;
     if (!id) return [h("p", { class: "empty" }, t.dt_pick_room)];
-    const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {})];
+    const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {}), hl.tuneCard(id)];
     return [...hl.head(this.roomName(id), t.dt_cat_learning_sub), hl.saveState ? hl.saveNote() : null, ...cards];
   }
 

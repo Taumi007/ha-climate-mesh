@@ -100,6 +100,9 @@ class DeviceControl:
         self._awaiting: dict[str, Any] = {}
         self._switched_to: str | None = None
         self._fallbacks = 0
+        # Shortest time between two switchings; the PID modulator of a heater
+        # keeps its own minimum and lowers this one.
+        self.min_cycle_s: float = MIN_CYCLE_SECONDS
 
     # --- Override detection -------------------------------------------------
 
@@ -183,10 +186,10 @@ class DeviceControl:
             switching
             and not urgent
             and self.last_switch_at is not None
-            and (now - self.last_switch_at).total_seconds() < MIN_CYCLE_SECONDS
+            and (now - self.last_switch_at).total_seconds() < self.min_cycle_s
         ):
             if self._switched_to != desired.get("state"):
-                wait = MIN_CYCLE_SECONDS - (now - self.last_switch_at).total_seconds()
+                wait = self.min_cycle_s - (now - self.last_switch_at).total_seconds()
                 self.status = f"minimum cycle time, {wait / 60:.0f} min left"
                 return
             # We switched it to this state and it fell back on its own (a

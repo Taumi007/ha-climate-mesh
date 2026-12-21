@@ -297,14 +297,20 @@
                 "plug": "Smart plug",
                 "power": "Electrical power",
                 "start_below": "Start below setpoint",
-                "rated_power": "Rated power"
+                "rated_power": "Rated power",
+                "control": "Control",
+                "pwm_period": "PWM period",
+                "min_cycle": "Minimum on/off time"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
                 "plug": "Switched on before the heater, never off (a fan heater needs its after-run).",
                 "power": "Counts as heat supply of the room (1 W of electricity = 1 W of heat).",
                 "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once.",
-                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
+                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel.",
+                "control": "Hysteresis: on until the setpoint, the expensive extra only when the room is clearly behind. PID: the heater holds the setpoint itself, with SlowPWM (fixed period) or SigmaDelta (pulses as needed). Tune the PID in the panel (Data → Learning).",
+                "pwm_period": "SlowPWM only: the heater runs its share at the start of each period.",
+                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters)."
               }
             },
             "fuel_heater": {
@@ -469,14 +475,20 @@
                 "plug": "Smart plug",
                 "power": "Electrical power",
                 "start_below": "Start below setpoint",
-                "rated_power": "Rated power"
+                "rated_power": "Rated power",
+                "control": "Control",
+                "pwm_period": "PWM period",
+                "min_cycle": "Minimum on/off time"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
                 "plug": "Switched on before the heater, never off (a fan heater needs its after-run).",
                 "power": "Counts as heat supply of the room (1 W of electricity = 1 W of heat).",
                 "start_below": "The heater starts when the room is this far below its setpoint; with the boost preset at once.",
-                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel."
+                "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel.",
+                "control": "Hysteresis: on until the setpoint, the expensive extra only when the room is clearly behind. PID: the heater holds the setpoint itself, with SlowPWM (fixed period) or SigmaDelta (pulses as needed). Tune the PID in the panel (Data → Learning).",
+                "pwm_period": "SlowPWM only: the heater runs its share at the start of each period.",
+                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters)."
               }
             },
             "fuel_heater": {
@@ -876,6 +888,13 @@
         "radon": "Radon (also through an open door)",
         "interval": "Interval (fixed run every few hours)",
         "cooling": "Free cooling (cooler outdoor air when the room is warm)"
+      }
+    },
+    "heater_control": {
+      "options": {
+        "hysteresis": "On until the setpoint (hysteresis)",
+        "pid_pwm": "PID with SlowPWM",
+        "pid_sigma_delta": "PID with SigmaDelta"
       }
     }
   },

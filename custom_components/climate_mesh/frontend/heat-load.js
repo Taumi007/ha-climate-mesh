@@ -868,7 +868,9 @@ export class HeatLoadView {
 
   liveChanged() {
     if (this.sel.kind !== "room" || !this.data) return false;
-    const key = JSON.stringify([this.run(this.sel.id), this.learned(this.sel.id), this.copLearned(this.sel.id)]);
+    const tune = this.heaterControl(this.sel.id);
+    const key = JSON.stringify([this.run(this.sel.id), this.learned(this.sel.id), this.copLearned(this.sel.id),
+      tune ? [tune.mode, tune.tune, tune.last_tune, tune.gains] : null]);
     const changed = this._liveKey !== undefined && key !== this._liveKey;
     this._liveKey = key;
     return changed;
@@ -959,6 +961,62 @@ export class HeatLoadView {
           h("td", { class: "n" }, r.cool_down?.tau ? this.fmt(r.cool_down.tau, 1, " h") : "–"))))));
     }
     return s.card("chart-bell-curve-cumulative", t.ms_title, body);
+  }
+
+  // ── Heater PID and autotune (core/heater_pid.py) ──────────────────────
+  heaterControl(roomId) {
+    const id = this.s.panel.desc?.rooms.find((r) => r.id === roomId)?.entities?.thermostat;
+    const st = id ? this.s.hass.states[id] : null;
+    return st?.attributes?.heater_control ?? this.data.measurements?.[roomId]?.heater_control ?? null;
+  }
+
+  async tune(action) {
+    try {
+      this.data = await this.s.hass.callWS({ type: "climate_mesh/heater_tune", room_id: this.sel.id, action });
+      this.s.error = null;
+    } catch (err) {
+      this.s.error = this.t.pt_err[err?.code] ?? this.errorText(err);
+    }
+    this.s.rerender();
+  }
+
+  tuneCard(roomId) {
+    const t = this.t;
+    const s = this.s;
+    const ready = this.data.measurements?.[roomId]?.ready ?? {};
+    const c = this.heaterControl(roomId);
+    if (!ready.heater || !c) return null;
+    const g = c.gains ?? {};
+    const date = (ts) => new Date(ts * 1000).toLocaleDateString(s.hass.language);
+    const body = [
+      s.row(t.pt_mode_label, h("span", {}, t.pt_mode[c.mode] ?? c.mode), t.pt_mode_hint),
+      s.row(t.pt_gains, h("span", {}, `Kp ${this.fmt(g.kp, 2)} · Ti ${this.fmt((g.ti ?? 0) / 60, 0, " min")} · Td ${this.fmt((g.td ?? 0) / 60, 0, " min")}`),
+        c.learned && c.tuned_at ? t.pt_tuned(date(c.tuned_at)) : t.pt_default),
+    ];
+    if (c.duty !== null && c.duty !== undefined) body.push(s.row(t.pt_duty, h("span", {}, `${Math.round(c.duty * 100)} %`)));
+    const last = c.last_tune;
+    if (last && !c.tune) {
+      body.push(last.ok
+        ? h("div", { class: "ms-check ok" }, icon("check-circle-outline"), h("span", {}, t.pt_last_ok(this.fmt(last.tu / 60, 0), this.fmt(last.amplitude, 2))))
+        : h("div", { class: "ms-check warn" }, icon("alert-outline"), h("span", {}, `${t.pt_last_fail}: ${t.pt_reason[last.reason] ?? last.reason}`)));
+    }
+    if (c.tune) {
+      const tn = c.tune;
+      body.push(h("div", { class: "ms-status" },
+        h("div", { class: "row" }, h("b", { class: "grow" }, t.pt_running(tn.cycles, tn.needed, this.fmt(tn.hours, 1)))),
+        h("span", { class: "ms-track" }, h("i", { style: { width: `${Math.min(100, (tn.cycles / tn.needed) * 100)}%` } })),
+        h("div", { class: "muted small" }, t.pt_relay(tn.on, this.fmt(tn.setpoint, 1, " °C")))));
+      body.push(h("div", { class: "chips" }, s.deleteButton(t.pt_stop, () => this.tune("stop"), "stop")));
+    } else {
+      body.push(h("div", { class: "hint" }, t.pt_intro));
+      body.push(h("div", { class: "ms-checks" },
+        h("div", { class: `ms-check ${ready.active ? "ok" : "bad"}` }, icon(ready.active ? "check-circle-outline" : "close-circle-outline"),
+          h("span", {}, ready.active ? t.ms_ready_active : t.ms_need_active))));
+      body.push(h("div", { class: "chips" },
+        h("button", { class: "chip act primary", disabled: !ready.active, onclick: () => this.tune("start") }, icon("play"), t.pt_start),
+        c.learned ? h("button", { class: "chip", onclick: () => this.tune("reset") }, icon("restore"), t.pt_reset) : null));
+    }
+    return s.card("tune-variant", t.pt_title, body);
   }
 
   measureResult(run, d) {

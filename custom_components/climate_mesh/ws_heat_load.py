@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_HEATER_POWER, CONF_HEATER_RATED, CONF_RAD_CLIMATE, CONTROL_ACTIVE, DOMAIN
 from .coordinator import measurement_summary
+from .core import heater_pid as hpid
 from .core.graph import RoomGraph
 from .core.heat_load import (
     MATERIALS,
@@ -51,6 +52,7 @@ def async_register_heat_load_commands(hass: HomeAssistant) -> None:
         ws_measure_start,
         ws_measure_stop,
         ws_measure_dismiss,
+        ws_heater_tune,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -168,6 +170,7 @@ def _measurements(hub: Any) -> dict[str, Any]:
             "run": measurement_summary(run) if (run := store.runs.get(rid)) else None,
             "results": store.results.get(rid, []),
             "ready": _readiness(room),
+            "heater_control": room.snapshot.heater_control,
         }
         for rid, room in hub.rooms.items()
     }
@@ -416,3 +419,42 @@ def ws_measure_dismiss(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
 ) -> None:
     _room_command(hass, connection, msg, lambda hub, room: hub.measurement.dismiss(room.room_id))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/heater_tune",
+        vol.Required("room_id"): str,
+        vol.Required("action"): vol.In(["start", "stop", "reset"]),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_heater_tune(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Start or stop the heater's relay autotune, or forget its tuned gains."""
+
+    def act(hub: Any, room: Any) -> None:
+        if "heater" not in room.controls:
+            raise MeasurementError("needs_heater")
+        state = room.heater_state()
+        now = dt_util.utcnow().timestamp()
+        if msg["action"] == "start":
+            if room.control_mode != CONTROL_ACTIVE:
+                raise MeasurementError("needs_active")
+            if hub.measurement.running(room.room_id) is not None:
+                raise MeasurementError("measuring")
+            setpoint = room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
+            hpid.start_tune(state, now=now, setpoint=float(setpoint))
+        elif msg["action"] == "stop":
+            if state.get("tune") is None:
+                raise MeasurementError("not_running")
+            hpid.stop_tune(state, "stopped", now)
+        else:
+            state["gains"] = None
+            state["last_tune"] = None
+            hpid.reset_pid(state)
+        hub.learning.stepped()
+
+    _room_command(hass, connection, msg, act)

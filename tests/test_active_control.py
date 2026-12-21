@@ -827,3 +827,72 @@ async def test_shading_moves_blinds_only_in_active_mode(
 
     await _activate(hass)
     assert calls and calls[-1].data["position"] == 30
+
+
+async def test_heater_pid_pwm_and_autotune(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_ws_client
+) -> None:
+    """PID mode pulses the heater; the autotune is started from the panel."""
+    client = await hass_ws_client(hass)  # authenticate before the clock is frozen
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("switch.bedroom_heater", "off")
+    entry = await _setup(
+        hass,
+        extra={
+            "electric_heater": {
+                "heater": "switch.bedroom_heater",
+                "control": "pid_pwm",
+                "pwm_period": 15,
+                "min_cycle": 5,
+            }
+        },
+    )
+    _mock_services(hass)
+    on = async_mock_service(hass, "switch", "turn_on")
+    off = async_mock_service(hass, "switch", "turn_off")
+    room = next(iter(entry.runtime_data.rooms.values()))
+
+    # Shadow mode: the autotune needs an active room.
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heater_tune", "room_id": room.room_id, "action": "start"}
+    )
+    assert (await client.receive_json())["error"]["code"] == "needs_active"
+
+    await _activate(hass)
+    room.targets.heat_setpoint = 21.0
+    room.targets.cool_setpoint = max(room.targets.cool_setpoint, 22.0)
+    room.targets_changed()
+    await hass.async_block_till_done()
+    ctl = hass.states.get("climate.schlafzimmer").attributes["heater_control"]
+    assert ctl["mode"] == "pid_pwm" and not ctl["learned"]
+    # 20 °C against 21 °C: Kp 0.5 -> half the period on.
+    assert 0.4 < ctl["duty"] < 0.7
+    assert [c.data["entity_id"] for c in on] == ["switch.bedroom_heater"]
+    hass.states.async_set("switch.bedroom_heater", "on")
+    for _ in range(9):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in off] == ["switch.bedroom_heater"]
+
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heater_tune", "room_id": room.room_id, "action": "start"}
+    )
+    assert (await client.receive_json())["success"]
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    ctl = hass.states.get("climate.schlafzimmer").attributes["heater_control"]
+    assert ctl["tune"]["running"] and ctl["tune"]["setpoint"] == 21.0
+    select = hass.states.get("select.schlafzimmer_control").attributes["heater"]
+    assert "autotune" in select["reason"]
+
+    await client.send_json_auto_id(
+        {"type": "climate_mesh/heater_tune", "room_id": room.room_id, "action": "stop"}
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    ctl = hass.states.get("climate.schlafzimmer").attributes["heater_control"]
+    assert ctl["tune"] is None and ctl["last_tune"]["reason"] == "stopped"

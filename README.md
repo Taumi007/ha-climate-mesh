@@ -228,6 +228,16 @@ In der Seitenleiste erscheint **ClimateMesh** (auch in der HA-App am Handy):
   der nächsten 24 Stunden stehen im Tab **Daten**, der Plan-Editor mit Etagen
   und Dach unter *Einstellungen → Haus und Räume → Plan bearbeiten* (iPad oder
   Computer).
+* **Heizlüfter-Regelung** (Raum → Heizlüfter → *Regelung*): *Hysterese*
+  schaltet den Heizlüfter als teures Extra nur ein, wenn der Raum deutlich
+  hinterher ist, und aus, sobald der Sollwert erreicht ist. Mit *PID* hält
+  der Heizlüfter den Sollwert selbst. Ein PID-Regler berechnet den
+  Leistungsanteil, *SlowPWM* setzt ihn in eine feste Periode um (Standard
+  15 min), *SigmaDelta* in Pulse nach Bedarf. Beide halten eine
+  Mindest-Ein/Aus-Zeit ein (Standard 5 min). Die PID-Werte misst das
+  **Autotune** im Tab *Daten* ein (Relais-Methode, meist 2–6 h, Raum auf
+  *Aktiv*, Fenster zu); bis dahin gelten Standardwerte (Kp 0,5 je K,
+  Ti 2 h).
 * **Wärmeverlust messen** (Tab *Daten* → Gelernt und gemessen, je Raum): ein Heizlüfter hält
   den Raum auf einer Zieltemperatur, alle anderen Wärmequellen des Raums sind
   aus. Nach dem Aufheizen und Einschwingen der Wände wird gemittelt:

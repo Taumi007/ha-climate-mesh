@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0-beta.20
+
+- **Heizlüfter mit PID:** neue Einstellung *Regelung* im Abschnitt
+  Heizlüfter. *Hysterese* (Standard, wie bisher), *PID mit SlowPWM* (feste
+  Periode, Standard 15 min) oder *PID mit SigmaDelta* (Pulse nach Bedarf).
+  Im PID-Modus hält der Heizlüfter den Sollwert selbst, ohne Überschwingen;
+  Mindest-Ein/Aus-Zeit einstellbar (Standard 5 min). Im Schattenmodus wird
+  nur angezeigt, der Integralanteil wächst dann nicht.
+- **Autotune** (Tab *Daten* → Gelernt und gemessen → Heizlüfter-Regelung):
+  Relais-Methode, der Heizlüfter schaltet voll ein und aus, bis der Raum
+  dreimal gleichmäßig um den Sollwert gependelt ist (meist 2–6 h, höchstens
+  12 h). Daraus die PID-Werte (Tyreus–Luyben). Bricht ab bei offenem
+  Fenster, geändertem Sollwert, Neustart oder wenn der Raum nicht mehr aktiv
+  ist. Nur in Räumen im aktiven Modus.
+
 ## 0.7.0-beta.19
 
 - **Freie Kühlung:** neuer Lüfter-Zweck – ist der Raum warm (am
