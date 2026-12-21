@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0-beta.26
+
+- **Gelernte Kopplung je Verbindung:** Bisher hat das Raummodell den Luftaustausch über alle offenen Türen, Durchgänge und Treppen eines Raums zusammen gelernt. Jetzt lernt ClimateMesh zusätzlich für jede Verbindung einzeln, wie viel Wärme sie im offenen Zustand je Kelvin Unterschied austauscht (W/K). Gelernt wird aus dem Rest der Raumbilanz, den das gelernte Raummodell ohne die offenen Verbindungen nicht erklärt, und nur in Halbstunden, in denen genau eine Verbindung einen spürbaren Temperaturunterschied hatte. Beide Räume einer Verbindung lernen am selben Wert mit.
+- Das Raumblatt zeigt bei jeder Verbindung „gelernt … W/K“ bzw. den Lernfortschritt; das Raumnetz-Sensor-Attribut `edges` enthält je Verbindung `learned`.
+- Fahrplan: die Grundriss-Karte gibt es schon als Tab „Raumplan“ (2D, 3D, Editor); die veralteten Einträge in DESIGN.md sind korrigiert.
+
 ## 0.7.0-beta.25
 
 - **Weniger Last:** Bisher hat ClimateMesh bei jeder Änderung eines beobachteten Sensors das ganze Haus neu berechnet, bei vielen Leistungs- und Temperatursensoren mehrmals pro Sekunde. Jetzt werden Sensoränderungen 5 Sekunden lang gesammelt und dann einmal berechnet. Die Minutenrunde und Bedienungen wirken weiter sofort.

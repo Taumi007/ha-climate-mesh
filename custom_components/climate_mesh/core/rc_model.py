@@ -45,7 +45,7 @@ The state is a plain dict (stored in ``.storage``). Pure Python.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 INTERVAL = 1800.0  # s: one mean per half hour
 MAX_GAP = 600.0  # s between two readings; longer ends the chain
@@ -105,6 +105,9 @@ class Inputs:
     neighbours: float = 0.0  # W through inner walls (+: into the room)
     # Σ (T_neighbour − T) over the open connections to other rooms, K.
     open_drive: float = 0.0
+    # The same per connection (its id → T_neighbour − T, K), for learning
+    # what each one carries (core/coupling.py).
+    open_edges: dict[str, float] = field(default_factory=dict)
     # 1 while someone is in the room, 0 when empty or unknown.
     occupied: float = 0.0
     # The room's own split while heating (0 otherwise): electrical power, the
@@ -220,16 +223,26 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     acc["se"] += x.split_electric * dt
     acc["sh"] += x.split_heat * dt
     acc["si"] += x.split_ideal * dt
+    edges = acc.setdefault("oe", {})
+    for eid, drive in x.open_edges.items():
+        edges[eid] = edges.get(eid, 0.0) + drive * dt
     if acc["span"] < INTERVAL:
         return False
     span = acc["span"]
     mean = {k: acc[k] / span for k in KEYS}
     mean["h"] = span / 3600.0
+    mean["oe"] = {eid: v / span for eid, v in (acc.get("oe") or {}).items()}
     state["acc"] = _acc(now)
     prev, state["prev"] = state.get("prev"), mean
     if prev is None or "oc" not in prev:  # a chain from an older layout
         return False
-    pair = {k: (prev[k] + mean[k]) / 2 for k in mean}
+    pair = {k: (prev[k] + mean[k]) / 2 for k in (*KEYS, "h")}
+    prev_edges, edges_now = prev.get("oe") or {}, mean["oe"]
+    # A connection closed for part of the pair counts with its mean drive.
+    pair_edges = {
+        eid: (prev_edges.get(eid, 0.0) + edges_now.get(eid, 0.0)) / 2
+        for eid in set(prev_edges) | set(edges_now)
+    }
     hours = pair["h"]
     y = (mean["in"] - prev["in"]) / hours
     drive = pair["out"] - pair["in"]
@@ -238,6 +251,15 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         return False
     if abs(drive) < MIN_DELTA:
         return False
+    if pair_edges and summary(state)["status"] == LEARNED:
+        state["coupling_sample"] = {
+            "y": y,
+            "drive": drive,
+            "q": pair["q"],
+            "oc": pair["oc"],
+            "edges": pair_edges,
+            "theta": list(state["theta"]),  # the model before this sample
+        }
     _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"], pair["oc"]], y)
     state["occupied_h"] = state.get("occupied_h", 0.0) + pair["oc"] * hours
     return True
@@ -258,6 +280,11 @@ def _cop_sample(state: dict, pair: dict, y: float, drive: float) -> dict:
     }
 
 
+def take_coupling_sample(state: dict) -> dict | None:
+    """The half-hour pair for the connection learner, if the last step made one."""
+    return state.pop("coupling_sample", None)
+
+
 def take_cop_sample(state: dict) -> dict | None:
     """The split sample the last step produced, if any (taken only once)."""
     return state.pop("cop_sample", None)
@@ -267,7 +294,7 @@ KEYS = ("in", "out", "q", "o", "oc", "se", "sh", "si")
 
 
 def _acc(start: float) -> dict:
-    return {"start": start, "span": 0.0, **dict.fromkeys(KEYS, 0.0)}
+    return {"start": start, "span": 0.0, **dict.fromkeys(KEYS, 0.0), "oe": {}}
 
 
 def _skip(x: Inputs) -> str | None:

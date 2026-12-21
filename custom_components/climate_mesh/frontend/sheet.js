@@ -69,6 +69,7 @@ function planText(t, fmt, key, plan) {
 }
 
 const DEFAULT_TRANSFER = { door: 50, passage: 70, stairs: 60 };
+const CP_MIN = 12; // samples before a connection counts as learned (core/coupling.py)
 
 // Utilisation of a heat source: a thin bar and the percentage.
 // "seit 14:05": when a fault was first seen (Unix seconds).
@@ -273,6 +274,13 @@ export class RoomSheet {
     // Connections: open windows and draught first, then the neighbours
     const conns = (this.p.desc.connections || []).filter((c) => c.a === room.id || c.b === room.id);
     const openings = [flag("opening", "window-open-variant"), flag("draught", "weather-windy")].filter(Boolean);
+    const netEdges = this.hass.states[this.p.desc.hub?.room_network]?.attributes?.edges || [];
+    const learnedOf = (id) => netEdges.find((e) => e.id === id)?.learned;
+    const learnedText = (l) => {
+      if (!l || !l.samples) return "";
+      if (l.status === "learned") return ` · ${t.cp_learned} ${l.h} W/K`;
+      return ` · ${t.cp_learning} ${l.samples}/${CP_MIN}`;
+    };
     if (conns.length || openings.length) {
       out.push(
         h("div", { class: "section" },
@@ -290,7 +298,7 @@ export class RoomSheet {
               },
                 icon(c.kind === "stairs" ? "stairs" : c.kind === "passage" ? "door-sliding-open" : open ? "door-open" : "door-closed"),
                 h("div", { class: "txt" }, h("span", {}, otherRoom?.name ?? t.outside),
-                  h("span", { class: "sub" }, `${t.kinds[c.kind] ?? c.kind} · ${t.st_transfer} ${pct} %`)),
+                  h("span", { class: "sub" }, `${t.kinds[c.kind] ?? c.kind} · ${t.st_transfer} ${pct} %${learnedText(learnedOf(c.id))}`)),
                 h("span", { class: `pill ${open ? "busy" : ""}` }, open ? t.open : t.closed));
             }))),
       );

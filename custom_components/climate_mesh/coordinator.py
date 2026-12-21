@@ -205,6 +205,7 @@ from .core import actuation, air_quality, cop_model, faults, mould, occupancy, p
 from .core import balance as bal
 from .core import bivalence as biv
 from .core import calibration as cal
+from .core import coupling as cpl
 from .core import defrost as df
 from .core import forecast as fc
 from .core import heater_pid as hpid
@@ -1435,6 +1436,7 @@ class ClimateMeshHub:
         # Air exchange through open connections (doors, passages, stairs) is
         # learned as part of the model; it only needs the differences.
         open_drive = 0.0
+        open_edges: dict[str, float] = {}
         for edge in self.graph.edges if self.graph else ():
             if not edge.open or room.room_id not in (edge.a, edge.b):
                 continue
@@ -1442,6 +1444,8 @@ class ClimateMeshHub:
             t = other.snapshot.temperature if other else None
             if t is not None and snap.temperature is not None:
                 open_drive += t - snap.temperature
+                if edge.id:
+                    open_edges[edge.id] = t - snap.temperature
         sun = self.hass.states.get("sun.sun")
         # By day only on a dull one, when the weather station says so.
         skip = rc.daylight_skip(
@@ -1481,6 +1485,7 @@ class ClimateMeshHub:
             heat=heat,
             neighbours=neighbours,
             open_drive=open_drive,
+            open_edges=open_edges,
             occupied=1.0 if snap.occupied else 0.0,
             split_electric=split_electric,
             split_heat=split_heat,
@@ -1535,6 +1540,9 @@ class ClimateMeshHub:
             rc.step(state, ts, self.learning_inputs(room))
             if (sample := rc.take_cop_sample(state)) is not None:
                 store.add_cop_sample(rid, sample, ts)
+            pair = rc.take_coupling_sample(state)
+            if pair is not None and (found := cpl.sample(pair)) is not None:
+                store.add_coupling_sample(found[0], found[1], ts)
             out = rc.summary(state)
             if out["since"] is not None:
                 out["since"] = dt_util.utc_from_timestamp(out["since"]).isoformat()
@@ -1574,6 +1582,7 @@ class ClimateMeshHub:
                     is_open,
                     sub.title,
                     None if transfer is None else float(transfer) / 100,
+                    sub.subentry_id,
                 )
             )
         graph = RoomGraph(set(self.rooms), edges, self.levels)

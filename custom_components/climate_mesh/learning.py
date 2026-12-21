@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .core import cop_model
+from .core import coupling as cpl
 from .core import defrost as df
 from .core import rc_model as rc
 from .core import thermostat_offset as tof
@@ -40,6 +41,8 @@ class LearningStore:
         # House-wide slow values, e.g. the day-smoothed outdoor temperature
         # [value, at], so a restart does not start it over at the night's low.
         self.house: dict[str, Any] = {}
+        # Air exchange learned per connection (core/coupling.py), by its id.
+        self.coupling: dict[str, dict[str, Any]] = {}
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
@@ -49,6 +52,7 @@ class LearningStore:
         self.thermostat = dict(data.get("thermostat") or {})
         self.offset_transfer = dict(data.get("offset_transfer") or {})
         self.house = dict(data.get("house") or {})
+        self.coupling = dict(data.get("coupling") or {})
 
     def _data(self) -> dict[str, Any]:
         return {
@@ -58,6 +62,7 @@ class LearningStore:
             "thermostat": self.thermostat,
             "offset_transfer": self.offset_transfer,
             "house": self.house,
+            "coupling": self.coupling,
         }
 
     async def async_flush(self) -> None:
@@ -86,6 +91,13 @@ class LearningStore:
 
     def forget_offset_transfer(self, room_id: str) -> None:
         if self.offset_transfer.pop(room_id, None) is not None:
+            self._save(1.0)
+
+    def add_coupling_sample(self, connection_id: str, h: float, now: float) -> None:
+        cpl.add(self.coupling.setdefault(connection_id, cpl.new()), h, now)
+
+    def reset_coupling(self, connection_id: str) -> None:
+        if self.coupling.pop(connection_id, None) is not None:
             self._save(1.0)
 
     def reset_cop(self, room_id: str) -> None:

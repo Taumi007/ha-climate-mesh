@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from . import ClimateMeshConfigEntry
 from .coordinator import ClimateMeshHub, HubSnapshot, RoomController, RoomSnapshot
+from .core import coupling as cpl
 from .core.air_quality import AirQualityLevel
 from .core.dispatch import Source
 from .core.hvac_mode import Demand
@@ -425,6 +426,13 @@ async def async_setup_entry(
         )
 
 
+def _coupling(state: dict[str, Any] | None) -> dict[str, Any]:
+    out = cpl.summary(state)
+    if out["last"] is not None:
+        out["last"] = dt_util.utc_from_timestamp(out["last"]).isoformat()
+    return out
+
+
 class RoomSensor(RoomEntity, SensorEntity):
     entity_description: RoomSensorDescription
 
@@ -498,6 +506,9 @@ class RoomNetworkSensor(HubEntity, SensorEntity):
                     "open": e.open,
                     "name": e.name,
                     "transfer": e.transfer,
+                    "id": e.id,
+                    # Learned air exchange while open (core/coupling.py).
+                    "learned": _coupling(hub.learning.coupling.get(e.id)),
                 }
                 for e in graph.edges
             ]

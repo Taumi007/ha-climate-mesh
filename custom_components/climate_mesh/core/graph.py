@@ -54,6 +54,7 @@ class Edge:
     name: str = ""
     # Share passing this edge (0-1) set by the user; None: the default of its kind.
     transfer: float | None = None
+    id: str = ""  # the connection's subentry id
 
     def other(self, node: str) -> str:
         return self.b if node == self.a else self.a
