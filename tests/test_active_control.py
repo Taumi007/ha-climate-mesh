@@ -964,3 +964,47 @@ async def test_heater_pid_pwm_and_autotune(
     await hass.async_block_till_done()
     ctl = hass.states.get("climate.schlafzimmer").attributes["heater_control"]
     assert ctl["tune"] is None and ctl["last_tune"]["reason"] == "stopped"
+
+
+async def test_floor_heating_hands_a_duty_to_the_esp(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Shadow mode only shows the duty; active mode writes it to the ESP's number."""
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("number.bedroom_floor_duty", "0", {"min": 0, "max": 100})
+    hass.states.async_set("sensor.floor_flow", "33", {"unit_of_measurement": "°C"})
+    entry = await _setup(
+        hass,
+        extra={
+            "floor_heating": {
+                "kind": "floor",
+                "surface": 14,
+                "covering": "parquet",
+                "duty_entity": "number.bedroom_floor_duty",
+                "flow_temperature": "sensor.floor_flow",
+            }
+        },
+    )
+    calls = async_mock_service(hass, "number", "set_value")
+    room = next(iter(entry.runtime_data.rooms.values()))
+    room.targets.heat_setpoint = 23.0
+    room.targets.cool_setpoint = max(room.targets.cool_setpoint, 25.0)
+    room.targets_changed()
+    await hass.async_block_till_done()
+    plan = hass.states.get("select.schlafzimmer_control").attributes["floor_duty"]["plan"]
+    assert plan["state"] > 0 and plan["state"] % 5 == 0
+    assert not calls
+    power = hass.states.get("sensor.schlafzimmer_surface_heating")
+    assert power is not None and power.attributes["output"] == "percent"
+
+    await _activate(hass)
+    assert calls and calls[-1].data["value"] == plan["state"]
+
+    # The ESP reports the duty back: the surface gives heat through the screed's lag.
+    hass.states.async_set("number.bedroom_floor_duty", str(plan["state"]), {"min": 0, "max": 100})
+    freezer.tick(timedelta(hours=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.schlafzimmer_surface_heating").state) > 0

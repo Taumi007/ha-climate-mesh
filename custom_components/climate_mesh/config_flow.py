@@ -44,6 +44,18 @@ from .const import (
     CONF_EXTERIOR_DOORS,
     CONF_FEED_IN_TARIFF,
     CONF_FEED_IN_TARIFF_ENTITY,
+    CONF_FLOOR_ACTUATOR,
+    CONF_FLOOR_COOLING,
+    CONF_FLOOR_COVERING,
+    CONF_FLOOR_DUTY,
+    CONF_FLOOR_FLOW,
+    CONF_FLOOR_KIND,
+    CONF_FLOOR_MAX_SURFACE,
+    CONF_FLOOR_MIN_CYCLE,
+    CONF_FLOOR_PERIOD,
+    CONF_FLOOR_RETURN,
+    CONF_FLOOR_SCREED,
+    CONF_FLOOR_SURFACE,
     CONF_FUEL_CLIMATE,
     CONF_FUEL_RATE,
     CONF_FUEL_RATED,
@@ -138,6 +150,8 @@ from .const import (
     DEFAULT_REMINDER_LEVEL,
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
+    FLOOR_COVERINGS,
+    FLOOR_KINDS,
     HP_KIND_SPLIT,
     HP_KINDS,
     MANUAL_HEAD,
@@ -149,6 +163,7 @@ from .const import (
     SECTION_AIR,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
+    SECTION_FLOOR,
     SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
@@ -452,6 +467,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
     air = current.get(SECTION_AIR, {})
     heater = current.get(SECTION_HEATER, {})
     fuel = current.get(SECTION_FUEL_HEATER, {})
+    floor = current.get(SECTION_FLOOR, {})
     sched = current.get(SECTION_SCHEDULE, {})
 
     fields: dict[Any, Any] = {}
@@ -602,6 +618,29 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_FUEL_CLIMATE, fuel): _entity(["climate", "switch", "binary_sensor"]),
                 _opt(CONF_FUEL_RATE, fuel): _sensor(),
                 _opt(CONF_FUEL_RATED, fuel): _number(100, 20000, 50, "W"),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Optional(SECTION_FLOOR, default={})] = section(
+        vol.Schema(
+            {
+                vol.Optional(
+                    CONF_FLOOR_KIND, default=floor.get(CONF_FLOOR_KIND, FLOOR_KINDS[0])
+                ): _choice(FLOOR_KINDS, "floor_kind"),
+                _opt(CONF_FLOOR_SURFACE, floor): _number(1, 500, 0.5, "m²"),
+                _opt(CONF_FLOOR_COVERING, floor): _choice(FLOOR_COVERINGS, "floor_covering"),
+                _opt(CONF_FLOOR_SCREED, floor): _number(20, 150, 5, "mm"),
+                _opt(CONF_FLOOR_ACTUATOR, floor): _entity(["switch", "input_boolean"]),
+                _opt(CONF_FLOOR_DUTY, floor): _entity(["number", "input_number"]),
+                _opt(CONF_FLOOR_FLOW, floor): _sensor("temperature"),
+                _opt(CONF_FLOOR_RETURN, floor): _sensor("temperature"),
+                vol.Optional(
+                    CONF_FLOOR_COOLING, default=floor.get(CONF_FLOOR_COOLING, False)
+                ): selector.BooleanSelector(),
+                _opt(CONF_FLOOR_MAX_SURFACE, floor): _number(24, 35, 0.5, "°C"),
+                _opt(CONF_FLOOR_PERIOD, floor): _number(10, 120, 5, "min"),
+                _opt(CONF_FLOOR_MIN_CYCLE, floor): _number(1, 30, 1, "min"),
             }
         ),
         {"collapsed": True},
@@ -771,6 +810,13 @@ def validate_room(data: Mapping[str, Any]) -> dict[str, str]:
         errors[SECTION_RADIATOR] = "invalid_radiators"
     elif more and not rad.get(CONF_RAD_NOMINAL_POWER):
         errors[SECTION_RADIATOR] = "nominal_power_required"
+    floor = data.get(SECTION_FLOOR) or {}
+    if (floor.get(CONF_FLOOR_ACTUATOR) or floor.get(CONF_FLOOR_DUTY)) and not floor.get(
+        CONF_FLOOR_SURFACE
+    ):
+        errors[SECTION_FLOOR] = "floor_surface_required"
+    if floor.get(CONF_FLOOR_ACTUATOR) and floor.get(CONF_FLOOR_DUTY):
+        errors[SECTION_FLOOR] = "floor_one_actuator"
     return errors
 
 

@@ -269,6 +269,12 @@ export class RoomSheet {
     const heaterId = cfg.electric_heater?.power;
     const heater = state(this.hass, heaterId);
     if (heater) energy.push(this.row("heat-wave", t.heater, fmt(num(heater.state), 0, " W"), heaterId));
+    const floor = state(this.hass, e.floor_power);
+    if (floor) {
+      const duty = num(floor.attributes.duty);
+      energy.push(this.row("heating-coil", t.floor_heating, fmt(num(floor.state), 0, " W"), e.floor_power,
+        [duty !== null ? `${t.floor_duty} ${fmt(duty, 0)} %` : null, floor.attributes.blocked].filter(Boolean).join(" · ") || null));
+    }
     out.push(group(t.g_energy, energy));
 
     // Connections: open windows and draught first, then the neighbours

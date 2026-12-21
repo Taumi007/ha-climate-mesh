@@ -172,6 +172,23 @@ CONF_FUEL_RATED: Final = "rated_power"  # W, nameplate heat output
 # of it reaches the room (the exhaust leaves outside).
 FUEL_HEAT_PER_LITRE: Final = 8900.0  # Wh/L
 
+# Surface heating/cooling: an underfloor or ceiling circuit (core/floor_heating.py).
+SECTION_FLOOR: Final = "floor_heating"
+CONF_FLOOR_KIND: Final = "kind"  # floor | ceiling
+CONF_FLOOR_SURFACE: Final = "surface"  # m² laid
+CONF_FLOOR_COVERING: Final = "covering"
+CONF_FLOOR_SCREED: Final = "screed"  # mm
+CONF_FLOOR_ACTUATOR: Final = "actuator"  # switch: HA does the SlowPWM
+CONF_FLOOR_DUTY: Final = "duty_entity"  # number in %: the ESP does the timing
+CONF_FLOOR_FLOW: Final = "flow_temperature"
+CONF_FLOOR_RETURN: Final = "return_temperature"
+CONF_FLOOR_COOLING: Final = "cooling"
+CONF_FLOOR_MAX_SURFACE: Final = "max_surface"  # °C
+CONF_FLOOR_PERIOD: Final = "pwm_period"  # min
+CONF_FLOOR_MIN_CYCLE: Final = "min_cycle"  # min
+FLOOR_KINDS: Final = ["floor", "ceiling"]
+FLOOR_COVERINGS: Final = ["tiles", "stone", "vinyl", "laminate", "parquet", "carpet"]
+
 SECTION_SHADING: Final = "shading"
 CONF_COVERS: Final = "covers"  # blinds and shutters (100 = open)
 CONF_AWNINGS: Final = "awnings"  # awnings (100 = out)

@@ -337,6 +337,37 @@
                 "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
               }
             },
+            "floor_heating": {
+              "name": "Underfloor / ceiling heating",
+              "description": "A surface heating (or cooling) circuit. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
+              "data": {
+                "kind": "Kind",
+                "surface": "Heated surface",
+                "covering": "Floor covering",
+                "screed": "Screed thickness",
+                "actuator": "Actuator (switch)",
+                "duty_entity": "Duty for the ESP (number, %)",
+                "flow_temperature": "Flow temperature of the circuit",
+                "return_temperature": "Return temperature of the circuit",
+                "cooling": "Cools in summer",
+                "max_surface": "Highest surface temperature",
+                "pwm_period": "PWM period",
+                "min_cycle": "Shortest on/off time"
+              },
+              "data_description": {
+                "surface": "Area the pipes are laid in, m².",
+                "covering": "Tiles give more heat than parquet or carpet at the same water temperature.",
+                "screed": "Thicker screed stores more and reacts more slowly (65 mm: about 3 h).",
+                "actuator": "Thermal valve actuator; ClimateMesh switches it on for the duty's share of each period.",
+                "duty_entity": "A number entity of an ESP (0–100 %). The ESP runs the valve with its own slow PWM; see docs/esphome-floor-heating.yaml.",
+                "flow_temperature": "Empty: the heating circuit's flow temperature of the house.",
+                "return_temperature": "Empty: the house's return, or flow − 5 K.",
+                "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
+                "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
+                "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
+                "min_cycle": "Default 5 min."
+              }
+            },
             "air": {
               "name": "Air",
               "data": {
@@ -517,6 +548,37 @@
                 "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
               }
             },
+            "floor_heating": {
+              "name": "Underfloor / ceiling heating",
+              "description": "A surface heating (or cooling) circuit. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
+              "data": {
+                "kind": "Kind",
+                "surface": "Heated surface",
+                "covering": "Floor covering",
+                "screed": "Screed thickness",
+                "actuator": "Actuator (switch)",
+                "duty_entity": "Duty for the ESP (number, %)",
+                "flow_temperature": "Flow temperature of the circuit",
+                "return_temperature": "Return temperature of the circuit",
+                "cooling": "Cools in summer",
+                "max_surface": "Highest surface temperature",
+                "pwm_period": "PWM period",
+                "min_cycle": "Shortest on/off time"
+              },
+              "data_description": {
+                "surface": "Area the pipes are laid in, m².",
+                "covering": "Tiles give more heat than parquet or carpet at the same water temperature.",
+                "screed": "Thicker screed stores more and reacts more slowly (65 mm: about 3 h).",
+                "actuator": "Thermal valve actuator; ClimateMesh switches it on for the duty's share of each period.",
+                "duty_entity": "A number entity of an ESP (0–100 %). The ESP runs the valve with its own slow PWM; see docs/esphome-floor-heating.yaml.",
+                "flow_temperature": "Empty: the heating circuit's flow temperature of the house.",
+                "return_temperature": "Empty: the house's return, or flow − 5 K.",
+                "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
+                "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
+                "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
+                "min_cycle": "Default 5 min."
+              }
+            },
             "air": {
               "name": "Air",
               "data": {
@@ -582,7 +644,9 @@
       },
       "error": {
         "nominal_power_required": "A valve sensor needs the radiator's nominal power.",
-        "invalid_radiators": "Further radiators: up to 6, each with a nominal power of 1–10000 W and an exponent of 1.0–1.6."
+        "invalid_radiators": "Further radiators: up to 6, each with a nominal power of 1–10000 W and an exponent of 1.0–1.6.",
+        "floor_surface_required": "The surface heating needs its heated surface.",
+        "floor_one_actuator": "Either an actuator or a duty entity, not both."
       },
       "abort": {
         "reconfigure_successful": "Room updated."
@@ -796,6 +860,9 @@
       },
       "heating_curve": {
         "name": "Fitting heating curve"
+      },
+      "floor_power": {
+        "name": "Surface heating"
       }
     },
     "select": {
@@ -888,6 +955,7 @@
         "electric_heaters": "Electric heaters",
         "fuel_heaters": "Diesel/oil heaters",
         "radiators": "Radiators",
+        "surface_heating": "Underfloor/ceiling heating",
         "fans": "Fans (ventilation)",
         "radon": "Radon",
         "shading": "Shading (blinds, awnings)"
@@ -915,6 +983,22 @@
         "auto": "Automatic",
         "yes": "Yes, wall unit",
         "no": "No, the valve's own sensor"
+      }
+    },
+    "floor_kind": {
+      "options": {
+        "floor": "Underfloor",
+        "ceiling": "Ceiling"
+      }
+    },
+    "floor_covering": {
+      "options": {
+        "tiles": "Tiles",
+        "stone": "Natural stone",
+        "vinyl": "Vinyl",
+        "laminate": "Laminate",
+        "parquet": "Parquet",
+        "carpet": "Carpet"
       }
     }
   },

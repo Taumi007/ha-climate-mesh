@@ -29,18 +29,19 @@ const SYS = [
   { key: "heaters", icon: "heat-wave", group: "generation", module: "electric_heaters", part: "electric_heater" },
   { key: "fuel", icon: "fire", group: "generation", module: "fuel_heaters", part: "fuel_heater" },
   { key: "radiators", icon: "radiator", group: "distribution", module: "radiators", part: "radiator" },
+  { key: "surface", icon: "heating-coil", group: "distribution", module: "surface_heating", part: "floor_heating" },
   { key: "airing", icon: "window-open-variant", group: "ventilation" },
   { key: "fans", icon: "fan", group: "ventilation", module: "fans", part: "ventilation" },
   { key: "radon", icon: "radioactive", group: "ventilation", module: "radon" },
 ];
 const SYS_GROUPS = ["power", "generation", "distribution", "ventilation"];
-const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "fans", "radon"];
+const MODULES = ["pv", "district_heating", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "surface_heating", "fans", "radon"];
 const MODULE_ICON = {
   pv: "solar-power", district_heating: "heating-coil", split_ac: "air-conditioner", electric_heaters: "heat-wave", fuel_heaters: "fire",
-  radiators: "radiator", fans: "fan", radon: "radioactive",
+  radiators: "radiator", surface_heating: "heating-coil", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", ventilation: "fans", radon_fan: "radon", shading: "shading" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", floor_heating: "surface_heating", ventilation: "fans", radon_fan: "radon", shading: "shading" };
 // Hub fields shown on a system page instead of their own category.
 const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
@@ -63,6 +64,9 @@ const PARTS = [
     present: (d) => !!d.climate },
   { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below"],
     present: (d) => !!d.heater },
+  { key: "floor_heating", icon: "heating-coil", sec: "floor_heating",
+    fields: ["kind", "surface", "covering", "screed", "actuator", "duty_entity", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle"],
+    present: (d) => !!d.surface },
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },
   { key: "purifier", icon: "air-purifier", sec: "air", fields: ["purifier"], present: (d) => !!d.purifier },

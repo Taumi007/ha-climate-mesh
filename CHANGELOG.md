@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0-beta.28
+
+- **Fußboden- und Deckenheizung (Phase 12):** neuer Abschnitt *Fußboden-/Deckenheizung* je Raum: Art (Fußboden/Decke), beheizte Fläche, Bodenbelag, Estrichdicke, Vor- und Rücklauf des Kreises (leer: der des Hauses), höchste Oberflächentemperatur, Kühlen im Sommer.
+- **Leistung nach EN 1264:** q = K_H · ΔT_H^1,1 mit K_H aus dem Bodenbelag (Fliesen ≈ 7, Parkett ≈ 5, Teppich ≈ 3,4), begrenzt durch die zulässige Oberflächentemperatur (29 °C ≈ 100 W/m²). Der Estrich speichert: die abgegebene Wärme folgt dem Ventil verzögert (65 mm Estrich: τ ≈ 3 h, Decke ≈ 1 h). Die Leistung zählt zur Wärmezufuhr des Raums (Sensor *Flächenheizung*, auch im Raumblatt), damit lernt auch das Raummodell richtig.
+- **Zwei Arten, das Ventil zu fahren:**
+  - *Stellantrieb (Schalter):* ClimateMesh schaltet per SlowPWM (Periode 30 min, mindestens 5 min an/aus).
+  - *Tastgrad für den ESP (Number, %):* ClimateMesh schreibt nur die Prozentzahl, der ESP übernimmt die zeitliche Regelung selbst (ESPHome `slow_pwm`) und läuft auch weiter, wenn Home Assistant neu startet. Beispiel: `docs/esphome-floor-heating.yaml`.
+- **Regelung:** langsamer PI-Regler (volle Öffnung 4 K unter Soll, Integral über Stunden) plus Vorsteuerung aus dem aktuellen Wärmeverlust des Raums geteilt durch die volle Leistung des Kreises bei der aktuellen Vorlauftemperatur. Die Begründung steht am Sensor.
+- **Kühlen (Decke oder Boden):** nur wenn eingeschaltet und nur mit bekanntem Vorlauf und Taupunkt; liegt der Vorlauf weniger als 1 K über dem Taupunkt im Raum, bleibt das Ventil zu.
+- Wie überall: im Schattenmodus wird nichts geschaltet, nur geplant. Neues Modul *Fußboden-/Deckenheizung* in den Anlagen.
+
 ## 0.7.0-beta.27
 
 - **Mehrere Heizkörper pro Raum:** In der Heizkörper-Tabelle (Fernwärme-Seite, „Bearbeiten“) hat jeder Raum mit Heizkörper ein „+“, das einen weiteren Heizkörper am selben Ventil bzw. Thermostat anlegt – mit Typ, Länge, Höhe, Nennleistung, Exponent und dem Heizkörper-Assistenten. Bis zu sechs weitere je Raum.

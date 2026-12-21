@@ -1,0 +1,94 @@
+# ClimateMesh – underfloor heating on an ESP (ESPHome)
+#
+# ClimateMesh writes the wanted valve opening in percent (0–100) into the
+# number "Fußbodenheizung Tastgrad" below. The ESP turns it into on/off
+# pulses for the thermal actuator itself (slow PWM, 30 min period), so the
+# valve keeps its rhythm even while Home Assistant restarts.
+#
+# In ClimateMesh: room → Underfloor/ceiling heating → "Duty for the ESP"
+# = number.<node>_fussbodenheizung_tastgrad. Leave "Actuator" empty.
+#
+# Safety: without a new value from Home Assistant for 2 h the ESP falls back
+# to a fixed opening (frost and comfort protection), see the interval below.
+# One ESP can drive several circuits: copy the output, the number and the
+# relay once per circuit.
+
+esphome:
+  name: fbh-kreis-1
+  friendly_name: FBH Kreis 1
+
+esp32:
+  board: esp32dev
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+logger:
+
+globals:
+  - id: last_set
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+
+output:
+  # Slow PWM: the relay is on for duty × period at the start of each period.
+  - platform: slow_pwm
+    id: actuator_pwm
+    pin: GPIO26  # relay for the thermal actuator (24 V or 230 V, normally closed)
+    period: 30min
+    # Thermal actuators need 2–4 min to open: below about 10 % the pulses do
+    # little; ClimateMesh sends its duty in 5 % steps.
+
+number:
+  - platform: template
+    name: Fußbodenheizung Tastgrad
+    id: duty
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 30
+    on_value:
+      then:
+        - output.set_level:
+            id: actuator_pwm
+            level: !lambda "return x / 100.0;"
+        - lambda: "id(last_set) = millis();"
+
+interval:
+  # Fallback without Home Assistant: hold 30 % after 2 h of silence.
+  - interval: 10min
+    then:
+      - if:
+          condition:
+            lambda: "return millis() - id(last_set) > 2UL * 3600UL * 1000UL;"
+          then:
+            - output.set_level:
+                id: actuator_pwm
+                level: 0.3
+
+sensor:
+  # Optional: flow and return of the circuit (DS18B20 on the manifold pipes).
+  # Give them to ClimateMesh as the circuit's flow and return temperature.
+  - platform: dallas_temp
+    address: 0x0000000000000000
+    name: FBH Vorlauf
+  - platform: dallas_temp
+    address: 0x0000000000000000
+    name: FBH Rücklauf
+
+one_wire:
+  - platform: gpio
+    pin: GPIO4

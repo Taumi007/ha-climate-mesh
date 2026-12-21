@@ -253,6 +253,19 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         exists_fn=lambda r: r.radiator is not None,
     ),
     RoomSensorDescription(
+        key="floor_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: _round(s.floor_power, 0),
+        attrs_fn=lambda s: {
+            "duty": None if s.floor_duty is None else round(s.floor_duty * 100),
+            **(s.floor_control or {}),
+        },
+        exists_fn=lambda r: r.floor is not None,
+    ),
+    RoomSensorDescription(
         key="heat_supply",
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
