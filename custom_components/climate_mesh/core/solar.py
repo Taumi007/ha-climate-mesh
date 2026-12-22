@@ -168,12 +168,16 @@ def windows(room: Mapping[str, Any], house: Mapping[str, Any], insulated: bool) 
     """The room's sunlit windows: real side, glass area × g, or why none."""
     constructions = {c["id"]: c for c in house.get("constructions") or ()}
     north = float(house.get("north") or 0.0)
+    elements = room.get("elements") or ()
+    walls = {el["id"]: el for el in elements}
     out = []
-    for el in room.get("elements") or ():
+    for el in elements:
         c = constructions.get(el.get("construction"))
         if c is None or c.get("kind") != "window" or el.get("adjacent") != "outside":
             continue
-        if not el.get("side"):
+        # A window in a wall faces where the wall does (as on the plan).
+        plan_side = el.get("side") or (walls.get(el.get("within")) or {}).get("side")
+        if not plan_side:
             out.append({"id": el["id"], "name": el.get("name", ""), "skip": "no_side"})
             continue
         if insulated and removable(c):
@@ -186,7 +190,7 @@ def windows(room: Mapping[str, Any], house: Mapping[str, Any], insulated: bool) 
             {
                 "id": el["id"],
                 "name": el.get("name", ""),
-                "side": side(el["side"], north),
+                "side": side(plan_side, north),
                 "glass": round(area * (1.0 - FRAME) * g, 3),
             }
         )

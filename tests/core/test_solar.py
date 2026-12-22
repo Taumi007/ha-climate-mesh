@@ -46,8 +46,8 @@ ROOM = {
     "area": 15,
     "height": 2.5,
     "elements": [
-        {"id": "w1", "construction": "wall", "width": 4},
-        {"id": "s", "construction": "win", "width": 2, "height": 1, "side": "S", "within": "w1"},
+        {"id": "w1", "construction": "wall", "width": 4, "side": "S"},
+        {"id": "s", "construction": "win", "width": 2, "height": 1, "within": "w1"},
         {"id": "n", "construction": "wool", "width": 1, "height": 1, "side": "N"},
         {"id": "x", "construction": "win", "width": 1, "height": 1},
     ],

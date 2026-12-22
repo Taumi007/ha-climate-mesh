@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-beta.32
+
+- Sonne: ein Fenster in einer Wand übernimmt deren Seite (N/O/S/W), wie im Plan. Bisher zählten nur Fenster mit eigener Seite.
+
 ## 0.7.0-beta.31
 
 - **Sonne im Raummodell:** neues Feld *Lichtsensor* im Abschnitt Sensoren eines Raums. Das Raummodell lernt daraus als sechsten Parameter, wie viel Wärme ein Kilolux Tageslicht in diesem Raum bringt (Lampenlicht bis 300 lx und alles nach Sonnenuntergang zählt nicht). Räume mit Lichtsensor lernen dadurch auch tagsüber, nicht mehr nur nachts und an trüben Tagen. Bestehende Raummodelle behalten, was sie gelernt haben.
