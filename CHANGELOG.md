@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.35
+
+- **Bericht Wärme und Kosten:** ClimateMesh verbucht jetzt laufend, was jede Quelle in jedem Raum geheizt hat: Split (mit Strom), Heizkörper, Fußbodenheizung, Heizlüfter, Dieselheizung. Strom geht zum Strompreis ein, Heizkörperwärme zum Fernwärmepreis. Neue Seite *Daten → Bericht* (diese/letzte Woche, dieser/letzter Monat) nach Quelle und Raum, dazu der Vergleich „nur Fernwärme“: was die Wahl der Quelle gespart oder gekostet hat. Neuer Sensor *Heizkosten diesen Monat*. Montags um 8 Uhr kommt der Wochenbericht, am 1. der Monatsbericht als Benachrichtigung (Einstellungen → Benachrichtigungen → *Heizungsbericht*, Standard: wöchentlich und monatlich).
+- **Hydraulischer Abgleich:** auf der Seite *Daten → Hydraulik* der Durchfluss, den jeder Heizkörper bei Auslegung bekommen sollte (l/h, aus dem gelernten Wärmeverlust), die relative Voreinstellung am Ventil (größter Bedarf ganz offen, die anderen anteilig) und der Gesamtdurchfluss für die Pumpe. Zu kleine Heizkörper bleiben ganz offen.
+
 ## 0.7.0-beta.34
 
 - **Abwesenheit per Handy:** neue Einstellungsseite *Anwesenheit*. Dort die Personen (oder Handys der Companion App) wählen. Sind alle länger als *Abwesend nach* (Standard 15 min) weg, hält jeder Raum sein Preset *Abwesend* – das gewählte Preset bleibt stehen und gilt wieder, sobald jemand heimkommt; Boost ist ausgenommen. Kommt jemand innerhalb von *Rückkehr ab* (Standard 10 km) näher, endet die Abwesenheit schon auf dem Heimweg und die Räume heizen vor. Neuer Sensor *Jemand zu Hause* mit Begründung, Hinweis im Raumblatt.

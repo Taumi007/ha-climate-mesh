@@ -14,7 +14,7 @@ import math
 import time as _time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -155,6 +155,7 @@ from .const import (
     CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
+    CONF_REPORT,
     CONF_ROOM_A,
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
@@ -199,6 +200,7 @@ from .const import (
     DEFAULT_RAD_EXPONENT,
     DEFAULT_REMINDER_INTERVAL,
     DEFAULT_REMINDER_LEVEL,
+    DEFAULT_REPORT,
     DEFAULT_SETBACK_PRESET,
     DEFAULT_TARGET_HUMIDITY,
     DOMAIN,
@@ -211,6 +213,7 @@ from .const import (
     MANUAL_VALVE,
     MIN_CYCLE_SECONDS,
     OUTSIDE,
+    REPORT_HOUR,
     SECTION_AIR,
     SECTION_BUFFER,
     SECTION_CENTRAL_HP,
@@ -257,6 +260,7 @@ from .core import forecast as fc
 from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
+from .core import ledger as ldg
 from .core import preheat as ph
 from .core import presence as pres
 from .core import rc_model as rc
@@ -616,6 +620,84 @@ def _reminder_text(language: str, room: str, level: str, pollutants: list[str]) 
     if lang == "de":
         return room, f"Luft {level_text} ({what}) – bitte lüften."
     return room, f"Air quality {level_text} ({what}) – please open a window."
+
+
+SOURCE_NAMES = {
+    "de": {
+        "split": "Split",
+        "radiator": "Heizkörper",
+        "floor": "Fußbodenheizung",
+        "heater": "Heizlüfter",
+        "fuel": "Dieselheizung",
+    },
+    "en": {
+        "split": "split",
+        "radiator": "radiators",
+        "floor": "floor heating",
+        "heater": "heater",
+        "fuel": "diesel heater",
+    },
+}
+
+
+def _report_text(language: str, period: str, s: dict[str, Any]) -> tuple[str, str]:
+    """Title and message of the weekly or monthly report."""
+    de = language.startswith("de")
+    names = SOURCE_NAMES["de" if de else "en"]
+
+    def num(v: float, digits: int = 0) -> str:
+        text = f"{v:,.{digits}f}"
+        return text.replace(",", "_").replace(".", ",").replace("_", ".") if de else text
+
+    start = date.fromisoformat(s["start"])
+    end = date.fromisoformat(s["end"])
+    if de:
+        title = (
+            f"Heizung: Woche {start:%d.%m.}–{end:%d.%m.}"
+            if period == "last_week"
+            else f"Heizung: {start:%m/%Y}"
+        )
+    else:
+        title = (
+            f"Heating: week {start:%b %d}–{end:%b %d}"
+            if period == "last_week"
+            else f"Heating: {start:%B %Y}"
+        )
+    parts = [
+        f"{names.get(k, k)} {num(v['heat'])} kWh"
+        for k, v in sorted(s["sources"].items(), key=lambda kv: -kv[1]["heat"])
+        if v["heat"] >= 0.5
+    ]
+    rooms = list(s["rooms"].items())[:3]
+    if de:
+        lines = [
+            f"Wärme {num(s['heat'])} kWh, Kosten {num(s['cost'], 2)} €.",
+            ", ".join(parts) + "." if parts else "",
+            (
+                f"Gegenüber nur Fernwärme gespart: {num(s['saved'], 2)} €."
+                if s["saved"] >= 0
+                else f"Gegenüber nur Fernwärme teurer: {num(-s['saved'], 2)} €."
+            ),
+            "Teuerste Räume: " + ", ".join(f"{n} {num(r['cost'], 2)} €" for n, r in rooms) + "."
+            if rooms
+            else "",
+        ]
+    else:
+        lines = [
+            f"Heat {num(s['heat'])} kWh, cost {num(s['cost'], 2)} €.",
+            ", ".join(parts) + "." if parts else "",
+            (
+                f"Saved against district heating only: {num(s['saved'], 2)} €."
+                if s["saved"] >= 0
+                else f"More than district heating only: {num(-s['saved'], 2)} €."
+            ),
+            "Most expensive rooms: "
+            + ", ".join(f"{n} {num(r['cost'], 2)} €" for n, r in rooms)
+            + "."
+            if rooms
+            else "",
+        ]
+    return title, "\n".join(line for line in lines if line)
 
 
 def _measurement_text(language: str, room: str, run: dict[str, Any]) -> tuple[str, str]:
@@ -2083,6 +2165,78 @@ class ClimateMeshHub:
             _LOGGER.log(level, "ClimateMesh evaluation took %.2f s", took)
 
     @property
+    def ledger(self) -> dict[str, Any]:
+        """Heat and cost by day, room and source (core/ledger.py), stored with learning."""
+        return self.learning.house.setdefault("ledger", ldg.new_state())
+
+    def _ledger_pass(self, now: datetime) -> None:
+        """Book what every room's sources gave since the last evaluation."""
+        book = self.ledger
+        tariffs = self.snapshot.tariffs
+        rooms: dict[str, dict[str, tuple[float | None, float | None]]] = {}
+        for room_id, room in self.rooms.items():
+            s = room.snapshot
+            rooms[room_id] = {
+                "split": (s.heat_pump_thermal_power, s.heat_pump_electric_power),
+                "radiator": (s.radiator_power, None),
+                "floor": (s.floor_power, None),
+                "heater": (s.heater_power, None),
+                "fuel": (s.fuel_heater_power, None),
+            }
+        local = dt_util.as_local(now)
+        hour_before = book.get("last")
+        ldg.add(
+            book,
+            now.timestamp(),
+            local.date().isoformat(),
+            rooms,
+            electricity_price=tariffs.electricity_price if tariffs else None,
+            heat_price=tariffs.district_heat_price if tariffs else None,
+        )
+        # Stored about once an hour (the learning store saves with a delay).
+        if hour_before is None or int(hour_before // 3600) != int(now.timestamp() // 3600):
+            self.learning.stepped()
+        which = self.notify.get(CONF_REPORT, DEFAULT_REPORT)
+        if local.hour >= REPORT_HOUR and (key := ldg.due(book, local.date(), which)):
+            ldg.mark_sent(book, key)
+            self.learning.stepped()
+            self.notify_report(key, local.date())
+
+    def report(self, today: date | None = None) -> dict[str, Any]:
+        """This and last week and month, rooms by name (the report sensor)."""
+        today = today or dt_util.as_local(dt_util.utcnow()).date()
+        out: dict[str, Any] = {}
+        for name, (start, end) in ldg.periods(today).items():
+            s = ldg.summary(self.ledger, start, end)
+            s["rooms"] = {
+                self.rooms[rid].name if rid in self.rooms else rid: v
+                for rid, v in sorted(s["rooms"].items(), key=lambda kv: -kv[1]["cost"])
+            }
+            out[name] = s
+        return out
+
+    def notify_report(self, key: str, today: date) -> None:
+        """The weekly or monthly report: a notification in Home Assistant and,
+        when configured, the notify service."""
+        period = "last_week" if key.startswith("week:") else "last_month"
+        summary = self.report(today)[period]
+        title, message = _report_text(self.hass.config.language, period, summary)
+        persistent_notification.async_create(self.hass, message, title, f"{DOMAIN}_report")
+        service = self.notify.get(CONF_NOTIFY_SERVICE)
+        if not service:
+            return
+        domain, name = service.strip().split(".", 1)
+        data = {**(self.notify.get(CONF_NOTIFY_DATA) or {}), "title": title, "message": message}
+
+        async def _send() -> None:
+            try:
+                await self.hass.services.async_call(domain, name, data, blocking=True)
+            except (HomeAssistantError, ValueError) as err:
+                _LOGGER.warning("ClimateMesh could not send the report via %s: %s", service, err)
+
+        self.spawn(_send(), "climate_mesh report")
+
+    @property
     def away(self) -> bool:
         """Everyone is gone: rooms hold their away preset."""
         return bool(self.snapshot.presence and self.snapshot.presence["away"])
@@ -2225,6 +2379,7 @@ class ClimateMeshHub:
         self._fault_pass(now)
         self._balance_pass()
         self._generation_pass(now)
+        self._ledger_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()

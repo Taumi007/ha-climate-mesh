@@ -147,11 +147,13 @@
               "notify_service": "Notification service",
               "notify_data": "Additional data",
               "reminder_level": "Remind from air quality",
-              "reminder_interval": "Repeat at most every"
+              "reminder_interval": "Repeat at most every",
+              "report": "Heating report"
             },
             "data_description": {
               "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
-              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
+              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level.",
+              "report": "Monday at 8 the last week, on the 1st the last month: heat, cost per room and source, saved against district heating only."
             }
           },
           "presence": {
@@ -325,11 +327,13 @@
               "notify_service": "Notification service",
               "notify_data": "Additional data",
               "reminder_level": "Remind from air quality",
-              "reminder_interval": "Repeat at most every"
+              "reminder_interval": "Repeat at most every",
+              "report": "Heating report"
             },
             "data_description": {
               "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
-              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
+              "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level.",
+              "report": "Monday at 8 the last week, on the 1st the last month: heat, cost per room and source, saved against district heating only."
             }
           },
           "presence": {
@@ -1025,6 +1029,9 @@
       },
       "solar_gain": {
         "name": "Sun gain"
+      },
+      "heating_cost": {
+        "name": "Heating cost this month"
       }
     },
     "select": {
@@ -1175,6 +1182,14 @@
       "options": {
         "air_water": "Air/water",
         "brine_water": "Brine/water (ground)"
+      }
+    },
+    "report": {
+      "options": {
+        "off": "Off",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "both": "Weekly and monthly"
       }
     }
   },

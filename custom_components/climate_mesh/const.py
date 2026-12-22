@@ -249,6 +249,11 @@ DEFAULT_PV_BONUS: Final = 1.0  # K
 DEFAULT_PV_EXPORT_THRESHOLD: Final = 500  # W
 DEFAULT_REMINDER_LEVEL: Final = "critical"
 DEFAULT_REMINDER_INTERVAL: Final = 60  # min
+# Weekly / monthly report of heat and cost (core/ledger.py)
+CONF_REPORT: Final = "report"
+REPORT_CHOICES: Final = ("off", "weekly", "monthly", "both")
+DEFAULT_REPORT: Final = "both"
+REPORT_HOUR: Final = 8  # local hour from which the report is sent
 DEFAULT_SETBACK_PRESET: Final = "eco"
 
 DEFAULT_HEAT_SETPOINT: Final = 21.0

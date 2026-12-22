@@ -251,6 +251,53 @@ def return_check(
     }
 
 
+def balance(rooms: list[RoomInput], *, flow: float | None, outdoor: float) -> dict[str, Any] | None:
+    """Hydraulic balancing: the water each radiator should get at design.
+
+    With the circuit at ``flow`` (the flow temperature the served rooms need
+    at the design outdoor temperature), each radiator throttled to give just
+    its design demand cools the water to its own return; its demand over
+    that drop is the flow rate it should get (l/h), the value a valve's
+    presetting is set to. ``share`` is the rate against the largest one: a
+    valve with a presetting scale is set to about that share of its range
+    (the largest fully open). A radiator that cannot give its demand even
+    fully open gets ``open``: its presetting stays fully open.
+    """
+    if flow is None:
+        return None
+    rates: dict[str, dict[str, Any]] = {}
+    for r in rooms:
+        demand = r.demand(outdoor, design=True)
+        inside = r.design_setpoint or r.setpoint
+        ret = own_return(r.radiator, demand, flow, inside)
+        if ret is None:
+            continue
+        short = ret >= flow
+        drop = max(flow - ret, MIN_DROP)
+        litres = demand / (WATER_HEAT * drop) * 3600.0  # kg/h ≈ l/h
+        rates[r.room_id] = {"flow_rate": litres, "return": ret, "open": short}
+    if not rates:
+        return None
+    # The share against the largest radiator that can still be throttled (one
+    # that cannot give its demand would take any water it gets).
+    top = max((v["flow_rate"] for v in rates.values() if not v["open"]), default=0.0)
+    total = sum(v["flow_rate"] for v in rates.values())
+    return {
+        "flow": round(flow, 1),
+        "outdoor": outdoor,
+        "total": round(total),
+        "rooms": {
+            rid: {
+                "flow_rate": round(v["flow_rate"]),
+                "share": 100 if v["open"] or not top else round(v["flow_rate"] / top * 100),
+                "return": round(v["return"], 1),
+                "open": v["open"],
+            }
+            for rid, v in rates.items()
+        },
+    }
+
+
 def _round(value: float | None, digits: int = 1) -> float | None:
     if value is None or math.isinf(value):
         return None
@@ -374,7 +421,9 @@ def check(
         )
 
     design_needs = [v for v, _ in design_rank if not math.isinf(v)]
+    design_served = next((p["served"] for p in curve if p["outdoor"] == design_outdoor), None)
     return {
+        "balance": balance(rooms, flow=design_served, outdoor=design_outdoor),
         "verdict": verdict,
         "flow": _round(flow),
         "return": _round(ret),

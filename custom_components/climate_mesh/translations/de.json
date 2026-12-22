@@ -147,11 +147,13 @@
               "notify_service": "Benachrichtigungsdienst",
               "notify_data": "Zusätzliche Daten",
               "reminder_level": "Erinnern ab Luftqualität",
-              "reminder_interval": "Höchstens alle"
+              "reminder_interval": "Höchstens alle",
+              "report": "Heizungsbericht"
             },
             "data_description": {
               "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
-              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
+              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level.",
+              "report": "Montags um 8 Uhr die letzte Woche, am 1. den letzten Monat: Wärme, Kosten je Raum und Quelle, gespart gegenüber nur Fernwärme."
             }
           },
           "presence": {
@@ -325,11 +327,13 @@
               "notify_service": "Benachrichtigungsdienst",
               "notify_data": "Zusätzliche Daten",
               "reminder_level": "Erinnern ab Luftqualität",
-              "reminder_interval": "Höchstens alle"
+              "reminder_interval": "Höchstens alle",
+              "report": "Heizungsbericht"
             },
             "data_description": {
               "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
-              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
+              "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level.",
+              "report": "Montags um 8 Uhr die letzte Woche, am 1. den letzten Monat: Wärme, Kosten je Raum und Quelle, gespart gegenüber nur Fernwärme."
             }
           },
           "presence": {
@@ -1025,6 +1029,9 @@
       },
       "solar_gain": {
         "name": "Sonnengewinn"
+      },
+      "heating_cost": {
+        "name": "Heizkosten diesen Monat"
       }
     },
     "select": {
@@ -1175,6 +1182,14 @@
       "options": {
         "air_water": "Luft/Wasser",
         "brine_water": "Sole/Wasser (Erdwärme)"
+      }
+    },
+    "report": {
+      "options": {
+        "off": "Aus",
+        "weekly": "Wöchentlich",
+        "monthly": "Monatlich",
+        "both": "Wöchentlich und monatlich"
       }
     }
   },

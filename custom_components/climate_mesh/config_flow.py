@@ -135,6 +135,7 @@ from .const import (
     CONF_RADON_FAN,
     CONF_REMINDER_INTERVAL,
     CONF_REMINDER_LEVEL,
+    CONF_REPORT,
     CONF_ROOM_A,
     CONF_ROOM_B,
     CONF_SCHEDULE_ENTITY,
@@ -175,6 +176,7 @@ from .const import (
     DEFAULT_RAD_EXPONENT,
     DEFAULT_REMINDER_INTERVAL,
     DEFAULT_REMINDER_LEVEL,
+    DEFAULT_REPORT,
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
     FLOOR_COVERINGS,
@@ -187,6 +189,7 @@ from .const import (
     NAME,
     OUTSIDE,
     RADIATOR_TYPES,
+    REPORT_CHOICES,
     SECTION_AIR,
     SECTION_BUFFER,
     SECTION_CENTRAL_HP,
@@ -502,6 +505,9 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                             CONF_REMINDER_INTERVAL,
                             default=notify.get(CONF_REMINDER_INTERVAL, DEFAULT_REMINDER_INTERVAL),
                         ): _number(10, 1440, 5, "min"),
+                        vol.Optional(
+                            CONF_REPORT, default=notify.get(CONF_REPORT, DEFAULT_REPORT)
+                        ): _choice(list(REPORT_CHOICES), "report"),
                     }
                 ),
                 {"collapsed": True},

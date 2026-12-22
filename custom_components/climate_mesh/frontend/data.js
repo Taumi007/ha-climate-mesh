@@ -8,6 +8,7 @@ import { h, icon } from "./util.js";
 const DATA_CATS = [
   { key: "overview", icon: "table" },
   { key: "forecast", icon: "weather-snowy-heavy" },
+  { key: "report", icon: "cash-multiple" },
   { key: "hydraulics", icon: "pipe-valve", hydraulics: true },
   { key: "learning", icon: "school-outline" },
 ];
@@ -128,6 +129,7 @@ export class DataView extends SettingsView {
       this.keepFresh();
       if (this.cat === "learning") page = this.roomPage();
       else if (this.cat === "hydraulics") page = [...hl.head(t.dt_cat_hydraulics, t.dt_cat_hydraulics_sub), this.hydraulicsCard()];
+      else if (this.cat === "report") page = [...hl.head(t.dt_cat_report, t.dt_cat_report_sub), this.reportCard()];
       else if (this.cat === "forecast") page = [...hl.head(t.dt_cat_forecast, t.dt_cat_forecast_sub), hl.forecastCard()];
       else page = [...hl.head(t.dt_cat_overview, t.dt_cat_overview_sub), this.panel.balanceCard(), hl.overview()];
     }
@@ -143,6 +145,47 @@ export class DataView extends SettingsView {
     if (!id) return [h("p", { class: "empty" }, t.dt_pick_room)];
     const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {}), hl.tuneCard(id), hl.bivalenceCard(id)];
     return [...hl.head(this.roomName(id), t.dt_cat_learning_sub), hl.saveState ? hl.saveNote() : null, ...cards];
+  }
+
+  // Heat and cost per room and source (core/ledger.py, sensor heating_cost).
+  reportCard() {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const st = this.hass.states[this.panel.desc?.hub?.heating_cost];
+    const periods = ["this_week", "last_week", "this_month", "last_month"];
+    this.period ??= "this_month";
+    const r = st?.attributes?.[this.period];
+    const chips = h("div", { class: "segment" }, periods.map((p) =>
+      h("button", { class: this.period === p ? "active" : "", onclick: () => { this.period = p; this.rerender(); } }, t.rp_periods[p])));
+    const body = [chips];
+    if (!r || !r.days) {
+      body.push(h("p", { class: "empty" }, t.rp_empty));
+      return this.card("cash-multiple", t.rp_title, body);
+    }
+    const eur = (v) => fmt(v, 2, " €");
+    const kwh = (v) => fmt(v, 0, " kWh");
+    body.push(h("div", { class: "hy-verdict" },
+      h("span", { class: "pill" }, `${fmt(r.days, 0)} ${t.rp_days}`),
+      h("span", {}, t.rp_total(kwh(r.heat), eur(r.cost)))));
+    body.push(h("div", { class: "hint" }, r.saved >= 0 ? t.rp_saved(eur(r.saved), eur(r.reference)) : t.rp_more(eur(-r.saved), eur(r.reference))));
+    const srcs = Object.entries(r.sources ?? {}).filter(([, v]) => v.heat >= 0.5).sort((a, b) => b[1].heat - a[1].heat);
+    const td = (v, cls = "n") => h("td", { class: cls }, v);
+    body.push(h("h4", { class: "hy-sub" }, t.rp_by_source));
+    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov" },
+      h("thead", {}, h("tr", {}, h("th", {}, t.rp_source), h("th", { class: "n" }, t.rp_heat), h("th", { class: "n" }, t.rp_elec), h("th", { class: "n" }, t.rp_cost), h("th", { class: "n" }, t.rp_per_kwh))),
+      h("tbody", {}, srcs.map(([k, v]) => h("tr", {},
+        td(t.rp_sources[k] ?? k, ""), td(kwh(v.heat)), td(v.elec ? kwh(v.elec) : "–"),
+        td(k === "fuel" ? "–" : eur(v.cost)), td(k === "fuel" || !v.heat ? "–" : fmt((v.cost / v.heat) * 100, 1, " ct"))))))));
+    const rooms = Object.entries(r.rooms ?? {});
+    body.push(h("h4", { class: "hy-sub" }, t.rp_by_room));
+    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov" },
+      h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.rp_heat), h("th", { class: "n" }, t.rp_cost), h("th", {}, t.rp_mix))),
+      h("tbody", {}, rooms.map(([name, v]) => h("tr", {},
+        td(name, ""), td(kwh(v.heat)), td(eur(v.cost)),
+        td(Object.entries(v.sources).filter(([, x]) => x >= 0.5).sort((a, b) => b[1] - a[1])
+          .map(([k, x]) => `${t.rp_sources[k] ?? k} ${v.heat ? fmt((x / v.heat) * 100, 0) : 0} %`).join(", ") || "–", "")))))));
+    body.push(h("div", { class: "muted small" }, t.rp_note));
+    return this.card("cash-multiple", t.rp_title, body);
   }
 
   // Overview and forecast follow the house once a minute.

@@ -7,8 +7,9 @@
   Entities are added with `config_subentry_id`.
 - Every decision must carry a human-readable reason (entity attribute).
 - A room in shadow mode (the default) never calls a device service; only the
-  ventilation reminder and the "measurement done" message (a notification the
-  user configured, plus a Home Assistant notification) are sent in any mode,
+  ventilation reminder, the "measurement done" message and the weekly/monthly
+  heating report (a notification the user configured, plus a Home Assistant
+  notification) are sent in any mode,
   and the hub reads the hourly forecast (`weather.get_forecasts`, read only)
   (`tests/test_integration.py::test_no_service_calls_in_shadow_mode`). The
   heating-controller automatics (curve step, comfort shift, summer preset) call the

@@ -147,3 +147,29 @@ def test_notes_explain_a_shut_valve():
     r = out["rooms"]["r"]
     assert r["note"] == hyd.NOTE_HEAD_WARM
     assert r["thermostat"] == 19.3 and r["temperature"] == 18.4
+
+
+def test_balance_gives_each_radiator_its_flow_rate():
+    rooms = [
+        hyd.RoomInput("big", Radiator(2000), 20, 20),
+        hyd.RoomInput("mid", Radiator(1500), 20, 20),
+        hyd.RoomInput("tiny", Radiator(500), 20, 20),
+    ]
+    out = hyd.check(rooms, outdoor=5, flow=50, ret=40, design_outdoor=-12)
+    bal = out["balance"]
+    assert bal["flow"] <= hyd.MAX_FLOW
+    big, mid, tiny = (bal["rooms"][k] for k in ("big", "mid", "tiny"))
+    # The tiny radiator cannot give its demand: its valve stays open.
+    assert tiny["open"] and tiny["share"] == 100
+    # Same demand: the big radiator cools the water further, so it needs less of it.
+    assert big["flow_rate"] < mid["flow_rate"]
+    assert mid["share"] == 100 and big["share"] < 100
+    assert big["return"] < mid["return"]
+    # Q = m c ΔT: 640 W over the drop.
+    drop = bal["flow"] - big["return"]
+    assert big["flow_rate"] == pytest.approx(640 / (4186 * drop) * 3600, abs=1)
+    assert bal["total"] >= big["flow_rate"] + mid["flow_rate"]
+
+
+def test_balance_without_a_flow_is_none():
+    assert hyd.balance(_rooms(), flow=None, outdoor=-12) is None

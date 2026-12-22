@@ -789,3 +789,29 @@ async def test_away_caps_the_setpoints(hass: HomeAssistant) -> None:
     assert room.snapshot.heat_setpoint > away_heat
     assert occupied is not None
     assert hass.states.get("binary_sensor.climatemesh_someone_home").state == "on"
+
+
+async def test_heating_report(hass: HomeAssistant) -> None:
+    """The ledger books the radiator; the report names rooms and sends a notification."""
+    from datetime import date
+
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    today = date(2026, 12, 28)
+    hub.ledger["days"]["2026-12-22"] = {
+        room_id: {"radiator": {"heat": 10.0, "elec": 0.0, "cost": 1.3, "ref": 1.3}}
+    }
+    report = hub.report(today)
+    assert report["last_week"]["rooms"]["Schlafzimmer"]["cost"] == 1.3
+    from unittest.mock import patch
+
+    with patch(
+        "custom_components.climate_mesh.coordinator.persistent_notification.async_create"
+    ) as create:
+        hub.notify_report("week:2026-12-21", today)
+    message, title = create.call_args.args[1:3]
+    assert "21.12." in title or "Dec 21" in title
+    assert "Schlafzimmer" in message and "10 kWh" in message
+    assert hass.states.get("sensor.climatemesh_heating_cost_this_month") is not None

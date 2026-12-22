@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -473,6 +474,7 @@ async def async_setup_entry(
     async_add_entities(HubSensor(hub, desc) for desc in HUB_SENSORS if desc.exists_fn(hub))
     if hub.has_network:
         async_add_entities([RoomNetworkSensor(hub)])
+    async_add_entities([HeatingCostSensor(hub)])
     for subentry_id, room in hub.rooms.items():
         async_add_entities(
             (RoomSensor(room, desc) for desc in ROOM_SENSORS if desc.exists_fn(room)),
@@ -570,3 +572,35 @@ class RoomNetworkSensor(HubEntity, SensorEntity):
             else []
         )
         return {"nodes": nodes, "edges": edges, "flows": hub.flows}
+
+
+class HeatingCostSensor(HubEntity, SensorEntity):
+    """Heat and cost this month; the weekly and monthly report as attributes
+    (core/ledger.py). Recomputed at most once a minute."""
+
+    _attr_icon = "mdi:cash-multiple"
+    _attr_native_unit_of_measurement = "EUR"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, hub: ClimateMeshHub) -> None:
+        super().__init__(hub, "heating_cost")
+        self._report: dict[str, Any] = {}
+        self._at = 0.0
+
+    def _handle_update(self) -> None:
+        now = time.monotonic()
+        if now - self._at >= 60 or not self._report:
+            self._at = now
+            self._report = self.hub.report()
+            self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> float | None:
+        if not self._report:
+            self._report = self.hub.report()
+        return self._report.get("this_month", {}).get("cost")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._report
