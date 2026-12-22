@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-beta.36
+
+- Hydraulischer Abgleich: zu kleine Heizkörper (ganz offen) bekommen keinen Durchfluss mehr angezeigt und zählen nicht in den Gesamtdurchfluss der Pumpe – der Wert war für sie nicht aussagekräftig.
+
 ## 0.7.0-beta.35
 
 - **Bericht Wärme und Kosten:** ClimateMesh verbucht jetzt laufend, was jede Quelle in jedem Raum geheizt hat: Split (mit Strom), Heizkörper, Fußbodenheizung, Heizlüfter, Dieselheizung. Strom geht zum Strompreis ein, Heizkörperwärme zum Fernwärmepreis. Neue Seite *Daten → Bericht* (diese/letzte Woche, dieser/letzter Monat) nach Quelle und Raum, dazu der Vergleich „nur Fernwärme“: was die Wahl der Quelle gespart oder gekostet hat. Neuer Sensor *Heizkosten diesen Monat*. Montags um 8 Uhr kommt der Wochenbericht, am 1. der Monatsbericht als Benachrichtigung (Einstellungen → Benachrichtigungen → *Heizungsbericht*, Standard: wöchentlich und monatlich).

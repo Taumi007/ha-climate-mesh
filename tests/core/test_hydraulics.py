@@ -160,7 +160,7 @@ def test_balance_gives_each_radiator_its_flow_rate():
     assert bal["flow"] <= hyd.MAX_FLOW
     big, mid, tiny = (bal["rooms"][k] for k in ("big", "mid", "tiny"))
     # The tiny radiator cannot give its demand: its valve stays open.
-    assert tiny["open"] and tiny["share"] == 100
+    assert tiny["open"] and tiny["share"] == 100 and tiny["flow_rate"] is None
     # Same demand: the big radiator cools the water further, so it needs less of it.
     assert big["flow_rate"] < mid["flow_rate"]
     assert mid["share"] == 100 and big["share"] < 100
@@ -168,7 +168,7 @@ def test_balance_gives_each_radiator_its_flow_rate():
     # Q = m c ΔT: 640 W over the drop.
     drop = bal["flow"] - big["return"]
     assert big["flow_rate"] == pytest.approx(640 / (4186 * drop) * 3600, abs=1)
-    assert bal["total"] >= big["flow_rate"] + mid["flow_rate"]
+    assert bal["total"] == pytest.approx(big["flow_rate"] + mid["flow_rate"], abs=1)
 
 
 def test_balance_without_a_flow_is_none():

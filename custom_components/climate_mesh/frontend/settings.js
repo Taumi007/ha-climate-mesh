@@ -746,7 +746,7 @@ export class SettingsView {
     // should get at design, for the valves' presetting.
     const bal = a.balance;
     if (bal?.rooms && Object.keys(bal.rooms).length) {
-      const rows = Object.entries(bal.rooms).sort((x, y) => y[1].flow_rate - x[1].flow_rate);
+      const rows = Object.entries(bal.rooms).sort((x, y) => (y[1].flow_rate ?? 1e9) - (x[1].flow_rate ?? 1e9));
       body.push(h("h4", { class: "hy-sub" }, t.hy_bal_title));
       body.push(h("div", { class: "hint" }, t.hy_bal_hint(fmt(bal.flow, 0, " °C"), fmt(bal.outdoor, 0, " °C"))));
       body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov rad-list" },
@@ -754,7 +754,7 @@ export class SettingsView {
           h("th", { class: "n" }, t.hy_bal_return), h("th", {}, t.hy_bal_do))),
         h("tbody", {}, rows.map(([rid, r]) => h("tr", {},
           h("td", {}, link(rid)),
-          td(fmt(r.flow_rate, 0, " l/h")), td(r.open ? "–" : fmt(r.share, 0, " %")), td(r.open ? "–" : temp(r.return)),
+          td(r.open ? "–" : fmt(r.flow_rate, 0, " l/h")), td(r.open ? "–" : fmt(r.share, 0, " %")), td(r.open ? "–" : temp(r.return)),
           h("td", {}, r.open ? h("span", { class: "pill bad" }, t.hy_bal_open) : r.share >= 90 ? h("span", { class: "pill ok" }, t.hy_bal_full)
             : h("span", { class: "pill warn" }, t.hy_bal_set(fmt(r.share, 0, " %"))))))))));
       body.push(h("div", { class: "muted small" }, t.hy_bal_total(fmt(bal.total, 0, " l/h"))));

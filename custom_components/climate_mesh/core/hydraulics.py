@@ -281,14 +281,16 @@ def balance(rooms: list[RoomInput], *, flow: float | None, outdoor: float) -> di
     # The share against the largest radiator that can still be throttled (one
     # that cannot give its demand would take any water it gets).
     top = max((v["flow_rate"] for v in rates.values() if not v["open"]), default=0.0)
-    total = sum(v["flow_rate"] for v in rates.values())
+    # A radiator too small takes whatever a fully open valve lets through:
+    # no figure for it, and none in the pump's total.
+    total = sum(v["flow_rate"] for v in rates.values() if not v["open"])
     return {
         "flow": round(flow, 1),
         "outdoor": outdoor,
         "total": round(total),
         "rooms": {
             rid: {
-                "flow_rate": round(v["flow_rate"]),
+                "flow_rate": None if v["open"] else round(v["flow_rate"]),
                 "share": 100 if v["open"] or not top else round(v["flow_rate"] / top * 100),
                 "return": round(v["return"], 1),
                 "open": v["open"],
