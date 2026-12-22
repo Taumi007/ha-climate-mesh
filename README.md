@@ -5,7 +5,7 @@ vorhandenen Geräte – Split-Klima, Fernwärme-Heizkörper, Lüfter, Be- und
 Entfeuchter, Luftreiniger – so, dass der Raum möglichst effizient die Werte
 eines einzigen **Master-Thermostats** und **Master-Hygrostats** erreicht.
 
-> **Status:** Die stabile Version ist 0.6.0, neue Funktionen kommen zuerst
+> **Status:** Die stabile Version ist 0.7.0, neue Funktionen kommen zuerst
 > als Beta (Beta-Versionen in HACS einblenden). Jeder Raum startet im
 > **Schattenmodus**: ClimateMesh
 > rechnet und zeigt, was es tun würde, steuert aber kein Gerät. Erst mit

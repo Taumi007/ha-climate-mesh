@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.7.0
+
+Zweite stabile Version. Sie fasst die Betas 0.7.0-beta.1 bis beta.36
+zusammen; die Einzelheiten stehen weiter unten.
+
+- **Panel:** neuer Tab *Daten* (Übersicht, Wärmebedarf 24 h, Bericht,
+  Hydraulik, Lernen); Einstellungen mit *Energie und Anlagen* nach Modulen
+  (nur die Anlagen, die das Haus hat), Geräte werden im Raum bearbeitet und
+  lassen sich in einen anderen Raum verschieben; Heizkörper-Tabelle.
+- **Neue Wärmeabgabe und Erzeuger:** Fußboden- und Deckenheizung nach
+  EN 1264 (Estrich als Speicher, SlowPWM in HA oder Prozent an einen ESP,
+  Kühlen mit Taupunktschutz), mehrere Heizkörper pro Raum, zentrale
+  Wärmepumpe (COP mit gelerntem Gütegrad, EVU-Sperre, Warmwasser-Vorrang),
+  Pufferspeicher (PV-Überschuss einspeichern, opt-in), Solarthermie,
+  Diesel-/Ölheizung als Wärmequelle (wird nie geschaltet).
+- **Heizlüfter:** PID mit SlowPWM/Sigma-Delta und Relais-Autotune; mobile
+  Heizlüfter mit *Hierher holen* im Raumblatt.
+- **Lüftung und Luft:** Lüfter mit Zweck (Feuchte, Präsenz, Luftqualität,
+  Radon, Intervall), Zu-/Abluft-Paare, Radon-Absaugung, Luftentfeuchter,
+  Luftreiniger nach Außen-Feinstaub, Lüfter-Timer.
+- **Fernwärme:** Heizkurven-Vorschlag und Parallelverschiebung über die
+  Komforttemperatur, Sommerbetrieb (beides opt-in); hydraulischer Abgleich
+  mit Durchfluss und Voreinstellung je Heizkörper.
+- **Vorausschauend:** Vorheizen mit gelernter Aufheizrate, freie Kühlung
+  und Beschattung, Sonne im Raummodell (Lichtsensor), durch die Fenster und
+  in der Prognose, Fensterdämmung als Sommer/Winter-Schalter, *Warten auf
+  die Sonne* statt Split und Heizlüfter.
+- **Lernen:** Luftaustausch je Verbindung, Tado-Offset ins Ventil,
+  Bivalenzpunkt, Wärmeverlust-Messung endet automatisch und meldet sich.
+- **Abwesenheit per Handy:** alle weg → Preset *Abwesend*, auf dem Heimweg
+  wird wieder geheizt.
+- **Bericht:** Wärme und Kosten je Raum und Quelle, wöchentlich und
+  monatlich als Benachrichtigung, mit Vergleich „nur Fernwärme“.
+- Jeder Raum startet weiterhin im Schattenmodus und steuert erst nach dem
+  Umschalten auf *Aktiv*.
+
 ## 0.7.0-beta.36
 
 - Hydraulischer Abgleich: zu kleine Heizkörper (ganz offen) bekommen keinen Durchfluss mehr angezeigt und zählen nicht in den Gesamtdurchfluss der Pumpe – der Wert war für sie nicht aussagekräftig.

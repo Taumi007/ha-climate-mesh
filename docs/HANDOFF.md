@@ -113,8 +113,9 @@ geladen sind (sonst fehlt `floors` – nur ein Harness-Effekt).
 ## Release
 
 1. Version in `custom_components/climate_mesh/manifest.json` erhöhen
-   (`0.7.0-beta.N`), Eintrag oben in `CHANGELOG.md`. 0.6.0 ist die erste
-   stabile Version (18.12.2026); seitdem läuft der Beta-Zyklus 0.7.0.
+   (`0.8.0-beta.N`), Eintrag oben in `CHANGELOG.md`. 0.6.0 ist die erste
+   stabile Version (18.12.2026), 0.7.0 die zweite (22.12.2026); seitdem
+   läuft der Beta-Zyklus 0.8.0.
    Am Ende eines Zyklus: Version ohne `-beta`, Sammeleintrag im
    Changelog, README-Status prüfen.
 2. Commit, `git push origin main`. Die Action *Release* erstellt für jede neue
@@ -122,7 +123,7 @@ geladen sind (sonst fehlt `floors` – nur ein Harness-Effekt).
    hassfest/HACS. Status: `gh api "repos/Taumi007/ha-climate-mesh/actions/runs?head_sha=SHA"`.
 3. Installation über den HA-MCP-Server des Nutzers: HACS
    `update_information` und `download` (Repository-ID `1494523671`,
-   Version `v0.7.0-beta.N`), dann `ha_restart(confirm=True)`, warten,
+   Version `v0.8.0-beta.N`), dann `ha_restart(confirm=True)`, warten,
    `ha_get_logs(source="system", search="climate_mesh")`.
    Der MCP-Server braucht nach dem Neustart 1–2 Minuten.
    Hat das neue Konto keinen Zugang zum MCP-Server: Nutzer installiert in HACS
