@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0-beta.34
+
+- **Abwesenheit per Handy:** neue Einstellungsseite *Anwesenheit*. Dort die Personen (oder Handys der Companion App) wählen. Sind alle länger als *Abwesend nach* (Standard 15 min) weg, hält jeder Raum sein Preset *Abwesend* – das gewählte Preset bleibt stehen und gilt wieder, sobald jemand heimkommt; Boost ist ausgenommen. Kommt jemand innerhalb von *Rückkehr ab* (Standard 10 km) näher, endet die Abwesenheit schon auf dem Heimweg und die Räume heizen vor. Neuer Sensor *Jemand zu Hause* mit Begründung, Hinweis im Raumblatt.
+- **Mobiler Heizlüfter:** neues Häkchen *Mobil* beim Heizlüfter. Ein mobiler Heizlüfter lässt sich in jedem Raumblatt mit *Hierher holen* in diesen Raum umhängen – mit allen Einstellungen.
+- Beim Verschieben eines Heizlüfters wandern jetzt auch Regelart (PID), Periode und Mindestlaufzeit mit.
+
 ## 0.7.0-beta.33
 
 - **Sonne in der Regelung – Warten auf die Sonne:** Liegt ein Raum höchstens 1 K unter dem Sollwert und deckt die Sonne durch seine Fenster den Wärmeverlust jetzt (Lichtsensor oder Fenster) und laut Prognose auch die nächsten 2 Stunden, bleiben Split und Heizlüfter aus, solange der Sonnenüberschuss die Lücke in dieser Zeit schließt (mit der gelernten Wärmekapazität des Raums; ohne sie nur bis 0,3 K). Begründung in *Quelle* bzw. beim Heizlüfter, Hinweis im Raumblatt, Attribut `sun_control` am Raum-Thermostat. Heizkörper regelt weiter ihr Thermostat, Boost hat Vorrang, Kühlen ist nicht betroffen.

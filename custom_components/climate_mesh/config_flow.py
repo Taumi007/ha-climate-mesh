@@ -78,6 +78,7 @@ from .const import (
     CONF_HEATER,
     CONF_HEATER_CONTROL,
     CONF_HEATER_MIN_CYCLE,
+    CONF_HEATER_MOBILE,
     CONF_HEATER_PERIOD,
     CONF_HEATER_PLUG,
     CONF_HEATER_POWER,
@@ -110,6 +111,9 @@ from .const import (
     CONF_PREHEAT,
     CONF_PREHEAT_MAX,
     CONF_PRESENCE,
+    CONF_PRESENCE_LEAVE,
+    CONF_PRESENCE_PERSONS,
+    CONF_PRESENCE_RETURN_KM,
     CONF_PURIFIER,
     CONF_PV_BONUS,
     CONF_PV_EXPORT_THRESHOLD,
@@ -196,6 +200,7 @@ from .const import (
     SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
+    SECTION_PRESENCE,
     SECTION_RADIATOR,
     SECTION_SCHEDULE,
     SECTION_SENSORS,
@@ -207,7 +212,7 @@ from .const import (
     WIRELESS_AUTO,
     WIRELESS_CHOICES,
 )
-from .core import heater_pid
+from .core import heater_pid, presence
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
@@ -314,6 +319,7 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
     chp = current.get(SECTION_CENTRAL_HP, {})
     buf = current.get(SECTION_BUFFER, {})
     sol = current.get(SECTION_SOLAR_THERMAL, {})
+    pres = current.get(SECTION_PRESENCE, {})
     return vol.Schema(
         {
             # Which systems the house has (core/modules.py): only what the
@@ -463,6 +469,25 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                     }
                 ),
                 {"collapsed": False},
+            ),
+            # Away when everyone's phone is gone; optional, older options stay valid.
+            vol.Optional(SECTION_PRESENCE, default={}): section(
+                vol.Schema(
+                    {
+                        _opt(CONF_PRESENCE_PERSONS, pres): _entity(
+                            ["person", "device_tracker"], multiple=True
+                        ),
+                        vol.Optional(
+                            CONF_PRESENCE_LEAVE,
+                            default=pres.get(CONF_PRESENCE_LEAVE, presence.DEFAULT_LEAVE_AFTER),
+                        ): _number(0, 240, 5, "min"),
+                        vol.Optional(
+                            CONF_PRESENCE_RETURN_KM,
+                            default=pres.get(CONF_PRESENCE_RETURN_KM, presence.DEFAULT_RETURN_KM),
+                        ): _number(0, 100, 1, "km"),
+                    }
+                ),
+                {"collapsed": True},
             ),
             vol.Required(SECTION_NOTIFICATIONS): section(
                 vol.Schema(
@@ -670,6 +695,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_HEATER_PLUG, heater): _entity("switch"),
                 _opt(CONF_HEATER_POWER, heater): _sensor("power"),
                 _opt(CONF_HEATER_RATED, heater): _number(100, 10000, 50, "W"),
+                vol.Optional(
+                    CONF_HEATER_MOBILE, default=heater.get(CONF_HEATER_MOBILE, False)
+                ): selector.BooleanSelector(),
                 vol.Optional(
                     CONF_HEATER_START,
                     default=heater.get(CONF_HEATER_START, DEFAULT_HEATER_START),

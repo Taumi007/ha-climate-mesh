@@ -179,6 +179,21 @@ def test_move_device_refuses_an_occupied_room_and_merges_lists() -> None:
     assert "ventilation" not in src["air"]
 
 
+def test_moving_a_heater_takes_its_control_settings() -> None:
+    from custom_components.climate_mesh.ws_config import move_device
+
+    heater = {
+        "heater": "switch.h",
+        "control": "pid_pwm",
+        "pwm_period": 20,
+        "min_cycle": 5,
+        "mobile": True,
+    }
+    src, dst = move_device({"electric_heater": dict(heater)}, {}, "electric_heater")
+    assert dst["electric_heater"] == heater
+    assert src["electric_heater"] == {}
+
+
 async def test_radiator_table_saves_all_rooms_or_none(hass: HomeAssistant, hass_ws_client) -> None:
     _states(hass)
     entry = await _setup(hass)

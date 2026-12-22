@@ -143,6 +143,9 @@ export class RoomSheet {
       );
     }
 
+    const mobile = this.mobileHeaters(room);
+    if (mobile) out.push(mobile);
+
     // Decision
     const reasons = [info.decision, info.sourceReason].filter((r, i, a) => r && a.indexOf(r) === i);
     const options = state(this.hass, room.entities.recommended_source)?.attributes?.options || [];
@@ -355,6 +358,9 @@ export class RoomSheet {
       this.planLine(room),
       this.preheatLine(room),
       this.sunHoldLine(room),
+      this.p.hass.states[room.entities.thermostat]?.attributes?.away
+        ? h("div", { class: "hint" }, icon("home-export-outline"), ` ${this.p.t.away_hint}`)
+        : null,
       this.p.hass.states[room.entities.thermostat]?.attributes?.free_cooling
         ? h("div", { class: "hint" }, icon("snowflake-melt"), ` ${this.p.t.free_cooling}`)
         : null);
@@ -370,6 +376,55 @@ export class RoomSheet {
     if (pre.active) return h("div", { class: "hint" }, icon("radiator"), ` ${t.preheat_active(at)}`);
     if (!pre.lead) return null;
     return h("div", { class: "hint" }, icon("clock-fast"), ` ${t.preheat_lead(Math.round(pre.lead * 60), pre.learned)}`);
+  }
+
+  // Electric heaters that move between rooms: fetch one here with one tap
+  // (climate_mesh/config/move_device, with all its settings).
+  mobileHeaters(room) {
+    const t = this.p.t;
+    const rooms = this.p.desc.rooms;
+    const here = room.config?.electric_heater?.heater;
+    const elsewhere = rooms.filter((r) => r.id !== room.id && r.config?.electric_heater?.heater && r.config.electric_heater.mobile);
+    if (here || !elsewhere.length || !this.hass.user?.is_admin) return null;
+    return h("div", { class: "section" },
+      h("h3", {}, t.mobile_heater),
+      elsewhere.map((r) => {
+        const id = r.config.electric_heater.heater;
+        const name = this.hass.states[id]?.attributes?.friendly_name ?? id;
+        return h("div", { class: "item" },
+          icon("heat-wave"),
+          h("div", { class: "txt" }, h("span", {}, name), h("span", { class: "sub" }, t.mobile_heater_in(r.name))),
+          h("button", { class: "chip act", disabled: this._moving, onclick: (e) => {
+            e.stopPropagation();
+            this.fetchHeater(r, room);
+          } }, icon("swap-horizontal"), t.mobile_heater_fetch));
+      }));
+  }
+
+  async fetchHeater(from, to) {
+    const t = this.p.t;
+    this._moving = true;
+    this.p.renderSheet();
+    try {
+      await this.hass.callWS({ type: "climate_mesh/config/move_device", from: from.id, to: to.id, device: "electric_heater" });
+      this.p.toast(t.mobile_heater_moved(to.name));
+      // ClimateMesh reloads; read the rooms again once it answers.
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        try {
+          const cfg = await this.hass.callWS({ type: "climate_mesh/config/get" });
+          if (cfg.loaded) break;
+        } catch {
+          // still reloading
+        }
+      }
+      await this.p.load();
+    } catch (err) {
+      this.p.toast(String(err?.message ?? err));
+    } finally {
+      this._moving = false;
+      this.p.renderSheet();
+    }
   }
 
   // "Wartet auf die Sonne: in etwa 40 min warm" (core/sun_control.py)

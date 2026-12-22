@@ -768,3 +768,24 @@ async def test_sun_hold_keeps_split_and_heater_waiting(hass: HomeAssistant) -> N
     snap.temperature = 19.0
     room._sun_hold(snap, now, 5.0)
     assert snap.sun_control["hold"] is False
+
+
+async def test_away_caps_the_setpoints(hass: HomeAssistant) -> None:
+    """Everyone's phone gone: the room holds its away preset; back home it does not."""
+    _set_house(hass)
+    hass.states.async_set("person.a", "not_home", {"friendly_name": "A"})
+    entry = await _setup(hass, hub_extra={"presence": {"persons": ["person.a"], "leave_after": 0}})
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+    hub._evaluate()
+    occupied = hass.states.get("binary_sensor.climatemesh_someone_home")
+    assert hub.away
+    away_heat = hub.presets.get(room.room_id, "away")[0]
+    assert room.snapshot.away and room.snapshot.heat_setpoint == away_heat
+    assert room.targets.preset != "away"  # the chosen preset stays
+    hass.states.async_set("person.a", "home", {"friendly_name": "A"})
+    await hass.async_block_till_done()
+    assert not hub.away and room.snapshot.away is None
+    assert room.snapshot.heat_setpoint > away_heat
+    assert occupied is not None
+    assert hass.states.get("binary_sensor.climatemesh_someone_home").state == "on"

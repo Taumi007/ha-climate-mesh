@@ -153,6 +153,19 @@
               "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
               "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
             }
+          },
+          "presence": {
+            "name": "Anwesenheit",
+            "data": {
+              "persons": "Personen",
+              "leave_after": "Abwesend nach",
+              "return_distance": "Rückkehr ab"
+            },
+            "data_description": {
+              "persons": "Personen oder Handys (Home Assistant Companion App). Sind alle weg, hält jeder Raum sein Preset Abwesend.",
+              "leave_after": "So viele Minuten müssen alle weg sein, bevor die Räume absenken.",
+              "return_distance": "Kommt jemand innerhalb dieser Entfernung näher, endet die Abwesenheit früher – die Räume heizen schon auf dem Heimweg. 0 = erst bei Ankunft."
+            }
           }
         }
       }
@@ -318,6 +331,19 @@
               "notify_service": "z. B. notify.mobile_app_handy oder script.benachrichtigung_senden. Wird mit title und message aufgerufen.",
               "notify_data": "Optionales YAML, das zu den Dienstdaten kommt, z. B. person oder interruption_level."
             }
+          },
+          "presence": {
+            "name": "Anwesenheit",
+            "data": {
+              "persons": "Personen",
+              "leave_after": "Abwesend nach",
+              "return_distance": "Rückkehr ab"
+            },
+            "data_description": {
+              "persons": "Personen oder Handys (Home Assistant Companion App). Sind alle weg, hält jeder Raum sein Preset Abwesend.",
+              "leave_after": "So viele Minuten müssen alle weg sein, bevor die Räume absenken.",
+              "return_distance": "Kommt jemand innerhalb dieser Entfernung näher, endet die Abwesenheit früher – die Räume heizen schon auf dem Heimweg. 0 = erst bei Ankunft."
+            }
           }
         }
       }
@@ -428,7 +454,8 @@
                 "rated_power": "Nennleistung",
                 "control": "Regelung",
                 "pwm_period": "PWM-Periode",
-                "min_cycle": "Mindest-Ein/Aus-Zeit"
+                "min_cycle": "Mindest-Ein/Aus-Zeit",
+                "mobile": "Mobil"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
@@ -438,7 +465,8 @@
                 "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel.",
                 "control": "Hysterese: ein bis zum Sollwert, als teures Extra nur wenn der Raum deutlich hinterher ist. PID: der Heizlüfter hält den Sollwert selbst, mit SlowPWM (feste Periode) oder SigmaDelta (Pulse nach Bedarf). PID-Werte im Panel einmessen (Daten → Lernen).",
                 "pwm_period": "Nur SlowPWM: der Heizlüfter läuft seinen Anteil am Anfang jeder Periode.",
-                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter)."
+                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter).",
+                "mobile": "Wird immer wieder umgestellt: jedes Raumblatt bietet an, ihn dorthin zu holen."
               }
             },
             "fuel_heater": {
@@ -641,7 +669,8 @@
                 "rated_power": "Nennleistung",
                 "control": "Regelung",
                 "pwm_period": "PWM-Periode",
-                "min_cycle": "Mindest-Ein/Aus-Zeit"
+                "min_cycle": "Mindest-Ein/Aus-Zeit",
+                "mobile": "Mobil"
               },
               "data_description": {
                 "heater": "Eine Klima-Entität (ESPHome-Heizlüfter) oder ein Schalter.",
@@ -651,7 +680,8 @@
                 "rated_power": "Leistung laut Typenschild. Für die Auslastung im Panel.",
                 "control": "Hysterese: ein bis zum Sollwert, als teures Extra nur wenn der Raum deutlich hinterher ist. PID: der Heizlüfter hält den Sollwert selbst, mit SlowPWM (feste Periode) oder SigmaDelta (Pulse nach Bedarf). PID-Werte im Panel einmessen (Daten → Lernen).",
                 "pwm_period": "Nur SlowPWM: der Heizlüfter läuft seinen Anteil am Anfang jeder Periode.",
-                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter)."
+                "min_cycle": "So lange bleibt der Heizlüfter mindestens ein bzw. aus (schont Relais und Heizlüfter).",
+                "mobile": "Wird immer wieder umgestellt: jedes Raumblatt bietet an, ihn dorthin zu holen."
               }
             },
             "fuel_heater": {
@@ -861,7 +891,7 @@
         "name": "Taut ab"
       },
       "occupied": {
-        "name": "Belegt"
+        "name": "Jemand zu Hause"
       },
       "fault": {
         "name": "Störung"

@@ -153,6 +153,19 @@
               "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
               "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
             }
+          },
+          "presence": {
+            "name": "Presence",
+            "data": {
+              "persons": "People",
+              "leave_after": "Away after",
+              "return_distance": "Return from"
+            },
+            "data_description": {
+              "persons": "Persons or phones (Home Assistant companion app). When all of them are away, every room holds its away preset.",
+              "leave_after": "Minutes everyone must be gone before the rooms cool down.",
+              "return_distance": "Someone coming closer within this distance ends the away time early, so the rooms heat up on the way home. 0 = only on arrival."
+            }
           }
         }
       }
@@ -318,6 +331,19 @@
               "notify_service": "e.g. notify.mobile_app_phone or script.my_notification. Called with title and message.",
               "notify_data": "Optional YAML merged into the service data, e.g. person or interruption_level."
             }
+          },
+          "presence": {
+            "name": "Presence",
+            "data": {
+              "persons": "People",
+              "leave_after": "Away after",
+              "return_distance": "Return from"
+            },
+            "data_description": {
+              "persons": "Persons or phones (Home Assistant companion app). When all of them are away, every room holds its away preset.",
+              "leave_after": "Minutes everyone must be gone before the rooms cool down.",
+              "return_distance": "Someone coming closer within this distance ends the away time early, so the rooms heat up on the way home. 0 = only on arrival."
+            }
           }
         }
       }
@@ -428,7 +454,8 @@
                 "rated_power": "Rated power",
                 "control": "Control",
                 "pwm_period": "PWM period",
-                "min_cycle": "Minimum on/off time"
+                "min_cycle": "Minimum on/off time",
+                "mobile": "Mobile"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
@@ -438,7 +465,8 @@
                 "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel.",
                 "control": "Hysteresis: on until the setpoint, the expensive extra only when the room is clearly behind. PID: the heater holds the setpoint itself, with SlowPWM (fixed period) or SigmaDelta (pulses as needed). Tune the PID in the panel (Data → Learning).",
                 "pwm_period": "SlowPWM only: the heater runs its share at the start of each period.",
-                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters)."
+                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters).",
+                "mobile": "Moved between rooms now and then: every room sheet offers to bring it there."
               }
             },
             "fuel_heater": {
@@ -641,7 +669,8 @@
                 "rated_power": "Rated power",
                 "control": "Control",
                 "pwm_period": "PWM period",
-                "min_cycle": "Minimum on/off time"
+                "min_cycle": "Minimum on/off time",
+                "mobile": "Mobile"
               },
               "data_description": {
                 "heater": "A climate entity (ESPHome heater) or a switch.",
@@ -651,7 +680,8 @@
                 "rated_power": "Nameplate power of the heater. Used for the utilisation shown in the panel.",
                 "control": "Hysteresis: on until the setpoint, the expensive extra only when the room is clearly behind. PID: the heater holds the setpoint itself, with SlowPWM (fixed period) or SigmaDelta (pulses as needed). Tune the PID in the panel (Data → Learning).",
                 "pwm_period": "SlowPWM only: the heater runs its share at the start of each period.",
-                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters)."
+                "min_cycle": "The heater stays on and off at least this long (spares relays and fan heaters).",
+                "mobile": "Moved between rooms now and then: every room sheet offers to bring it there."
               }
             },
             "fuel_heater": {
@@ -861,7 +891,7 @@
         "name": "Defrosting"
       },
       "occupied": {
-        "name": "Occupied"
+        "name": "Someone home"
       },
       "fault": {
         "name": "Fault"

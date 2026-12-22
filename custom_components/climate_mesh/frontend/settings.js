@@ -17,6 +17,7 @@ const CATS = [
   { key: "systems", icon: "transmission-tower" },
   { key: "rooms", icon: "floor-plan" },
   { key: "heat_load", icon: "home-thermometer-outline", desktop: true },
+  { key: "presence", icon: "home-account", section: "presence" },
   { key: "notify", icon: "bell-outline", section: "notifications" },
 ];
 // Energy and systems: its pages by group, each shown while its module is on
@@ -65,7 +66,7 @@ const PARTS = [
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
   { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "kind", "power", "capacity", "scop", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
-  { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below"],
+  { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below", "mobile"],
     present: (d) => !!d.heater },
   { key: "floor_heating", icon: "heating-coil", sec: "floor_heating",
     fields: ["kind", "surface", "covering", "screed", "actuator", "duty_entity", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle"],

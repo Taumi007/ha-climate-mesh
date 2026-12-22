@@ -134,6 +134,9 @@ from .const import (
     CONF_PREHEAT,
     CONF_PREHEAT_MAX,
     CONF_PRESENCE,
+    CONF_PRESENCE_LEAVE,
+    CONF_PRESENCE_PERSONS,
+    CONF_PRESENCE_RETURN_KM,
     CONF_PURIFIER,
     CONF_PV_BONUS,
     CONF_PV_EXPORT_THRESHOLD,
@@ -220,6 +223,7 @@ from .const import (
     SECTION_NOTIFICATIONS,
     SECTION_OPENINGS,
     SECTION_OUTDOOR,
+    SECTION_PRESENCE,
     SECTION_RADIATOR,
     SECTION_SCHEDULE,
     SECTION_SENSORS,
@@ -254,6 +258,7 @@ from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import preheat as ph
+from .core import presence as pres
 from .core import rc_model as rc
 from .core import shading as shade
 from .core import solar as sun_model
@@ -437,6 +442,8 @@ class RoomSnapshot:
     cool_setpoint: float | None = None
     pv_export: bool = False
     pv_bonus_active: bool = False
+    # Everyone gone: the away preset caps the setpoints (core/presence.py)
+    away: str | None = None
     schedule_on: bool | None = None
     plan: str | None = None  # name of the weekly plan the room follows
     next_switch: datetime | None = None
@@ -730,6 +737,8 @@ class HubSnapshot:
     balance: dict[str, Any] | None = None
     # Heating controller: curve suggestion and summer mode (core/heating_curve.py)
     heat_curve: dict[str, Any] | None = None
+    # Anyone home? From the people's phones (core/presence.py); None: not set up
+    presence: dict[str, Any] | None = None
 
 
 class ClimateMeshHub:
@@ -746,6 +755,8 @@ class ClimateMeshHub:
         self.solar: Mapping[str, Any] = options.get(SECTION_SOLAR_THERMAL) or {}
         self.energy: Mapping[str, Any] = options.get(SECTION_ENERGY, {})
         self.notify: Mapping[str, Any] = options.get(SECTION_NOTIFICATIONS, {})
+        self.presence_conf: Mapping[str, Any] = options.get(SECTION_PRESENCE) or {}
+        self.presence_state: dict[str, Any] = pres.new_state()
         self.low_tariff = _low_tariff(self.energy)
         self.rooms: dict[str, RoomController] = {}
         self.connections: list[ConfigSubentry] = []
@@ -807,6 +818,7 @@ class ClimateMeshHub:
                 self.energy.get(CONF_ELECTRICITY_PRICE_ENTITY),
                 self.energy.get(CONF_FEED_IN_TARIFF_ENTITY),
                 self.energy.get(CONF_DISTRICT_HEAT_PRICE_ENTITY),
+                self.presence_conf.get(CONF_PRESENCE_PERSONS),
             ]
         )
 
@@ -2070,6 +2082,64 @@ class ClimateMeshHub:
             self._slow_logged = True
             _LOGGER.log(level, "ClimateMesh evaluation took %.2f s", took)
 
+    @property
+    def away(self) -> bool:
+        """Everyone is gone: rooms hold their away preset."""
+        return bool(self.snapshot.presence and self.snapshot.presence["away"])
+
+    def _presence(self, now: datetime) -> dict[str, Any] | None:
+        """Anyone home, from person or device tracker entities (core/presence.py)."""
+        ids = self.presence_conf.get(CONF_PRESENCE_PERSONS) or []
+        if not ids:
+            return None
+        hass = self.hass
+        home_zone = hass.states.get("zone.home")
+        h_lat = home_zone.attributes.get("latitude") if home_zone else hass.config.latitude
+        h_lon = home_zone.attributes.get("longitude") if home_zone else hass.config.longitude
+        people: list[pres.Person] = []
+        for entity_id in ids:
+            state = hass.states.get(entity_id)
+            if state is None:
+                continue
+            name = str(state.attributes.get("friendly_name") or entity_id)
+            if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                people.append(pres.Person(name, None))
+                continue
+            lat, lon = state.attributes.get("latitude"), state.attributes.get("longitude")
+            dist = None
+            if None not in (lat, lon, h_lat, h_lon):
+                try:
+                    dist = pres.distance_km(float(lat), float(lon), float(h_lat), float(h_lon))
+                except (TypeError, ValueError):
+                    dist = None
+            people.append(pres.Person(name, state.state == "home", dist))
+        out = pres.step(
+            self.presence_state,
+            now.timestamp(),
+            people,
+            leave_after=float(
+                self.presence_conf.get(CONF_PRESENCE_LEAVE, pres.DEFAULT_LEAVE_AFTER)
+            ),
+            return_km=float(
+                self.presence_conf.get(CONF_PRESENCE_RETURN_KM, pres.DEFAULT_RETURN_KM)
+            ),
+        )
+        since = self.presence_state.get("since")
+        return {
+            "away": out.away,
+            "reason": out.reason,
+            "home": list(out.home),
+            "returning": out.returning,
+            "away_since": dt_util.utc_from_timestamp(since).isoformat() if since else None,
+            "people": {
+                p.name: {
+                    "home": p.home,
+                    "distance": round(p.distance, 1) if p.distance is not None else None,
+                }
+                for p in people
+            },
+        }
+
     def _evaluate(self) -> None:
         now = dt_util.utcnow()
         hass = self.hass
@@ -2112,6 +2182,7 @@ class ClimateMeshHub:
             "district_heat_price": district_src,
         }
         self._central_heat_pump(snap, now)
+        snap.presence = self._presence(now)
         self.snapshot = snap
 
         # First pass: every room on its own.
@@ -3056,6 +3127,14 @@ class RoomController:
         hub = self.hub
         heat_sp = self.targets.effective_heat_setpoint
         cool_sp = self.targets.effective_cool_setpoint
+        snap.away = None
+        if hub.away and self.targets.preset not in ("away", "boost"):
+            away_heat, away_cool = hub.presets.get(self.room_id, "away")
+            if heat_sp is not None and away_heat is not None and away_heat < heat_sp:
+                heat_sp = away_heat
+            if cool_sp is not None and away_cool is not None and away_cool > cool_sp:
+                cool_sp = away_cool
+            snap.away = hub.snapshot.presence["reason"]
         grid = hub.snapshot.grid_power
         if grid is not None and snap.heat_pump_electric_power:
             grid -= snap.heat_pump_electric_power  # what the house exports without the split
@@ -3293,7 +3372,12 @@ class RoomController:
                 source=source,
                 master_off=master_off,
                 window_open=window,
-                heat_setpoint=targets.effective_heat_setpoint,
+                # Without the PV bonus; everyone away: the away preset.
+                heat_setpoint=(
+                    self.snapshot.heat_setpoint
+                    if self.snapshot.away and self.snapshot.heat_setpoint is not None
+                    else targets.effective_heat_setpoint
+                ),
                 split_heating=split_heating or source is Source.NEIGHBOUR_SPLIT,
                 offset=tof.correction(self.hub.learning.thermostat.get(self.room_id)),
                 min_temp=float(attrs.get("min_temp", 5)),

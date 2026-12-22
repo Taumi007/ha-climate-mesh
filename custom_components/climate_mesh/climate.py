@@ -155,6 +155,7 @@ class MasterThermostat(RoomEntity, ClimateEntity, RestoreEntity):
             "next_preset": snap.next_preset,
             "preheat": snap.preheat,
             "sun_control": snap.sun_control,
+            "away": snap.away,
             "heater_control": snap.heater_control,
             "bivalence": snap.bivalence,
             "free_cooling": snap.free_cooling,

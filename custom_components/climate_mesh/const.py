@@ -72,6 +72,11 @@ SECTION_OUTDOOR: Final = "outdoor"
 SECTION_DISTRICT_HEATING: Final = "district_heating"
 SECTION_ENERGY: Final = "energy"
 SECTION_NOTIFICATIONS: Final = "notifications"
+# Who lives here: away when all their phones are gone (core/presence.py)
+SECTION_PRESENCE: Final = "presence"
+CONF_PRESENCE_PERSONS: Final = "persons"
+CONF_PRESENCE_LEAVE: Final = "leave_after"  # min
+CONF_PRESENCE_RETURN_KM: Final = "return_distance"  # km
 SECTION_MODULES: Final = "modules"
 CONF_MODULES: Final = "enabled"
 
@@ -149,6 +154,7 @@ DEFAULT_HEATER_START: Final = 2.0
 CONF_HEATER_CONTROL: Final = "control"  # hysteresis | pid_pwm | pid_sigma_delta
 CONF_HEATER_PERIOD: Final = "pwm_period"  # min
 CONF_HEATER_MIN_CYCLE: Final = "min_cycle"  # min
+CONF_HEATER_MOBILE: Final = "mobile"  # moved between rooms: offered in every room sheet
 CONF_HUMIDIFIER: Final = "humidifier"
 CONF_PURIFIER: Final = "purifier"
 CONF_VENTILATION: Final = "ventilation"
