@@ -239,8 +239,13 @@ def plan_radiator(
     min_temp: float = 5.0,
     max_temp: float = 25.0,
     offset: float = 0.0,
+    assist_short: str | None = None,
 ) -> RadiatorCommand:
-    """``offset``: the thermostat's learned reading against the room sensor."""
+    """``offset``: the thermostat's learned reading against the room sensor.
+
+    ``assist_short`` (a reason): a neighbour's split heats this room but is
+    not enough (``core/assist.py``); the radiator heats to the full setpoint.
+    """
     if master_off:
         return RadiatorCommand("off", reason="master thermostat off")
     if window_open:
@@ -252,6 +257,8 @@ def plan_radiator(
         return min(max(round((value + offset) * 2) / 2, min_temp), max_temp)
 
     note = f" (thermostat reads {offset:+.1f} K against the room)" if offset else ""
+    if assist_short:
+        return RadiatorCommand("heat", clamp(heat_setpoint), f"{assist_short}{note}")
     if split_heating:
         return RadiatorCommand(
             "heat",

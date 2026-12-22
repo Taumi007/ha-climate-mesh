@@ -127,6 +127,35 @@ async def test_split_serves_neighbour_through_passage(
     assert network.attributes["edges"][0]["kind"] == "passage"
 
 
+async def test_radiator_helps_when_the_neighbour_is_not_enough(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """An hour behind the setpoint despite the split next door: full setpoint."""
+    freezer.move_to(NOON)
+    _states(hass)
+    await _setup(hass)
+    assert _plan(hass, "bad_eg", "radiator")["plan"]["temperature"] == 19.0
+    supply = hass.states.get("climate.bad_eg").attributes["neighbour_supply"]
+    assert supply["short"] is False
+
+    for _ in range(62):
+        freezer.tick(timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    radiator = _plan(hass, "bad_eg", "radiator")
+    assert radiator["plan"]["temperature"] == 21.0
+    assert "despite Gang EG" in radiator["reason"]
+    assert hass.states.get("climate.bad_eg").attributes["neighbour_supply"]["short"] is True
+
+    # Warm again: back to the backup setpoint.
+    hass.states.async_set("sensor.bad_temperature", "21.0", {"unit_of_measurement": "°C"})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _plan(hass, "bad_eg", "radiator")["plan"]["temperature"] == 19.0
+
+
 async def test_closed_door_falls_back_to_radiator(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

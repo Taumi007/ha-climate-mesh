@@ -43,6 +43,11 @@ assumed COP. They are handed to the COP learner instead
 (``core/cop_model.py``, see ``take_cop_sample``), which works out what the
 split really delivered from the model.
 
+A neighbour's split blowing in (``COUPLING_ONLY``) does not end the chain
+either: its heat comes through the open connections, which is exactly what
+the connection learner (``core/coupling.py``) needs. Such half-hours only
+make coupling samples; the room model itself does not learn from them.
+
 The state is a plain dict (stored in ``.storage``). Pure Python.
 """
 
@@ -227,6 +232,10 @@ def _bounded(state: dict) -> bool:
     return True
 
 
+# Skip reasons that still make coupling samples (the model does not learn).
+COUPLING_ONLY = frozenset({"neighbour_split"})
+
+
 def step(state: dict, now: float, x: Inputs) -> bool:
     """Feed one reading; True when a sample was learned."""
     last = state.get("last")
@@ -234,7 +243,8 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         return False
     state["last"] = now
     reason = state["skip"] = _skip(x)
-    if reason is not None or last is None or now - last > MAX_GAP:
+    coupling_only = reason in COUPLING_ONLY and None not in (x.inside, x.outdoor, x.heat)
+    if (reason is not None and not coupling_only) or last is None or now - last > MAX_GAP:
         # Broken chain: start over with the next clean reading.
         state["acc"] = state["prev"] = None
         return False
@@ -252,6 +262,8 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     acc["se"] += x.split_electric * dt
     acc["sh"] += x.split_heat * dt
     acc["si"] += x.split_ideal * dt
+    if coupling_only:
+        acc["cpl"] = True
     edges = acc.setdefault("oe", {})
     for eid, drive in x.open_edges.items():
         edges[eid] = edges.get(eid, 0.0) + drive * dt
@@ -261,6 +273,7 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     mean = {k: acc[k] / span for k in KEYS}
     mean["h"] = span / 3600.0
     mean["oe"] = {eid: v / span for eid, v in (acc.get("oe") or {}).items()}
+    mean["cpl"] = bool(acc.get("cpl"))
     state["acc"] = _acc(now)
     prev, state["prev"] = state.get("prev"), mean
     if prev is None or "lx" not in prev:  # a chain from an older layout
@@ -275,7 +288,8 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     hours = pair["h"]
     y = (mean["in"] - prev["in"]) / hours
     drive = pair["out"] - pair["in"]
-    if pair["se"] >= SPLIT_RUNNING and summary(state)["status"] == LEARNED:
+    coupling_pair = mean["cpl"] or bool(prev.get("cpl"))
+    if not coupling_pair and pair["se"] >= SPLIT_RUNNING and summary(state)["status"] == LEARNED:
         state["cop_sample"] = _cop_sample(state, pair, y, drive)
         return False
     if abs(drive) < MIN_DELTA:
@@ -290,6 +304,8 @@ def step(state: dict, now: float, x: Inputs) -> bool:
             "edges": pair_edges,
             "theta": list(state["theta"]),  # the model before this sample
         }
+    if coupling_pair:
+        return False  # a neighbour's split blew in: only the connection learns
     _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"], pair["oc"], pair["lx"]], y)
     state["occupied_h"] = state.get("occupied_h", 0.0) + pair["oc"] * hours
     return True

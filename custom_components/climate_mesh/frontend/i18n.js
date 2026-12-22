@@ -799,6 +799,9 @@ const DE = {
   mobile_heater_fetch: "Hierher holen",
   mobile_heater_moved: (room) => `Heizlüfter ist jetzt in ${room}`,
   away_hint: "Alle sind weg: der Raum hält das Preset Abwesend",
+  assist_short: (got, need) => got != null && need != null && got < need
+    ? `Der Nachbar-Split bringt nur etwa ${Math.max(0, Math.round(got))} von ${Math.round(need)} W – der Heizkörper hilft mit`
+    : "Der Nachbar-Split reicht nicht – der Heizkörper hilft mit",
   sun_hold: (min) => `Wartet auf die Sonne statt Split und Heizlüfter${min ? ` – warm in etwa ${min} min` : ""}`,
   preheat_active: (at) => `Heizt vor, damit es um ${at} warm ist`,
   preheat_lead: (min, learned) => `Vorheizen etwa ${min} min vor dem nächsten Block${learned ? "" : " (noch Standardwert)"}`,
@@ -1768,6 +1771,9 @@ const EN = {
   mobile_heater_fetch: "Bring here",
   mobile_heater_moved: (room) => `The heater is now in ${room}`,
   away_hint: "Everyone is away: the room holds its away preset",
+  assist_short: (got, need) => got != null && need != null && got < need
+    ? `The neighbour's split brings only about ${Math.max(0, Math.round(got))} of ${Math.round(need)} W – the radiator helps`
+    : "The neighbour's split is not enough – the radiator helps",
   sun_hold: (min) => `Waiting for the sun instead of split and heater${min ? ` – warm in about ${min} min` : ""}`,
   preheat_active: (at) => `Preheating to be warm at ${at}`,
   preheat_lead: (min, learned) => `Preheats about ${min} min before the next block${learned ? "" : " (default for now)"}`,

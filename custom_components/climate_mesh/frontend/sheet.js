@@ -358,6 +358,7 @@ export class RoomSheet {
       this.planLine(room),
       this.preheatLine(room),
       this.sunHoldLine(room),
+      this.assistLine(room),
       this.p.hass.states[room.entities.thermostat]?.attributes?.away
         ? h("div", { class: "hint" }, icon("home-export-outline"), ` ${this.p.t.away_hint}`)
         : null,
@@ -428,6 +429,14 @@ export class RoomSheet {
   }
 
   // "Wartet auf die Sonne: in etwa 40 min warm" (core/sun_control.py)
+  // "Gang EG bringt etwa 130 W von 830 W – der Heizkörper hilft mit" (core/assist.py)
+  assistLine(room) {
+    const a = this.p.hass.states[room.entities.thermostat]?.attributes;
+    const ns = a?.neighbour_supply;
+    if (!ns?.short) return null;
+    return h("div", { class: "hint" }, icon("radiator"), ` ${this.p.t.assist_short(ns.arriving, ns.need)}`);
+  }
+
   sunHoldLine(room) {
     const sc = this.p.hass.states[room.entities.thermostat]?.attributes?.sun_control;
     if (!sc?.hold) return null;

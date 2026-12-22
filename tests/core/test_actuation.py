@@ -120,6 +120,15 @@ def test_radiator_backup_and_source() -> None:
         demand=Demand.HEAT, source=Source.RADIATOR, split_heating=False, offset=0.6, **kw
     )
     assert shifted.temperature == 21.5 and "+0.6 K" in shifted.reason
+    # A neighbour's split that is not enough: the radiator heats to the setpoint.
+    helped = plan_radiator(
+        demand=Demand.HEAT,
+        source=Source.NEIGHBOUR_SPLIT,
+        split_heating=True,
+        assist_short="Gang EG brings about 130 W of 830 W, radiator helps",
+        **kw,
+    )
+    assert helped.temperature == 21.0 and "radiator helps" in helped.reason
 
 
 def test_humidifier_hysteresis_and_wall_limit() -> None:

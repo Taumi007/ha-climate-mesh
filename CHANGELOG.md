@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0-beta.1
+
+- **Heizkörper hilft, wenn der Nachbar-Split nicht reicht:** Heizt der Split eines Nachbarraums einen Raum durch die offene Tür mit, wartete der Heizkörper bisher fest 2 K unter dem Sollwert. Jetzt rechnet ClimateMesh nach, wie viel Wärme durch die Tür wirklich ankommt (gelernter Austausch der Verbindung × Temperaturunterschied; solange die Verbindung nicht gelernt ist, die Schätzung aus dem Raummodell) und vergleicht sie mit dem Wärmeverlust des Raums. Reicht sie nicht, heizt der Heizkörper auf den vollen Sollwert mit, der Split bleibt als günstigere Wärme an. Sicherheitsnetz: liegt der Raum trotz Nachbar-Split eine Stunde mehr als 0,3 K unter dem Sollwert, hilft der Heizkörper ebenfalls, bis der Sollwert erreicht ist. Begründung beim Heizkörper, Hinweis im Raumblatt, Attribut `neighbour_supply` am Raum-Thermostat.
+- **Lernen der Verbindungen auch mit Nachbar-Split:** Bläst ein Split aus dem Nachbarraum ein, lernt die Verbindung (Tür, Durchgang, Treppe) jetzt trotzdem ihren Austausch – gerade dann gibt es den Temperaturunterschied über die Tür. Das Raummodell selbst lernt aus diesen Zeiten weiterhin nicht.
+
 ## 0.7.0
 
 Zweite stabile Version. Sie fasst die Betas 0.7.0-beta.1 bis beta.36

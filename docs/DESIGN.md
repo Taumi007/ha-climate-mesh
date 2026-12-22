@@ -60,6 +60,19 @@ außen − 8 K), begrenzt auf 1–6. Wärmeleistung = elektrische Leistung × CO
 sobald mehr als 30 W (Standby) gemessen werden. Wird später durch eine aus
 Messungen gelernte COP-Kurve ersetzt.
 
+### Split im Nachbarraum
+
+Heizt der Split eines Nachbarraums einen Raum durch offene Türen, wartet der
+Heizkörper dort als Reserve 2 K unter dem Sollwert. `core/assist.py` prüft,
+ob das reicht: ankommende Wärme = Austausch der Verbindung (W/K) ×
+Temperaturunterschied. Der Austausch kommt aus dem gelernten Wert der
+Verbindung, sonst aus dem Raummodell (nur bei einer einzigen offenen
+Verbindung), sonst aus dem angenommenen Durchlass. Bleibt die ankommende
+Wärme unter 90 % des Wärmeverlusts beim Sollwert, oder liegt der Raum eine
+Stunde mehr als 0,3 K unter dem Sollwert, heizt der Heizkörper auf den
+vollen Sollwert mit; der Split bleibt an. Solange der Nachbar-Split
+einbläst, lernt nur die Verbindung, nicht das Raummodell.
+
 ### Kosten
 
 Grenzkosten je kWh Wärme: Split = Strompreis / COP, wobei Strom aus aktuellem

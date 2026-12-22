@@ -248,6 +248,7 @@ from .control import (
     switch_calls,
 )
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
+from .core import assist as ast
 from .core import balance as bal
 from .core import bivalence as biv
 from .core import buffer_tank as buf
@@ -473,6 +474,9 @@ class RoomSnapshot:
     draught: bool = False
     served_by: dict[str, float] = field(default_factory=dict)  # room name -> share
     serving_room: str | None = None  # name of the neighbour whose split serves this room
+    serving_id: str | None = None  # its room id
+    # Whether that split is enough, see core/assist.py (Supply.as_dict()).
+    neighbour_supply: dict[str, Any] | None = None
     split_blocked: str | None = None  # why this room's split must not run
     assists: list[tuple[str, Demand, float]] = field(default_factory=list)
 
@@ -2030,6 +2034,7 @@ class ClimateMeshHub:
             )
             if snap.dispatch and snap.dispatch.source is Source.NEIGHBOUR_SPLIT:
                 snap.serving_room = owner.name
+                snap.serving_id = owner.subentry.subentry_id
                 target = (
                     (snap.heat_setpoint or room.targets.effective_heat_setpoint)
                     if demand is Demand.HEAT
@@ -2037,6 +2042,59 @@ class ClimateMeshHub:
                 )
                 error = abs(target - (snap.temperature or target))
                 owner.snapshot.assists.append((room.name, demand, error))
+
+    def _assist_pass(self, now: datetime) -> None:
+        """Whether a neighbour's split is enough for each room it heats."""
+        ts = now.timestamp()
+        outdoor = self.snapshot.outdoor_temperature
+        for rid, room in self.rooms.items():
+            snap = room.snapshot
+            owner = self.rooms.get(snap.serving_id or "")
+            demand = snap.decision.demand if snap.decision else Demand.IDLE
+            if owner is None or self.graph is None or demand is not Demand.HEAT:
+                room.assist_behind_since = None
+                continue
+            path = self.graph.reach_paths(owner.room_id, heating=True).get(rid)
+            parent = path[1] if path else None
+            into = [e for e in self.graph.edges if e.open and {e.a, e.b} == {rid, parent}]
+            open_edges = [e for e in self.graph.edges if e.open and rid in (e.a, e.b)]
+            learned = [cpl.summary(self.learning.coupling.get(e.id)) for e in into]
+            edge_h = (
+                float(sum(s["h"] for s in learned))
+                if learned and all(s["status"] == cpl.LEARNED for s in learned)
+                else None
+            )
+            model = snap.learned or {}
+            room_open = (
+                model.get("open") if (model.get("samples") or 0) >= cpl.MIN_SAMPLES else None
+            )
+            source = self.rooms.get(parent or "")
+            t_from = source.snapshot.temperature if source else None
+            delta = (
+                t_from - snap.temperature
+                if t_from is not None and snap.temperature is not None
+                else None
+            )
+            arriving_w, basis = ast.arriving(
+                edge_h=edge_h,
+                room_open=room_open,
+                single=len(open_edges) == 1 and len(into) == 1,
+                delta=delta,
+                assumed=snap.neighbour_heat.get(owner.name),
+            )
+            setpoint = room.targets.effective_heat_setpoint
+            supply = ast.check(
+                helper=owner.name,
+                arriving_w=arriving_w,
+                basis=basis,
+                need_w=ast.need(snap.heat_loss, snap.temperature, outdoor, setpoint),
+                temperature=snap.temperature,
+                setpoint=setpoint,
+                behind_since=room.assist_behind_since,
+                now=ts,
+            )
+            room.assist_behind_since = supply.behind_since
+            snap.neighbour_supply = supply.as_dict()
 
     def _electricity_price(self, now: datetime) -> tuple[float, str]:
         """Current grid price: a price entity wins over the configured tariff."""
@@ -2373,6 +2431,7 @@ class ClimateMeshHub:
         self._sun_pass(now)
         self._measurement_pass(now)
         self._learning_pass(now)
+        self._assist_pass(now)
         self._forecast_pass(now)
         self._hydraulics_pass()
         self._curve_pass(now)
@@ -2444,6 +2503,8 @@ class RoomController:
         self.fault_state = faults.new_state()
         self.split_trim = 0.0
         self.split_assist = False
+        # Since when the room is behind while a neighbour's split serves it.
+        self.assist_behind_since: float | None = None
         self._pv_export = False
         self._schedule_key: tuple | None = None
         self._preheat_for: datetime | None = None  # switch time preheated for
@@ -3534,6 +3595,14 @@ class RoomController:
                     else targets.effective_heat_setpoint
                 ),
                 split_heating=split_heating or source is Source.NEIGHBOUR_SPLIT,
+                assist_short=(
+                    supply["reason"]
+                    if source is Source.NEIGHBOUR_SPLIT
+                    and not split_heating
+                    and (supply := self.snapshot.neighbour_supply)
+                    and supply["short"]
+                    else None
+                ),
                 offset=tof.correction(self.hub.learning.thermostat.get(self.room_id)),
                 min_temp=float(attrs.get("min_temp", 5)),
                 max_temp=float(attrs.get("max_temp", 25)),
