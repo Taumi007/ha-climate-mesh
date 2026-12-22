@@ -258,6 +258,7 @@ from .core import rc_model as rc
 from .core import shading as shade
 from .core import solar as sun_model
 from .core import solar_thermal as sol
+from .core import sun_control as sunc
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
@@ -410,6 +411,8 @@ class RoomSnapshot:
     # Sun through the windows now, W (core/solar.py), and how it was found.
     solar_gain: float | None = None
     solar: dict[str, Any] | None = None
+    # Waiting for the sun instead of starting a split or heater (core/sun_control.py)
+    sun_control: dict[str, Any] | None = None
     occupancy_source: str | None = None
     co2_slope: float | None = None
     heat_pump_cop_source: str | None = None
@@ -758,6 +761,8 @@ class ClimateMeshHub:
         self.forecast_entries: list[dict[str, Any]] = []
         self.forecast_fetched: datetime | None = None
         self.forecast_error: str | None = None
+        # Sun through each room's windows per forecast hour: [(hour start ts, W)]
+        self.sun_series: dict[str, list[tuple[float, float]]] = {}
         self.configuration: tuple = ()
         self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
@@ -977,6 +982,9 @@ class ClimateMeshHub:
             share = (ratios.get(rid) or {}).get("ratio") or 1.0
             share *= sun_model.shade_factor(room.shade_openness())
             sun = [round(sun_model.gain(wins, f, share)) for f in suns] if wins else []
+            self.sun_series[rid] = [
+                (h.time.timestamp(), float(w)) for h, w in zip(hours, sun, strict=False)
+            ]
             loads.append(fc.RoomLoad(rid, ua, setpoint, gains, sun))
             room.snapshot.forecast_source = source
         out = fc.demand(hours, loads)
@@ -2628,6 +2636,7 @@ class RoomController:
         self._apply_schedule(snap)
         self._preheat(snap, now, outdoor)
         self._setpoints(snap, outdoor)
+        self._sun_hold(snap, now, outdoor)
         if not (snap.window_open or snap.exterior_door_open):
             hub_snap = hub
             abs_out = (
@@ -2934,7 +2943,12 @@ class RoomController:
             outdoor=hub.outdoor_temperature,
             neighbour_cost=neighbour_cost,
             neighbour_note=neighbour_note,
+            sun_hold=self._sun_hold_reason(snap),
         )
+
+    def _sun_hold_reason(self, snap: RoomSnapshot | None = None) -> str | None:
+        sc = (snap or self.snapshot).sun_control
+        return sc["reason"] if sc and sc.get("hold") else None
 
     def _dispatch_settings(self, snap: RoomSnapshot) -> DispatchSettings:
         min_outdoor = self.heat_pump.get(CONF_HP_MIN_OUTDOOR)
@@ -3002,16 +3016,26 @@ class RoomController:
         if at is not None and snap.next_preset and snap.next_preset in self.hub.presets.names:
             target = self.hub.presets.get(self.room_id, snap.next_preset)[0]
         heating = self.targets.mode not in (MasterMode.COOL, MasterMode.OFF)
-        advice = ph.advise(
-            state,
-            now=now.timestamp(),
-            at=at.timestamp() if at and heating and self.targets.preset != MANUAL else None,
-            target=target,
-            current_target=self.targets.effective_heat_setpoint,
-            temperature=snap.temperature,
-            outdoor=self.hub.outdoor_at(at, now) if at else outdoor,
-            max_lead=float(self.schedule.get(CONF_PREHEAT_MAX, ph.DEFAULT_MAX_LEAD)),
-        )
+        out_at = self.hub.outdoor_at(at, now) if at else outdoor
+        kwargs = {
+            "now": now.timestamp(),
+            "at": at.timestamp() if at and heating and self.targets.preset != MANUAL else None,
+            "target": target,
+            "current_target": self.targets.effective_heat_setpoint,
+            "temperature": snap.temperature,
+            "outdoor": out_at,
+            "max_lead": float(self.schedule.get(CONF_PREHEAT_MAX, ph.DEFAULT_MAX_LEAD)),
+        }
+        advice = ph.advise(state, **kwargs)
+        if advice.lead and at is not None and target is not None:
+            # The sun expected over the warm-up shortens it (core/sun_control.py).
+            end = at.timestamp()
+            sun = sunc.mean_ahead(
+                self.hub.sun_series.get(self.room_id, []), end - advice.lead * 3600.0, end
+            )
+            extra = sunc.sun_rate(sun, self._loss_at(target, out_at), self._capacity())
+            if extra >= 0.05:
+                advice = ph.advise(state, **kwargs, extra_rate=round(extra, 2))
         started = False
         if advice.start and at is not None and self._preheat_for != at:
             self._preheat_for = at
@@ -3072,6 +3096,58 @@ class RoomController:
             return mould.assess(data, store.active_house, inside, humidity, outdoor, temps)
         except (KeyError, ValueError, ZeroDivisionError):
             return None
+
+    def _capacity(self) -> float | None:
+        """Learned heat capacity of the room (kWh/K), None until learned."""
+        learned = self.snapshot.learned or {}
+        if learned.get("status") != rc.LEARNED:
+            return None
+        return learned.get("capacity")
+
+    def _loss_at(self, setpoint: float | None, outdoor: float | None) -> float | None:
+        """Heat loss to outside (W) at this setpoint, internal gains taken off."""
+        load = self.heat_loss_coefficient()
+        if load is None or setpoint is None or outdoor is None:
+            return None
+        ua, gains, _ = load
+        return ua * (setpoint - outdoor) - gains
+
+    def _sun_hold(self, snap: RoomSnapshot, now: datetime, outdoor: float | None) -> None:
+        """Leave a small gap to the sun instead of a split or heater.
+
+        The sun figures come from the last hub pass (the previous snapshot).
+        """
+        prev = self.snapshot
+        setpoint = snap.heat_setpoint or self.targets.effective_heat_setpoint
+        heating = self.targets.mode not in (MasterMode.COOL, MasterMode.OFF)
+        if (
+            not heating
+            or snap.temperature is None
+            or self.targets.preset == "boost"
+            or (prev.solar or {}).get("elevation", 0) <= 0
+        ):
+            snap.sun_control = None
+            return
+        t = now.timestamp()
+        ahead = sunc.mean_ahead(
+            self.hub.sun_series.get(self.room_id, []), t, t + sunc.HORIZON * 3600.0
+        )
+        loss = self._loss_at(setpoint, outdoor)
+        verdict = sunc.hold(
+            behind=setpoint - snap.temperature,
+            sun_now=prev.solar_gain,
+            sun_ahead=ahead,
+            loss=loss,
+            capacity=self._capacity(),
+        )
+        snap.sun_control = {
+            "hold": verdict.active,
+            "reason": verdict.reason,
+            "minutes": verdict.minutes,
+            "sun_now": prev.solar_gain,
+            "sun_ahead": None if ahead is None else round(ahead),
+            "loss": None if loss is None else round(loss),
+        }
 
     def heat_loss_coefficient(self) -> tuple[float, float, str] | None:
         """UA to outside (W/K), internal gains (W) and where they come from."""
@@ -3489,6 +3565,8 @@ class RoomController:
             run = self.hub.measurement.running(self.room_id)
             setpoint = run["target"] if run else setpoint
             cmd = actuation.HeaterCommand(force.heater_on, force.reason)
+        elif self._sun_hold_reason():
+            cmd = None  # plan_heater keeps it off while the sun closes the gap
         else:
             cmd = self._heater_pid(setpoint, demand, master_off, window)
         pulsed = cmd is not None and force is None
@@ -3507,6 +3585,7 @@ class RoomController:
                 start_below=float(self.heater_conf.get(CONF_HEATER_START, DEFAULT_HEATER_START)),
                 window_open=window,
                 master_off=master_off,
+                sun_hold=self._sun_hold_reason() if force is None else None,
             )
         desired: Desired
         if control.entity_id.startswith("climate."):

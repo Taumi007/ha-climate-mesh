@@ -78,8 +78,13 @@ def advise(
     temperature: float | None,
     outdoor: float | None,
     max_lead: float = DEFAULT_MAX_LEAD,
+    extra_rate: float = 0.0,
 ) -> Advice:
-    """Whether to start the next block now (``at`` and ``now`` in seconds)."""
+    """Whether to start the next block now (``at`` and ``now`` in seconds).
+
+    ``extra_rate`` (K/h) is added to the learned rate: the sun expected
+    before the switch (``core/sun_control.py``).
+    """
     if at is None or target is None:
         return Advice(False, None, None, False, "no upcoming switch")
     if target < current_target + WARMER:
@@ -90,9 +95,12 @@ def advise(
     gap = target - temperature
     if gap <= 0:
         return Advice(False, 0.0, r, learned, "already warm enough")
+    src = "learned" if learned else "default"
+    if extra_rate > 0:
+        r = round(r + extra_rate, 2)
+        src += f" + {extra_rate:.1f} K/h sun"
     lead = min(gap / r + MARGIN, max_lead)
     left = (at - now) / 3600.0
-    src = "learned" if learned else "default"
     if left <= lead:
         return Advice(
             True,

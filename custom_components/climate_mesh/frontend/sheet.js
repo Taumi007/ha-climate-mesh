@@ -354,6 +354,7 @@ export class RoomSheet {
         : null,
       this.planLine(room),
       this.preheatLine(room),
+      this.sunHoldLine(room),
       this.p.hass.states[room.entities.thermostat]?.attributes?.free_cooling
         ? h("div", { class: "hint" }, icon("snowflake-melt"), ` ${this.p.t.free_cooling}`)
         : null);
@@ -369,6 +370,13 @@ export class RoomSheet {
     if (pre.active) return h("div", { class: "hint" }, icon("radiator"), ` ${t.preheat_active(at)}`);
     if (!pre.lead) return null;
     return h("div", { class: "hint" }, icon("clock-fast"), ` ${t.preheat_lead(Math.round(pre.lead * 60), pre.learned)}`);
+  }
+
+  // "Wartet auf die Sonne: in etwa 40 min warm" (core/sun_control.py)
+  sunHoldLine(room) {
+    const sc = this.p.hass.states[room.entities.thermostat]?.attributes?.sun_control;
+    if (!sc?.hold) return null;
+    return h("div", { class: "hint" }, icon("weather-sunny"), ` ${this.p.t.sun_hold(sc.minutes)}`);
   }
 
   // The room's schedule and its preset setpoints, changed right here.

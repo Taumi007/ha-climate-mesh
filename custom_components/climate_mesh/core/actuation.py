@@ -287,8 +287,13 @@ def plan_heater(
     window_open: bool = False,
     master_off: bool = False,
     allowed: bool = True,
+    sun_hold: str | None = None,
 ) -> HeaterCommand:
-    """On while the room is clearly behind its setpoint, off once it is reached."""
+    """On while the room is clearly behind its setpoint, off once it is reached.
+
+    ``sun_hold`` (a reason) keeps it off while the sun closes the gap,
+    except for a boost.
+    """
     if master_off:
         return HeaterCommand(False, "master thermostat off")
     if window_open:
@@ -302,6 +307,8 @@ def plan_heater(
     behind = heat_setpoint - room
     if behind <= 0:
         return HeaterCommand(False, f"setpoint {heat_setpoint:g} °C reached")
+    if sun_hold and not boost:
+        return HeaterCommand(False, f"waiting for the sun: {sun_hold}")
     if running:
         return HeaterCommand(True, f"heating up to {heat_setpoint:g} °C, {behind:.1f} K to go")
     if boost and behind >= HEATER_BOOST_MIN:

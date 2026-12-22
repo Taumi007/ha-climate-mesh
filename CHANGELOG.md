@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0-beta.33
+
+- **Sonne in der Regelung – Warten auf die Sonne:** Liegt ein Raum höchstens 1 K unter dem Sollwert und deckt die Sonne durch seine Fenster den Wärmeverlust jetzt (Lichtsensor oder Fenster) und laut Prognose auch die nächsten 2 Stunden, bleiben Split und Heizlüfter aus, solange der Sonnenüberschuss die Lücke in dieser Zeit schließt (mit der gelernten Wärmekapazität des Raums; ohne sie nur bis 0,3 K). Begründung in *Quelle* bzw. beim Heizlüfter, Hinweis im Raumblatt, Attribut `sun_control` am Raum-Thermostat. Heizkörper regelt weiter ihr Thermostat, Boost hat Vorrang, Kühlen ist nicht betroffen.
+- **Vorheizen mit Sonne:** zur gelernten Aufheizrate kommt der Sonnenüberschuss, der bis zum nächsten Block erwartet wird – an sonnigen Morgen beginnt das Vorheizen später.
+
 ## 0.7.0-beta.32
 
 - Sonne: ein Fenster in einer Wand übernimmt deren Seite (N/O/S/W), wie im Plan. Bisher zählten nur Fenster mit eigener Seite.

@@ -736,3 +736,35 @@ async def test_sun_and_window_insulation(hass: HomeAssistant) -> None:
     assert sun.attributes["windows"][0]["side"] == "S"
     # The bare window loses more than the insulated one.
     assert hub.rooms[room_id].snapshot.heat_loss > winter_loss
+
+
+async def test_sun_hold_keeps_split_and_heater_waiting(hass: HomeAssistant) -> None:
+    """A small gap is left to the sun when it covers the loss now and ahead."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.climate_mesh.coordinator import RoomSnapshot
+    from custom_components.climate_mesh.core import rc_model as rc
+
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room_id, room = next(iter(hub.rooms.items()))
+    now = dt_util.utcnow()
+    prev = room.snapshot
+    prev.solar = {"elevation": 30.0}
+    prev.solar_gain = 900
+    prev.learned = {"status": rc.LEARNED, "ua": 20.0, "gains": 0.0, "capacity": 1.0}
+    start = now.replace(minute=0, second=0, microsecond=0)
+    hub.sun_series[room_id] = [((start + timedelta(hours=i)).timestamp(), 900.0) for i in range(4)]
+    snap = RoomSnapshot()
+    snap.temperature, snap.heat_setpoint = 20.5, 21.0
+    room._sun_hold(snap, now, 5.0)
+    assert snap.sun_control["hold"] is True
+    assert snap.sun_control["loss"] == 320
+    assert room._sun_hold_reason(snap).startswith("sun 900 W")
+    # Further behind: the sun is not waited for.
+    snap.temperature = 19.0
+    room._sun_hold(snap, now, 5.0)
+    assert snap.sun_control["hold"] is False

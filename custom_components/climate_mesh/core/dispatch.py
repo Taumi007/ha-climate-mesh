@@ -66,8 +66,13 @@ def dispatch(
     outdoor: float | None = None,
     neighbour_cost: float | None = None,
     neighbour_note: str = "",
+    sun_hold: str | None = None,
 ) -> DispatchResult:
-    """Pick the cheapest available source for the demand."""
+    """Pick the cheapest available source for the demand.
+
+    ``sun_hold`` (a reason) keeps the splits off while the sun is about to
+    close the gap (``core/sun_control.py``).
+    """
     if window_open:
         return DispatchResult(Source.NONE, "window open")
     if demand is Demand.IDLE:
@@ -92,10 +97,15 @@ def dispatch(
         ):
             available = False
             notes.append(f"outdoor below {settings.min_outdoor:g} °C changeover")
+        if demand is Demand.HEAT and sun_hold:
+            available = False
+            notes.append("waiting for the sun")
         options.append(SourceOption(Source.HEAT_PUMP, cost, available, ", ".join(notes)))
 
     if neighbour_cost is not None:
-        options.append(SourceOption(Source.NEIGHBOUR_SPLIT, neighbour_cost, True, neighbour_note))
+        held = demand is Demand.HEAT and bool(sun_hold)
+        note = "waiting for the sun" if held else neighbour_note
+        options.append(SourceOption(Source.NEIGHBOUR_SPLIT, neighbour_cost, not held, note))
 
     if demand is Demand.HEAT and radiator_cost is not None:
         options.append(
@@ -109,6 +119,8 @@ def dispatch(
 
     usable = [opt for opt in options if opt.available]
     if not usable:
+        if demand is Demand.HEAT and sun_hold:
+            return DispatchResult(Source.NONE, f"waiting for the sun: {sun_hold}", options)
         return DispatchResult(Source.NONE, "no source can serve the demand", options)
 
     preferred = next((o for o in usable if o.source is settings.preferred), None)

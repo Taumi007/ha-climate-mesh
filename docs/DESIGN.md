@@ -134,8 +134,15 @@ arbeitet mit ±5 % Band.
   (Sonnenstand, Erbs-Aufteilung; Prognose: Klarhimmel × Bewölkung), gelernter
   Anteil je Raum, Jalousien/Markisen als Abschattung, Schalter
   *Fensterdämmung eingesetzt* (Winter: Wolle zählt im U-Wert, keine Sonne).
-  Offen: Steuerung (Vorheizen früher beenden, Splits nicht anwerfen) und
-  Vorhänge. Ursprüngliche Notizen:
+  Steuerung in 0.7.0-beta.33 (`core/sun_control.py`): *Warten auf die Sonne*
+  – höchstens 1 K unter dem Sollwert bleiben Split und Heizlüfter aus, wenn
+  die Sonne den Wärmeverlust jetzt und laut Prognose die nächsten 2 h deckt
+  und der Überschuss (über die gelernte Wärmekapazität) die Lücke in dieser
+  Zeit schließt; ohne gelernte Kapazität nur bis 0,3 K. Heizkörper bleiben
+  ihrem Thermostat überlassen, Boost hat Vorrang. Vorheizen rechnet zur
+  gelernten Aufheizrate den Sonnenüberschuss vor dem Umschaltzeitpunkt dazu
+  und startet an sonnigen Morgen später. Offen: Vorhänge. Ursprüngliche
+  Notizen:
   * Solarer Gewinn je Fenster: Fläche × g-Wert × Strahlung auf die
     Fassadenrichtung (aus Sonnenstand und Globalstrahlung der Prognose,
     Diffusanteil auch auf der Nordseite), Rahmenanteil abziehen.
