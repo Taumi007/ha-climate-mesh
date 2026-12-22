@@ -128,8 +128,14 @@ arbeitet mit ±5 % Band.
   Dafür braucht es ein allgemeineres Quellenmodell (Wärmeerzeuger → Speicher →
   Heizkreis → Raum-Übergabe) statt der heutigen festen Gerätearten je Raum.
 
-* **Sonne in Heizlast und Prognose** (vorgemerkt, noch nicht gebaut). Was
-  dabei mitgerechnet werden muss:
+* **Sonne in Heizlast und Prognose** – umgesetzt in 0.7.0-beta.31: Lichtsensor je
+  Raum als sechster Parameter im Raummodell (W je klx Tageslicht, lernt auch
+  tagsüber), Fenstergewinn aus Seite, Fläche, g-Wert und Fassadenstrahlung
+  (Sonnenstand, Erbs-Aufteilung; Prognose: Klarhimmel × Bewölkung), gelernter
+  Anteil je Raum, Jalousien/Markisen als Abschattung, Schalter
+  *Fensterdämmung eingesetzt* (Winter: Wolle zählt im U-Wert, keine Sonne).
+  Offen: Steuerung (Vorheizen früher beenden, Splits nicht anwerfen) und
+  Vorhänge. Ursprüngliche Notizen:
   * Solarer Gewinn je Fenster: Fläche × g-Wert × Strahlung auf die
     Fassadenrichtung (aus Sonnenstand und Globalstrahlung der Prognose,
     Diffusanteil auch auf der Nordseite), Rahmenanteil abziehen.

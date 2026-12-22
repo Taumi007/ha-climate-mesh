@@ -275,6 +275,14 @@ export class RoomSheet {
       energy.push(this.row("heating-coil", t.floor_heating, fmt(num(floor.state), 0, " W"), e.floor_power,
         [duty !== null ? `${t.floor_duty} ${fmt(duty, 0)} %` : null, floor.attributes.blocked].filter(Boolean).join(" · ") || null));
     }
+    const sun = state(this.hass, e.solar_gain);
+    if (sun && num(sun.state) !== null) {
+      const a = sun.attributes;
+      const how = a.source === "light_sensor" ? t.sun_from_light(fmt(a.illuminance, 0))
+        : a.source === "windows" ? t.sun_from_windows : null;
+      energy.push(this.row("weather-sunny", t.sun_gain, fmt(num(sun.state), 0, " W"), e.solar_gain,
+        [how, a.insulated && (a.windows || []).some((w) => w.skip === "insulated") ? t.sun_insulated : null].filter(Boolean).join(" · ") || null));
+    }
     out.push(group(t.g_energy, energy));
 
     // Connections: open windows and draught first, then the neighbours

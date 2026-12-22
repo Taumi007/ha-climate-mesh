@@ -266,6 +266,17 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         exists_fn=lambda r: r.floor is not None,
     ),
     RoomSensorDescription(
+        key="solar_gain",
+        icon="mdi:weather-sunny",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: s.solar_gain,
+        attrs_fn=lambda s: s.solar or {},
+        exists_fn=lambda r: r.has_sun,
+    ),
+    RoomSensorDescription(
         key="heat_supply",
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,

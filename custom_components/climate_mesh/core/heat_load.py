@@ -91,21 +91,22 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {"material": "plaster_inside", "d": 20},
         ],
     },
-    "window_wood_1960": {"kind": "window", "u": 2.8, "layers": []},
+    "window_wood_1960": {"kind": "window", "u": 2.8, "g": 0.75, "layers": []},
     "window_wood_1960_wool": {
         "kind": "window",
         "u": 2.8,
+        "g": 0.75,
         "layers": [
             {"material": "air_layer", "d": 30},
             {"material": "mineral_wool", "d": 30},
         ],
     },
-    "window_double_glazing": {"kind": "window", "u": 1.3, "layers": []},
+    "window_double_glazing": {"kind": "window", "u": 1.3, "g": 0.6, "layers": []},
     "door_wood_old": {"kind": "door", "u": 3.0, "layers": []},
     # Wooden balcony door with coupled sashes, like the windows of the time.
     "balcony_door_wood_1960": {"kind": "door", "u": 2.9, "layers": []},
     # Uninsulated glass blocks, set like a window (DIN 4108-4: about 3.5).
-    "glass_block": {"kind": "window", "u": 3.5, "layers": []},
+    "glass_block": {"kind": "window", "u": 3.5, "g": 0.5, "layers": []},
     "slab_concrete": {
         "kind": "floor",
         "layers": [
@@ -188,6 +189,9 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
         "constructions": [],
         "floors": _parse_floors(data.get("floors")),
     }
+    # The plan's "north" turned from true north, degrees clockwise (sun only).
+    if (north := _opt(data.get("north"), -180, 180, "north")) is not None and north:
+        out["north"] = north
     roof = _parse_roof(data.get("roof"))
     if roof:
         out["roof"] = roof
@@ -212,15 +216,17 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
         u = _opt(c.get("u"), 0.05, 10, f"U of {cid}")
         if u is None and not parsed_layers:
             raise HeatLoadError("no_u", cid)
-        out["constructions"].append(
-            {
-                "id": cid,
-                "name": _name(c.get("name")) or cid,
-                "kind": kind,
-                "u": u,
-                "layers": parsed_layers,
-            }
-        )
+        parsed = {
+            "id": cid,
+            "name": _name(c.get("name")) or cid,
+            "kind": kind,
+            "u": u,
+            "layers": parsed_layers,
+        }
+        # Total solar energy transmittance of a window's glazing (core/solar.py).
+        if kind == "window" and (g := _opt(c.get("g"), 0.05, 1, f"g of {cid}")) is not None:
+            parsed["g"] = g
+        out["constructions"].append(parsed)
     return out
 
 

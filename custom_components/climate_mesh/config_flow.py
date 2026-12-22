@@ -93,6 +93,7 @@ from .const import (
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
     CONF_HUMIDITY_FALLBACKS,
+    CONF_ILLUMINANCE,
     CONF_KIND,
     CONF_LOW_TARIFF_END,
     CONF_LOW_TARIFF_MONTHS,
@@ -575,6 +576,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_PM25, sensors): _sensor("pm25"),
                 _opt(CONF_VOC, sensors): _sensor(),
                 _opt(CONF_RADON, sensors): _sensor(),
+                _opt(CONF_ILLUMINANCE, sensors): _sensor("illuminance"),
             }
         ),
         {"collapsed": False},

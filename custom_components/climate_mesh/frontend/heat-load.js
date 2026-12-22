@@ -346,7 +346,20 @@ export class HeatLoadView {
         this.num(d.bridge, set("bridge"), { step: 0.01, min: 0, max: 0.5, unit: "W/m²K", width: "short", k: "br" })), t.hl_bridge_help),
       this.s.row(t.hl_unheated, this.num(d.unheated, set("unheated"), { step: 0.1, min: 0, max: 1, width: "short", k: "ub" }), t.hl_unheated_help),
       this.s.row(t.hl_ground, this.num(d.ground, set("ground"), { step: 1, min: -5, max: 20, unit: "°C", width: "short", k: "gr" }), t.hl_ground_help),
+      this.s.row(t.hl_north, this.num(d.north, set("north"), { step: 1, min: -180, max: 180, unit: "°", width: "short", k: "no" }), t.hl_north_help),
     ]));
+    // Window insulation behind the shutters: in for the winter, out for the summer.
+    const ins = this.s.panel?.desc?.hub?.window_insulation;
+    const st = ins && this.s.hass.states[ins];
+    if (st) {
+      const on = st.state === "on";
+      out.push(this.s.card("window-shutter-cog", t.hl_insulation, [
+        h("div", { class: "hint" }, t.hl_insulation_hint((st.attributes.constructions ?? []).join(", "))),
+        this.s.row(t.hl_insulation_state, h("div", { class: "segment small" },
+          h("button", { class: on ? "active" : "", onclick: () => this.s.hass.callService("switch", "turn_on", { entity_id: ins }) }, t.hl_insulation_in),
+          h("button", { class: on ? "" : "active", onclick: () => this.s.hass.callService("switch", "turn_off", { entity_id: ins }) }, t.hl_insulation_out))),
+      ]));
+    }
     return out;
   }
 
@@ -502,7 +515,11 @@ export class HeatLoadView {
     let svg = "";
     hours.forEach((x, i) => {
       const y = yP(x.power);
-      svg += `<rect x="${left + i * bw + 1}" y="${y}" width="${bw - 2}" height="${H - bottom - y}" rx="2" fill="var(--cm-heat)" opacity=".75"><title>${this.hour(x.time)} · ${this.fmt(x.power, 0)} W · ${this.fmt(x.outdoor, 1)} °C</title></rect>`;
+      svg += `<rect x="${left + i * bw + 1}" y="${y}" width="${bw - 2}" height="${H - bottom - y}" rx="2" fill="var(--cm-heat)" opacity=".75"><title>${this.hour(x.time)} · ${this.fmt(x.power, 0)} W · ${this.fmt(x.outdoor, 1)} °C${x.sun ? ` · ☀ ${this.fmt(x.sun, 0)} W` : ""}</title></rect>`;
+      if (x.sun > 0) {
+        const ys = yP(x.power + x.sun);
+        svg += `<rect x="${left + i * bw + 1}" y="${ys}" width="${bw - 2}" height="${y - ys}" rx="2" fill="var(--warning-color, #f4b400)" opacity=".45"><title>${this.hour(x.time)} · ☀ ${this.fmt(x.sun, 0)} W</title></rect>`;
+      }
       if (i % 3 === 0) svg += `<text x="${left + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${this.hour(x.time)}</text>`;
     });
     svg += `<polyline fill="none" stroke="var(--primary-color)" stroke-width="2" points="${hours.map((x, i) => `${left + i * bw + bw / 2},${yT(x.outdoor)}`).join(" ")}"/>`;
@@ -515,6 +532,7 @@ export class HeatLoadView {
       h("div", { class: "lr-grid" },
         val(t.fc_total, `${this.fmt(f.total_kwh, 1)} kWh`),
         val(t.fc_peak, `${this.fmt(f.peak_w, 0)} W`),
+        f.sun_kwh ? val(t.fc_sun, `${this.fmt(f.sun_kwh, 1)} kWh`) : null,
         val(t.fc_outdoor, `${this.fmt(f.min_outdoor, 1)} … ${this.fmt(f.max_outdoor, 1)} °C`)),
       chart,
       h("div", { class: "muted small fc-legend" }, h("span", { class: "fc-key bar" }), t.fc_bars, h("span", { class: "fc-key line" }), t.fc_line),
@@ -637,6 +655,7 @@ export class HeatLoadView {
       this.s.row(t.hl_kind, h("div", { class: "segment small" }, KINDS.map((k) =>
         h("button", { class: d.kind === k ? "active" : "", onclick: () => { d.kind = k; this.change(); } }, icon(KIND_ICON[k]), t.hl_kinds[k])))),
       this.s.row(t.hl_u_known, this.num(d.u, (v) => { d.u = v; this.change(); }, { step: 0.05, min: 0.05, max: 10, unit: "W/m²K", width: "short", k: "cu" }), t.hl_u_known_help),
+      d.kind === "window" ? this.s.row(t.hl_g, this.num(d.g, (v) => { if (v === null) delete d.g; else d.g = v; this.change(); }, { step: 0.05, min: 0.05, max: 1, placeholder: "0,7", width: "short", k: "cg" }), t.hl_g_help) : null,
     ]));
     // Layers
     const mats = this.data.materials;
@@ -754,7 +773,8 @@ export class HeatLoadView {
         val(t.lr_tau, `${this.fmt(l.tau, 0)} h`, t.lr_tau_help),
         val(t.lr_gains, `${this.fmt(l.gains, 0)} W`, t.lr_gains_help),
         l.open !== null && l.open !== undefined ? val(t.lr_open, `${this.fmt(l.open, 0)} W/K`, t.lr_open_help) : null,
-        l.person !== null && l.person !== undefined && l.occupied_h > 0 ? val(t.lr_person, `${this.fmt(l.person, 0)} W`, t.lr_person_help(this.fmt(l.occupied_h, 0))) : null));
+        l.person !== null && l.person !== undefined && l.occupied_h > 0 ? val(t.lr_person, `${this.fmt(l.person, 0)} W`, t.lr_person_help(this.fmt(l.occupied_h, 0))) : null,
+        l.sun !== null && l.sun !== undefined && (this.data.light_sensor ?? []).includes(roomId) ? val(t.lr_sun, `${this.fmt(l.sun, 0)} W/klx`, t.lr_sun_help) : null));
       if (!sure) body.push(h("div", { class: "muted small" }, t.lr_prior(this.fmt(l.prior_ua, 1))));
     }
     body.push(h("div", { class: "hl-inline" }, h("button", { class: "chip", onclick: () => this.resetLearning(roomId) }, icon("restart"), t.lr_reset),

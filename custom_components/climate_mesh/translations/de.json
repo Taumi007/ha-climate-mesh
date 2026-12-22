@@ -352,13 +352,15 @@
                 "pm25": "PM2.5",
                 "voc": "VOC-Index",
                 "radon": "Radon",
-                "presence": "Präsenzmelder"
+                "presence": "Präsenzmelder",
+                "illuminance": "Lichtsensor"
               },
               "data_description": {
                 "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "humidity_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "voc": "Schwellen nach dem Dyson-Index 0–10.",
-                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt."
+                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt.",
+                "illuminance": "Beleuchtungsstärke im Raum (lx). Daraus lernt das Raummodell, wie stark die Sonne den Raum wärmt, und lernt auch tagsüber."
               }
             },
             "openings": {
@@ -563,13 +565,15 @@
                 "pm25": "PM2.5",
                 "voc": "VOC-Index",
                 "radon": "Radon",
-                "presence": "Präsenzmelder"
+                "presence": "Präsenzmelder",
+                "illuminance": "Lichtsensor"
               },
               "data_description": {
                 "temperature_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "humidity_fallbacks": "In dieser Reihenfolge verwendet, wenn der Hauptsensor ausfällt oder veraltet ist.",
                 "voc": "Schwellen nach dem Dyson-Index 0–10.",
-                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt."
+                "presence": "Bewegungs- oder Präsenzmelder (optional). Sagt dem Raummodell und der Wärmeverlust-Messung, wann jemand im Raum ist; ohne ihn wird der CO₂-Verlauf genutzt.",
+                "illuminance": "Beleuchtungsstärke im Raum (lx). Daraus lernt das Raummodell, wie stark die Sonne den Raum wärmt, und lernt auch tagsüber."
               }
             },
             "openings": {
@@ -988,6 +992,9 @@
       },
       "solar_thermal_power": {
         "name": "Solarthermie-Leistung"
+      },
+      "solar_gain": {
+        "name": "Sonnengewinn"
       }
     },
     "select": {
@@ -1008,6 +1015,11 @@
       },
       "thermostat_head": {
         "name": "Thermostatkopf (Stufe)"
+      }
+    },
+    "switch": {
+      "window_insulation": {
+        "name": "Fensterdämmung eingesetzt"
       }
     }
   },

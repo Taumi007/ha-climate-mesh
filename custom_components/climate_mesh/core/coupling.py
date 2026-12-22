@@ -44,7 +44,7 @@ def sample(pair: dict) -> tuple[str, float] | None:
     """The connection and its exchange (W/K) one half-hour pair tells, if any.
 
     ``pair`` comes from ``rc_model.take_coupling_sample``: the room model
-    ``theta`` (a, b, c, d, e) before the pair, the means ``y``, ``drive``,
+    ``theta`` (a, b, c, d, e, f) before the pair, the means ``y``, ``drive``,
     ``q`` (W), ``oc`` and ``edges``, the mean difference T_neighbour − T (K)
     across each open connection.
     """
@@ -55,10 +55,12 @@ def sample(pair: dict) -> tuple[str, float] | None:
     ):
         return None  # two connections at once cannot be told apart
     ((eid, dt),) = usable.items()
-    a, b, c, _d, e = theta
+    a, b, c, _d, e = theta[:5]
+    f = theta[5] if len(theta) > 5 else 0.0
     if b <= 0:
         return None
     resid = pair["y"] - a * pair["drive"] - b * pair["q"] / 1000.0 - c - e * pair["oc"]
+    resid -= f * pair.get("lx", 0.0)
     h = resid / dt / b * 1000.0
     if not H_RANGE[0] <= h <= H_RANGE[1]:
         return None

@@ -1,6 +1,6 @@
 """Learned thermal model of a room (first-order RC model).
 
-    dT/dt = a · (T_out − T) + b · Q + c + d · Σ_open (T_n − T) + e · occupied
+    dT/dt = a · (T_out − T) + b · Q + c + d · Σ_open (T_n − T) + e · occupied + f · L
 
 * ``a`` (1/h) = UA / C: how fast the room follows the outside,
 * ``b`` (K/kWh) = 1 / C: how much a kWh of heat warms it,
@@ -11,6 +11,10 @@
   is the share of the time the room was occupied, from presence or CO₂,
   see ``core/occupancy.py``). Without it a person in a closed room would
   look like a smaller heat loss.
+* ``f`` (K/h per klx) = P_sun / C: what a kilolux of daylight at the room's
+  light sensor adds (``L``, see ``core/solar.daylight_klx``). Rooms with a
+  sensor learn by day as well; rooms without one only at night or on a
+  dull day.
 
 So UA = a / b (heat-loss coefficient, W/K), C = 1 / b (heat capacity,
 kWh/K), τ = 1 / a (time constant, h), H_open = d / b (W/K per open
@@ -57,7 +61,9 @@ MIN_DELTA = 3.0  # K inside–outside: too little drive tells nothing about UA
 GAIN_PRIOR = 0.3  # K/h: spread of the gains term in the prior
 OPEN_PRIOR = 30.0  # W/K exchanged through one open connection, a start value
 PERSON_PRIOR = 90.0  # W a person gives off at rest, a start value
-PARAMS = 5
+SUN_PRIOR = 40.0  # W per klx of daylight at the sensor, a start value
+SUN_MAX = 400.0  # W per klx
+PARAMS = 6
 # Physical bounds around the prior. A thermostat holding the room steady
 # makes supply, outside drive and gains nearly collinear; without bounds the
 # estimate then drifts off along that line (seen live: UA 1900 W/K, C 79
@@ -110,6 +116,8 @@ class Inputs:
     open_edges: dict[str, float] = field(default_factory=dict)
     # 1 while someone is in the room, 0 when empty or unknown.
     occupied: float = 0.0
+    # Daylight at the room's light sensor, klx (0 at night or without one).
+    daylight: float = 0.0
     # The room's own split while heating (0 otherwise): electrical power, the
     # heat assumed from it (part of ``heat``), and electrical power × the
     # ideal (Carnot) COP, all W.
@@ -139,12 +147,21 @@ def new(
     a, b = ua / 1000.0 / capacity, 1.0 / capacity
     d = OPEN_PRIOR / 1000.0 / capacity
     e = PERSON_PRIOR / 1000.0 / capacity
+    f = SUN_PRIOR / 1000.0 / capacity
     # Prior spread: a factor of about two either way on UA and C, wide on
-    # the air exchange (anything from a crack to a wide stairwell).
-    var = [(a * 0.8) ** 2, (b * 0.8) ** 2, GAIN_PRIOR**2, (d * 1.5) ** 2, (e * 1.0) ** 2]
+    # the air exchange (anything from a crack to a wide stairwell) and on
+    # the sun (a north window or a glazed south front).
+    var = [
+        (a * 0.8) ** 2,
+        (b * 0.8) ** 2,
+        GAIN_PRIOR**2,
+        (d * 1.5) ** 2,
+        (e * 1.0) ** 2,
+        (f * 2.0) ** 2,
+    ]
     k = range(PARAMS)
     return {
-        "theta": [a, b, 0.0, d, e],
+        "theta": [a, b, 0.0, d, e, f],
         "P": [[var[i] / NOISE**2 if i == j else 0.0 for j in k] for i in k],
         "p0": [var[i] / NOISE**2 for i in k],
         "n": 0,
@@ -159,24 +176,35 @@ def new(
     }
 
 
-def upgrade(state: dict) -> bool:
-    """Bring a learner saved with four parameters (no person term) up to date.
-
-    The fifth parameter starts at its prior and uncorrelated with the rest,
-    so what the room learned so far is kept. False when it cannot be.
-    """
-    if len(state["theta"]) == PARAMS:
-        return _bounded(state)
-    if len(state["theta"]) != 4:
-        return False
-    capacity = state["prior"]["capacity"]
-    e = PERSON_PRIOR / 1000.0 / capacity
-    state["theta"].append(e)
+def _append(state: dict, value: float, var: float) -> None:
+    """One more parameter at its prior, uncorrelated with the rest."""
+    n = len(state["theta"])
+    state["theta"].append(value)
     for row in state["P"]:
         row.append(0.0)
-    state["P"].append([0.0] * 4 + [e**2 / NOISE**2])
-    state.setdefault("occupied_h", 0.0)
-    if state.get("acc") is not None and "oc" not in state["acc"]:
+    state["P"].append([0.0] * n + [var / NOISE**2])
+    if "p0" in state:
+        state["p0"].append(var / NOISE**2)
+
+
+def upgrade(state: dict) -> bool:
+    """Bring a learner saved with fewer parameters up to date.
+
+    Four (no person term) or five (no sun term): the new parameters start
+    at their prior and uncorrelated with the rest, so what the room learned
+    so far is kept. False when it cannot be.
+    """
+    if len(state["theta"]) not in (4, 5, PARAMS):
+        return False
+    capacity = state["prior"]["capacity"]
+    if len(state["theta"]) == 4:
+        e = PERSON_PRIOR / 1000.0 / capacity
+        _append(state, e, e**2)
+        state.setdefault("occupied_h", 0.0)
+    if len(state["theta"]) == 5:
+        f = SUN_PRIOR / 1000.0 / capacity
+        _append(state, f, (f * 2.0) ** 2)
+    if state.get("acc") is not None and not all(k in state["acc"] for k in KEYS):
         state["acc"] = state["prev"] = None
     return _bounded(state)
 
@@ -211,7 +239,7 @@ def step(state: dict, now: float, x: Inputs) -> bool:
         state["acc"] = state["prev"] = None
         return False
     acc = state["acc"]
-    if acc is None or "oc" not in acc:  # missing keys: saved by an older version
+    if acc is None or not all(k in acc for k in KEYS):  # saved by an older version
         acc = state["acc"] = _acc(last)
     dt = now - last
     acc["span"] += dt
@@ -220,6 +248,7 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     acc["q"] += (x.heat + x.neighbours) * dt  # type: ignore[operator]
     acc["o"] += x.open_drive * dt
     acc["oc"] += x.occupied * dt
+    acc["lx"] += x.daylight * dt
     acc["se"] += x.split_electric * dt
     acc["sh"] += x.split_heat * dt
     acc["si"] += x.split_ideal * dt
@@ -234,7 +263,7 @@ def step(state: dict, now: float, x: Inputs) -> bool:
     mean["oe"] = {eid: v / span for eid, v in (acc.get("oe") or {}).items()}
     state["acc"] = _acc(now)
     prev, state["prev"] = state.get("prev"), mean
-    if prev is None or "oc" not in prev:  # a chain from an older layout
+    if prev is None or "lx" not in prev:  # a chain from an older layout
         return False
     pair = {k: (prev[k] + mean[k]) / 2 for k in (*KEYS, "h")}
     prev_edges, edges_now = prev.get("oe") or {}, mean["oe"]
@@ -257,18 +286,19 @@ def step(state: dict, now: float, x: Inputs) -> bool:
             "drive": drive,
             "q": pair["q"],
             "oc": pair["oc"],
+            "lx": pair["lx"],
             "edges": pair_edges,
             "theta": list(state["theta"]),  # the model before this sample
         }
-    _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"], pair["oc"]], y)
+    _update(state, [drive, pair["q"] / 1000.0, 1.0, pair["o"], pair["oc"], pair["lx"]], y)
     state["occupied_h"] = state.get("occupied_h", 0.0) + pair["oc"] * hours
     return True
 
 
 def _cop_sample(state: dict, pair: dict, y: float, drive: float) -> dict:
     """What the split delivered over a half-hour pair, from the learned model."""
-    a, b, c, d, e = state["theta"]
-    total = (y - a * drive - c - d * pair["o"] - e * pair["oc"]) / b * 1000.0  # W taken in
+    a, b, c, d, e, f = state["theta"]
+    total = (y - a * drive - c - d * pair["o"] - e * pair["oc"] - f * pair["lx"]) / b * 1000.0
     other = pair["q"] - pair["sh"]  # radiator, heater, neighbours through walls
     return {
         "heat": total - other,
@@ -290,7 +320,7 @@ def take_cop_sample(state: dict) -> dict | None:
     return state.pop("cop_sample", None)
 
 
-KEYS = ("in", "out", "q", "o", "oc", "se", "sh", "si")
+KEYS = ("in", "out", "q", "o", "oc", "lx", "se", "sh", "si")
 
 
 def _acc(start: float) -> dict:
@@ -342,19 +372,20 @@ def _cap(state: dict) -> None:
 
 def _project(state: dict, theta: list[float]) -> list[float]:
     """The parameters clipped to physically plausible values around the prior."""
-    a, b, c, d, e = theta
+    a, b, c, d, e, f = theta
     ua0, c0 = state["prior"]["ua"] / 1000.0, state["prior"]["capacity"]
     b = min(max(b, 1.0 / (c0 * CAPACITY_RANGE)), CAPACITY_RANGE / c0)
     a = min(max(a, b * ua0 / UA_RANGE), b * ua0 * UA_RANGE)
     c = min(max(c, b * GAINS_RANGE[0] / 1000.0), b * GAINS_RANGE[1] / 1000.0)
     d = min(max(d, 0.0), b * OPEN_MAX / 1000.0)
     e = min(max(e, 0.0), b * PERSON_MAX / 1000.0)
-    return [a, b, c, d, e]
+    f = min(max(f, 0.0), b * SUN_MAX / 1000.0)
+    return [a, b, c, d, e, f]
 
 
 def summary(state: dict) -> dict:
     """UA, heat capacity, time constant and gains with their spread."""
-    a, b, c, d, e = state["theta"]
+    a, b, c, d, e, f = state["theta"]
     p, n = state["P"], state["n"]
     sigma2 = max(state.get("resid", NOISE**2), (NOISE / 3) ** 2)
     out: dict = {
@@ -370,6 +401,7 @@ def summary(state: dict) -> dict:
         "gains": None,
         "open": None,
         "person": None,
+        "sun": None,
         "occupied_h": round(state.get("occupied_h", 0.0), 1),
     }
     if a <= 0 or b <= 0:
@@ -387,6 +419,7 @@ def summary(state: dict) -> dict:
         gains=round(c / b * 1000.0),
         open=round(d / b * 1000.0, 1),
         person=round(e / b * 1000.0),
+        sun=round(f / b * 1000.0, 1),
     )
     if n >= MIN_SAMPLES and spread <= MAX_SPREAD:
         out["status"] = LEARNED

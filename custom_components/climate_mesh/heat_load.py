@@ -16,6 +16,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .core.heat_load import HeatLoadError, parse_house, parse_room
+from .core.solar import seasonal_house
 
 STORAGE_VERSION = 1
 SAVE_DELAY = 2.0
@@ -28,10 +29,14 @@ class HeatLoadStore:
         )
         self.house: dict[str, Any] = parse_house(None)
         self.rooms: dict[str, dict[str, Any]] = {}
+        # Removable window insulation (mineral wool behind the shutters) in
+        # place: winter. The switch "window insulation" turns it off for the summer.
+        self.insulated: bool = True
         self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
+        self.insulated = bool(data.get("insulated", True))
         try:
             self.house = parse_house(data.get("house"))
         except HeatLoadError:
@@ -44,9 +49,22 @@ class HeatLoadStore:
                 continue  # a construction it used is gone; drop rather than fail
 
     def _save(self) -> None:
-        self._store.async_delay_save(lambda: {"house": self.house, "rooms": self.rooms}, SAVE_DELAY)
+        self._store.async_delay_save(
+            lambda: {"house": self.house, "rooms": self.rooms, "insulated": self.insulated},
+            SAVE_DELAY,
+        )
         for listener in list(self._listeners):
             listener()
+
+    @property
+    def active_house(self) -> dict[str, Any]:
+        """The house as it is now: window insulation out in the summer."""
+        return seasonal_house(self.house, self.insulated)  # type: ignore[return-value]
+
+    def set_insulated(self, insulated: bool) -> None:
+        if insulated != self.insulated:
+            self.insulated = insulated
+            self._save()
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(listener)

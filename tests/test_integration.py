@@ -673,3 +673,66 @@ async def test_sensor_changes_are_taken_together(hass: HomeAssistant, monkeypatc
     await hass.async_block_till_done()
     assert hub.eval_stats["count"] == count + 1  # one run for all three
     assert hub.eval_stats["last"] is not None
+
+
+async def test_sun_and_window_insulation(hass: HomeAssistant) -> None:
+    """Light sensor and windows give the sun; the insulation switch takes it away."""
+    _set_house(hass)
+    hass.states.async_set("sensor.bedroom_light", "8300", {"unit_of_measurement": "lx"})
+    hass.states.async_set("sensor.solar_radiation", "400", {"unit_of_measurement": "W/m²"})
+    entry = await _setup(
+        hass,
+        extra={"sensors": {**BEDROOM["sensors"], "illuminance": "sensor.bedroom_light"}},
+        outdoor={"solar_radiation": "sensor.solar_radiation"},
+    )
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    hub.heat_load.set_house(
+        {
+            "constructions": [
+                {"id": "wall", "kind": "wall", "u": 1.2},
+                {
+                    "id": "wool",
+                    "kind": "window",
+                    "u": 2.8,
+                    "layers": [{"material": "mineral_wool", "d": 30}],
+                },
+            ]
+        }
+    )
+    hub.heat_load.set_room(
+        room_id,
+        {
+            "area": 14,
+            "height": 2.5,
+            "elements": [
+                {"id": "w", "construction": "wall", "area": 25},
+                {"id": "f", "construction": "wool", "area": 2, "side": "S", "within": "w"},
+            ],
+        },
+    )
+    # Saved (delayed), then reloaded: the switch exists with an insulated window.
+    store = hub.heat_load
+    await store._store.async_save({"house": store.house, "rooms": store.rooms})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = entry.runtime_data
+    switch = hass.states.get("switch.climatemesh_window_insulation_in_place")
+    assert switch is not None and switch.state == "on"
+    sun = hass.states.get("sensor.schlafzimmer_sun_gain")
+    assert sun is not None
+    wins = sun.attributes["windows"]
+    assert wins[0]["skip"] == "insulated"
+    assert sun.attributes["daylight_klx"] in (0.0, 8.0)  # depends on the test clock
+    winter_loss = hub.rooms[room_id].snapshot.heat_loss
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": switch.entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(switch.entity_id).state == "off"
+    assert hub.heat_load.insulated is False
+    sun = hass.states.get("sensor.schlafzimmer_sun_gain")
+    assert sun.attributes["windows"][0]["side"] == "S"
+    # The bare window loses more than the insulated one.
+    assert hub.rooms[room_id].snapshot.heat_loss > winter_loss

@@ -129,6 +129,10 @@ def payload(hub: Any) -> dict[str, Any]:
         "rooms": store.rooms,
         "results": _results(hub, store.rooms, store.house),
         "u": _u_values(store.house),
+        # Window insulation in place (winter); switch "window insulation".
+        "insulated": store.insulated,
+        # Rooms with a light sensor: they learn the sun (core/rc_model.py).
+        "light_sensor": [rid for rid, r in hub.rooms.items() if r.sensors.get("illuminance")],
         "design_inside": hub.design_inside(),
         "temperatures": {rid: r.snapshot.temperature for rid, r in hub.rooms.items()},
         # Mould risk of every cold surface (core/mould.py), when known.

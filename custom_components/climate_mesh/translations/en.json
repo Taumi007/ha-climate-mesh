@@ -352,13 +352,15 @@
                 "pm25": "PM2.5",
                 "voc": "VOC index",
                 "radon": "Radon",
-                "presence": "Presence sensor"
+                "presence": "Presence sensor",
+                "illuminance": "Light sensor"
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "voc": "Thresholds follow Dyson's 0–10 index.",
-                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used."
+                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used.",
+                "illuminance": "Illuminance in the room (lx). The room model learns from it how much the sun warms the room, and learns by day as well."
               }
             },
             "openings": {
@@ -563,13 +565,15 @@
                 "pm25": "PM2.5",
                 "voc": "VOC index",
                 "radon": "Radon",
-                "presence": "Presence sensor"
+                "presence": "Presence sensor",
+                "illuminance": "Light sensor"
               },
               "data_description": {
                 "temperature_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "humidity_fallbacks": "Used in this order when the main sensor is unavailable or stale.",
                 "voc": "Thresholds follow Dyson's 0–10 index.",
-                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used."
+                "presence": "Motion or presence sensor (optional). Tells the room model and the heat-loss measurement when someone is in the room; without it, the CO₂ curve is used.",
+                "illuminance": "Illuminance in the room (lx). The room model learns from it how much the sun warms the room, and learns by day as well."
               }
             },
             "openings": {
@@ -988,6 +992,9 @@
       },
       "solar_thermal_power": {
         "name": "Solar thermal output"
+      },
+      "solar_gain": {
+        "name": "Sun gain"
       }
     },
     "select": {
@@ -1008,6 +1015,11 @@
       },
       "thermostat_head": {
         "name": "Thermostatic head (level)"
+      }
+    },
+    "switch": {
+      "window_insulation": {
+        "name": "Window insulation in place"
       }
     }
   },

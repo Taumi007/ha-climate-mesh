@@ -88,6 +88,7 @@ CONF_CO2: Final = "co2"
 CONF_PM25: Final = "pm25"
 CONF_VOC: Final = "voc"
 CONF_RADON: Final = "radon"
+CONF_ILLUMINANCE: Final = "illuminance"
 CONF_PRESENCE: Final = "presence"
 
 SECTION_OPENINGS: Final = "openings"

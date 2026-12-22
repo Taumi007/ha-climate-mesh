@@ -119,6 +119,7 @@ from .const import (
     CONF_HUMIDIFIER_WATER_LOW,
     CONF_HUMIDITY,
     CONF_HUMIDITY_FALLBACKS,
+    CONF_ILLUMINANCE,
     CONF_KIND,
     CONF_LOW_TARIFF_END,
     CONF_LOW_TARIFF_MONTHS,
@@ -255,6 +256,7 @@ from .core import hydraulics as hyd
 from .core import preheat as ph
 from .core import rc_model as rc
 from .core import shading as shade
+from .core import solar as sun_model
 from .core import solar_thermal as sol
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
@@ -405,6 +407,9 @@ class RoomSnapshot:
     # Someone in the room (core/occupancy.py): None when there is no signal.
     occupied: bool | None = None
     forecast_source: str | None = None  # "learned" or "calculated" UA in the forecast
+    # Sun through the windows now, W (core/solar.py), and how it was found.
+    solar_gain: float | None = None
+    solar: dict[str, Any] | None = None
     occupancy_source: str | None = None
     co2_slope: float | None = None
     heat_pump_cop_source: str | None = None
@@ -897,11 +902,69 @@ class ClimateMeshHub:
                 break
         return best if best is not None else self.snapshot.outdoor_temperature
 
+    def sun_now(self, when: datetime) -> tuple[float, float]:
+        """Elevation and azimuth of the sun over the house, degrees."""
+        return sun_model.position(when, self.hass.config.latitude, self.hass.config.longitude)
+
+    def _sun_pass(self, now: datetime) -> None:
+        """Sun through every room's windows now: learned from its light sensor
+        or calculated from the windows and the measured irradiance."""
+        elevation, azimuth = self.sun_now(now)
+        sun_up = elevation > 0
+        irradiance = sun_model.facades(self.snapshot.solar_radiation, elevation, azimuth)
+        store = self.heat_load
+        ratios = self.learning.house.setdefault("sun_ratio", {})
+        for rid, room in self.rooms.items():
+            snap = room.snapshot
+            data = store.rooms.get(rid)
+            wins = sun_model.windows(data, store.house, store.insulated) if data else []
+            lux = _float(self.hass, room.sensors.get(CONF_ILLUMINANCE), now)
+            klx = sun_model.daylight_klx(lux, sun_up)
+            shade = sun_model.shade_factor(room.shade_openness())
+            calculated = (
+                sun_model.gain(wins, irradiance, shade)
+                if wins and self.snapshot.solar_radiation is not None
+                else None
+            )
+            learned = snap.learned or {}
+            per_klx = learned.get("sun") if learned.get("status") == rc.LEARNED else None
+            measured = per_klx * klx if per_klx is not None and lux is not None else None
+            state = ratios.setdefault(rid, {})
+            if measured is not None and calculated is not None and sun_up:
+                sun_model.learn_ratio(state, measured, calculated)
+            if measured is not None:
+                gain, source = measured, "light_sensor"
+            elif calculated is not None:
+                gain, source = calculated * (state.get("ratio") or 1.0), "windows"
+            else:
+                gain, source = None, None
+            snap.solar_gain = None if gain is None else round(gain)
+            snap.solar = {
+                "source": source,
+                "illuminance": lux,
+                "daylight_klx": round(klx, 2),
+                "per_klx": per_klx,
+                "calculated": None if calculated is None else round(calculated),
+                "ratio": None if state.get("ratio") is None else round(state["ratio"], 2),
+                "shade": round(shade, 2),
+                "elevation": round(elevation, 1),
+                "insulated": store.insulated,
+                "windows": wins,
+            }
+
     def _forecast_pass(self, now: datetime) -> None:
         """Heat demand of the next hours, room by room, from the forecast."""
         if not self.outdoor.get(CONF_WEATHER):
             return
         hours = fc.parse(self.forecast_entries, now)
+        # The sun on the façades, hour by hour (mid-hour, cloud cover of the forecast).
+        suns = []
+        for hour in hours:
+            elevation, azimuth = self.sun_now(hour.time + timedelta(minutes=30))
+            ghi = sun_model.cloudy(elevation, hour.cloud)
+            suns.append(sun_model.facades(ghi, elevation, azimuth))
+        ratios = self.learning.house.get("sun_ratio", {})
+        store = self.heat_load
         loads = []
         for rid, room in self.rooms.items():
             load = room.heat_loss_coefficient()
@@ -909,7 +972,12 @@ class ClimateMeshHub:
             if load is None or setpoint is None:
                 continue  # no envelope entered and nothing learned yet
             ua, gains, source = load
-            loads.append(fc.RoomLoad(rid, ua, setpoint, gains))
+            data = store.rooms.get(rid)
+            wins = sun_model.windows(data, store.house, store.insulated) if data else []
+            share = (ratios.get(rid) or {}).get("ratio") or 1.0
+            share *= sun_model.shade_factor(room.shade_openness())
+            sun = [round(sun_model.gain(wins, f, share)) for f in suns] if wins else []
+            loads.append(fc.RoomLoad(rid, ua, setpoint, gains, sun))
             room.snapshot.forecast_source = source
         out = fc.demand(hours, loads)
         out["updated"] = self.forecast_fetched.isoformat() if self.forecast_fetched else None
@@ -1528,7 +1596,8 @@ class ClimateMeshHub:
             snap.heat_loss_design = design_load(rid, store.rooms, store.house, defaults).as_dict()
             if snap.temperature is None or outdoor is None:
                 continue
-            now = calculate(data, store.house, snap.temperature, outdoor, temps)
+            # Now: as the house is this season (window insulation in or out).
+            now = calculate(data, store.active_house, snap.temperature, outdoor, temps)
             snap.heat_loss = round(now.total)
             snap.heat_loss_now = now.as_dict()
 
@@ -1644,12 +1713,19 @@ class ClimateMeshHub:
                 if edge.id:
                     open_edges[edge.id] = t - snap.temperature
         sun = self.hass.states.get("sun.sun")
-        # By day only on a dull one, when the weather station says so.
-        skip = rc.daylight_skip(
-            sun is not None and sun.state == "above_horizon",
-            self.snapshot.solar_radiation,
-            self.bright_at,
-            dt_util.utcnow().timestamp(),
+        sun_up = sun is not None and sun.state == "above_horizon"
+        lux = _float(self.hass, room.sensors.get(CONF_ILLUMINANCE), dt_util.utcnow())
+        # With a light sensor the model learns the sun by day as well; without
+        # one, by day only on a dull one, when the weather station says so.
+        skip = (
+            None
+            if lux is not None
+            else rc.daylight_skip(
+                sun_up,
+                self.snapshot.solar_radiation,
+                self.bright_at,
+                dt_util.utcnow().timestamp(),
+            )
         )
         if skip is not None:
             pass  # the sun's gain is unknown: nothing else matters
@@ -1684,6 +1760,7 @@ class ClimateMeshHub:
             open_drive=open_drive,
             open_edges=open_edges,
             occupied=1.0 if snap.occupied else 0.0,
+            daylight=sun_model.daylight_klx(lux, sun_up),
             split_electric=split_electric,
             split_heat=split_heat,
             split_ideal=split_ideal,
@@ -2060,6 +2137,7 @@ class ClimateMeshHub:
 
         self._network_pass()
         self._heat_load_pass()
+        self._sun_pass(now)
         self._measurement_pass(now)
         self._learning_pass(now)
         self._forecast_pass(now)
@@ -2770,6 +2848,34 @@ class RoomController:
             and (now - state.last_changed).total_seconds() < HUMIDIFIER_DROPLET_SECONDS
         )
 
+    @property
+    def has_sun(self) -> bool:
+        """A light sensor, or windows to outside in the heat-load data."""
+        if self.sensors.get(CONF_ILLUMINANCE):
+            return True
+        store = self.hub.heat_load
+        data = store.rooms.get(self.room_id)
+        return bool(data) and any("side" in w for w in sun_model.windows(data, store.house, False))
+
+    def shade_openness(self) -> float | None:
+        """How much sun the shutters and awnings let in (1 open … 0 closed), or None.
+
+        A shutter at 100 % is open; an awning at 100 % is out, so it shades.
+        """
+        values = []
+        for prefix, ids in (
+            ("cover", _flatten([self.shading_conf.get(CONF_COVERS)])),
+            ("awning", _flatten([self.shading_conf.get(CONF_AWNINGS)])),
+        ):
+            for entity_id in ids:
+                state = self.hub.hass.states.get(entity_id)
+                pos = state.attributes.get("current_position") if state else None
+                if pos is None:
+                    continue
+                share = float(pos) / 100.0
+                values.append(1.0 - share if prefix == "awning" else share)
+        return min(values) if values else None
+
     def can_assist(self, demand: Demand) -> bool:
         """Whether this room's split may heat (cool) a neighbouring room now."""
         snap, mode = self.snapshot, self.targets.mode
@@ -2963,7 +3069,7 @@ class RoomController:
         temps = {rid: r.snapshot.temperature for rid, r in self.hub.rooms.items()}
         temps[self.room_id] = inside
         try:
-            return mould.assess(data, store.house, inside, humidity, outdoor, temps)
+            return mould.assess(data, store.active_house, inside, humidity, outdoor, temps)
         except (KeyError, ValueError, ZeroDivisionError):
             return None
 

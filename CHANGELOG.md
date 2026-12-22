@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0-beta.31
+
+- **Sonne im Raummodell:** neues Feld *Lichtsensor* im Abschnitt Sensoren eines Raums. Das Raummodell lernt daraus als sechsten Parameter, wie viel Wärme ein Kilolux Tageslicht in diesem Raum bringt (Lampenlicht bis 300 lx und alles nach Sonnenuntergang zählt nicht). Räume mit Lichtsensor lernen dadurch auch tagsüber, nicht mehr nur nachts und an trüben Tagen. Bestehende Raummodelle behalten, was sie gelernt haben.
+- **Sonne durch die Fenster:** aus Fensterseite (N/O/S/W im Plan), Fläche, g-Wert der Verglasung (neu im Bauteil, Vorlagen mit Werten) und der Strahlung auf die Fassade (Sonnenstand am Standort, gemessene Globalstrahlung der Wetterstation). Jalousien und Markisen des Raums schatten ab. Mit Lichtsensor lernt jeder Raum, welcher Anteil davon wirklich ankommt. Neuer Raumsensor *Sonnengewinn* und eine Zeile *Sonne* im Raumblatt.
+- **Prognose mit Sonne:** der Wärmebedarf der nächsten 24 h zieht die Sonne ab (Klarhimmel × Bewölkung der Vorhersage, je Raum mit seinem gelernten Anteil). In der Grafik gelb, dazu *Davon deckt die Sonne* in kWh.
+- **Fensterdämmung:** Schalter *Fensterdämmung eingesetzt* (erscheint, wenn ein Fenster-Bauteil eine Dämmschicht hat, z. B. Mineralwolle hinter dem Laden). Ein (Winter): die Wolle zählt im U-Wert, keine Sonne durch diese Fenster. Aus (Sommer): das blanke Fenster, die Sonne zählt. Auch unter Heizlast → Grundlagen umschaltbar.
+- Heizlast → Grundlagen: *Plan gegen Nord gedreht*, falls der Plan nicht genordet ist.
+
 ## 0.7.0-beta.30
 
 - Einstellungen: Ja/Nein-Optionen (z. B. *PV-Überschuss automatisch einspeichern*) erscheinen als Aus/Ein-Schalter statt als leeres Feld.
