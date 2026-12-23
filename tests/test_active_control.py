@@ -1092,3 +1092,47 @@ async def test_central_heat_pump_prices_the_water_and_fills_the_buffer(
     charge = hass.states.get("sensor.climatemesh_buffer_charge")
     assert charge.attributes["pv_charge"] is True
     assert set_value and set_value[-1].data["value"] == 55
+
+
+async def test_unheated_room_is_never_too_cold_to_air(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A garage at 3 °C with no heat source airs when outdoor air is drier."""
+    freezer.move_to(NOON)
+    _set_house(hass, **{"sensor.bedroom_temperature": "3.0", "sensor.bedroom_humidity": "87"})
+    hass.states.async_set("sensor.outdoor_humidity", "95", {"unit_of_measurement": "%"})
+    hass.states.async_set("fan.garage", "off")
+    await _setup(
+        hass,
+        extra={
+            "sensors": {
+                "temperature": "sensor.bedroom_temperature",
+                "humidity": "sensor.bedroom_humidity",
+            },
+            "heat_pump": {},
+            "radiator": {},
+            "air": {"ventilation": ["fan.garage"], "ventilation_purpose": ["humidity"]},
+        },
+        outdoor={"outdoor_humidity": "sensor.outdoor_humidity"},
+    )
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.garage"]["plan"] == {"state": "on"}
+    assert "drier" in attrs["fan:fan.garage"]["reason"]
+
+
+async def test_heated_room_too_cold_to_air(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass, **{"sensor.bedroom_temperature": "15.0", "sensor.bedroom_humidity": "80"})
+    _devices(hass)
+    hass.states.async_set("sensor.outdoor_humidity", "95", {"unit_of_measurement": "%"})
+    hass.states.async_set("fan.bath", "off")
+    await _setup(
+        hass,
+        extra={"air": {"ventilation": ["fan.bath"], "ventilation_purpose": ["humidity"]}},
+        outdoor={"outdoor_humidity": "sensor.outdoor_humidity"},
+    )
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.bath"]["plan"] == {"state": "off"}
+    assert "too cold" in attrs["fan:fan.bath"]["reason"]

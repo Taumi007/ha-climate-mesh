@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.3
+
+- **Lüften in unbeheizten Räumen:** Ein Raum ohne Wärmequelle (Garage, Schuppen, Keller ohne Heizung) gilt nie mehr als „zu kalt zum Lüften“. Bisher blockierte die Feuchte-Lüftung unter Sollwert − 1 K; der kleinste Sollwert ist 5 °C, eine winterliche Garage bei 3 °C wurde also nie entfeuchtet, obwohl die kalte Außenluft absolut viel trockener war. Räume mit Heizung verhalten sich wie bisher.
+
 ## 0.8.0-beta.2
 
 - **Fußbodenheizung: gemessener Ventilstatus:** Neues Feld *Ventilstatus (gemessen)* beim Raum – ein Sensor in % oder der Ein/Aus-Zustand des Relais. Regelt im Schattenmodus der eigene Regler des ESP das Ventil, blieb der Tastgrad, den ClimateMesh liest, auf 0 % stehen; das Raummodell glaubte dann, die Fußbodenheizung liefere nichts. Jetzt zählt, was das Ventil wirklich bekommt. Der Tastgrad eines ESP oder ein Stellantrieb gilt auch dann, wenn er sich stundenlang nicht ändert (bisher nach 3 h als veraltet verworfen).

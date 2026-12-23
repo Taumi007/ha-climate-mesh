@@ -2696,6 +2696,18 @@ class RoomController:
         return bool(self.radiator_conf.get(CONF_RAD_CLIMATE) or self.radiator)
 
     @property
+    def has_heating(self) -> bool:
+        """Any heat source in the room: airing it can cost heat."""
+        return bool(
+            self.heat_pump_heats
+            or self.has_heater
+            or self.has_radiator
+            or self.floor is not None
+            or self.fuel_conf.get(CONF_FUEL_CLIMATE)
+            or self.fuel_conf.get(CONF_FUEL_RATE)
+        )
+
+    @property
     def tracked_entities(self) -> list[str]:
         return _flatten(
             [
@@ -3837,7 +3849,10 @@ class RoomController:
                     if self.air.get(CONF_VENT_ABS_START) is not None
                     else None
                 ),
-                too_cold=snap.temperature is not None
+                # An unheated room (garage, shed) is never too cold to air:
+                # there is no heat to lose and cold dry air dries it best.
+                too_cold=self.has_heating
+                and snap.temperature is not None
                 and targets.mode != MasterMode.COOL
                 and snap.temperature < heat_sp - vent.COLD_MARGIN,
                 occupied=snap.occupied,
