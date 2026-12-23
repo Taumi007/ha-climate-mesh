@@ -89,6 +89,7 @@ from .const import (
     CONF_FLOOR_COOLING,
     CONF_FLOOR_COVERING,
     CONF_FLOOR_DUTY,
+    CONF_FLOOR_DUTY_STATE,
     CONF_FLOOR_FLOW,
     CONF_FLOOR_KIND,
     CONF_FLOOR_MAX_SURFACE,
@@ -500,6 +501,26 @@ def _float(hass: HomeAssistant, entity_id: str | None, now: datetime) -> float |
         return float(state.state)  # type: ignore[union-attr]
     except ValueError:
         return None
+
+
+def _valve_share(hass: HomeAssistant, entity_id: str, now: datetime) -> float | None:
+    """Share 0 … 1 a valve gets: an on/off state, or a value in %.
+
+    A switch, relay state or duty number only reports on change, so only a
+    measured sensor has to be fresh.
+    """
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
+        return None
+    if state.state in (STATE_ON, STATE_OFF):
+        return 1.0 if state.state == STATE_ON else 0.0
+    if state.domain == "sensor" and not _usable(state, now):
+        return None
+    try:
+        pct = float(state.state)
+    except ValueError:
+        return None
+    return min(max(pct / 100.0, 0.0), 1.0)
 
 
 _WIND_FACTOR = {"km/h": 1.0, "m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
@@ -3006,13 +3027,14 @@ class RoomController:
             return
         hass = self.hub.hass
         duty: float | None = None
-        if duty_id := self.floor_conf.get(CONF_FLOOR_DUTY):
-            pct = _float(hass, duty_id, now)
-            duty = None if pct is None else min(max(pct / 100.0, 0.0), 1.0)
+        # What the valve really gets comes first: in shadow mode the ESP's
+        # own controller may drive it while our duty number stays put.
+        if measured := self.floor_conf.get(CONF_FLOOR_DUTY_STATE):
+            duty = _valve_share(hass, measured, now)
+        elif duty_id := self.floor_conf.get(CONF_FLOOR_DUTY):
+            duty = _valve_share(hass, duty_id, now)
         elif actuator := self.floor_conf.get(CONF_FLOOR_ACTUATOR):
-            state = hass.states.get(actuator)
-            if state is not None and state.state in (STATE_ON, STATE_OFF):
-                duty = 1.0 if state.state == STATE_ON else 0.0
+            duty = _valve_share(hass, actuator, now)
         snap.floor_duty = duty
         flow, ret = self._floor_temperatures(now)
         if duty is None or flow is None or snap.temperature is None:
@@ -3088,6 +3110,10 @@ class RoomController:
             )
         else:
             setpoint = snap.heat_setpoint or targets.effective_heat_setpoint
+            full = circuit.full_heat(flow, ret, snap.temperature) if flow is not None else None
+            ff = fh.feed_forward(snap.heat_loss, full)
+            # The PI may go negative: a room above its setpoint takes back
+            # part of the feed-forward instead of heating on at the full loss.
             pid = hpid.pid_step(
                 state,
                 now=ts,
@@ -3095,9 +3121,9 @@ class RoomController:
                 setpoint=setpoint,
                 gains=gains,
                 learn=active,
+                low=-1.0,
+                bias=ff,
             )
-            full = circuit.full_heat(flow, ret, snap.temperature) if flow is not None else None
-            ff = fh.feed_forward(snap.heat_loss, full)
             duty = hpid.clamp(pid + ff)
             reason = (
                 f"heating {duty:.0%} (loss {ff:.0%} + PI {pid:.0%}), "

@@ -63,6 +63,7 @@ from .const import (
     CONF_FLOOR_COOLING,
     CONF_FLOOR_COVERING,
     CONF_FLOOR_DUTY,
+    CONF_FLOOR_DUTY_STATE,
     CONF_FLOOR_FLOW,
     CONF_FLOOR_KIND,
     CONF_FLOOR_MAX_SURFACE,
@@ -754,6 +755,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_FLOOR_SCREED, floor): _number(20, 150, 5, "mm"),
                 _opt(CONF_FLOOR_ACTUATOR, floor): _entity(["switch", "input_boolean"]),
                 _opt(CONF_FLOOR_DUTY, floor): _entity(["number", "input_number"]),
+                _opt(CONF_FLOOR_DUTY_STATE, floor): _entity(
+                    ["sensor", "binary_sensor", "switch", "input_number"]
+                ),
                 _opt(CONF_FLOOR_FLOW, floor): _sensor("temperature"),
                 _opt(CONF_FLOOR_RETURN, floor): _sensor("temperature"),
                 vol.Optional(

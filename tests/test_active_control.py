@@ -1011,6 +1011,38 @@ async def test_floor_heating_hands_a_duty_to_the_esp(
     assert float(hass.states.get("sensor.schlafzimmer_surface_heating").state) > 0
 
 
+async def test_floor_heating_measures_the_valve_state_in_shadow_mode(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A measured valve state wins over the duty number the ESP's own PID ignores."""
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("number.bedroom_floor_duty", "0", {"min": 0, "max": 100})
+    hass.states.async_set("sensor.bedroom_valve", "60", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.floor_flow", "33", {"unit_of_measurement": "°C"})
+    await _setup(
+        hass,
+        extra={
+            "floor_heating": {
+                "kind": "floor",
+                "surface": 14,
+                "covering": "parquet",
+                "duty_entity": "number.bedroom_floor_duty",
+                "duty_state": "sensor.bedroom_valve",
+                "flow_temperature": "sensor.floor_flow",
+            }
+        },
+    )
+    freezer.tick(timedelta(hours=2))
+    hass.states.async_set("sensor.bedroom_valve", "60", {"unit_of_measurement": "%"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    power = hass.states.get("sensor.schlafzimmer_surface_heating")
+    # The number says 0 %: only the measured 60 % makes the surface give heat.
+    assert float(power.state) > 0
+
+
 async def test_central_heat_pump_prices_the_water_and_fills_the_buffer(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

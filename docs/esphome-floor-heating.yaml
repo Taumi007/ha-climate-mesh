@@ -8,8 +8,14 @@
 # In ClimateMesh: room → Underfloor/ceiling heating → "Duty for the ESP"
 # = number.<node>_fussbodenheizung_tastgrad. Leave "Actuator" empty.
 #
-# Safety: without a new value from Home Assistant for 2 h the ESP falls back
+# Safety: without a connection to Home Assistant for 2 h the ESP falls back
 # to a fixed opening (frost and comfort protection), see the interval below.
+# ClimateMesh only writes when the duty changes, so the age of the last value
+# says nothing; the API connection does.
+#
+# If the ESP has its own controller that drives the relay while the room is
+# in shadow mode, give ClimateMesh what the valve really gets as "Valve state
+# (measured)": a sensor in % or the relay's on/off state.
 # One ESP can drive several circuits: copy the output, the number and the
 # relay once per circuit.
 
@@ -35,10 +41,14 @@ ota:
 logger:
 
 globals:
-  - id: last_set
+  - id: last_api_ok
     type: uint32_t
     restore_value: no
     initial_value: "0"
+  - id: in_fallback
+    type: bool
+    restore_value: no
+    initial_value: "false"
 
 output:
   # Slow PWM: the relay is on for duty × period at the start of each period.
@@ -65,16 +75,27 @@ number:
         - output.set_level:
             id: actuator_pwm
             level: !lambda "return x / 100.0;"
-        - lambda: "id(last_set) = millis();"
 
 interval:
-  # Fallback without Home Assistant: hold 30 % after 2 h of silence.
-  - interval: 10min
+  # Fallback without Home Assistant: hold 30 % after 2 h without a connection.
+  - interval: 1min
     then:
       - if:
           condition:
-            lambda: "return millis() - id(last_set) > 2UL * 3600UL * 1000UL;"
+            api.connected:
           then:
+            - lambda: |-
+                id(last_api_ok) = millis();
+                // Back online: the number still holds the last duty.
+                if (id(in_fallback)) {
+                  id(in_fallback) = false;
+                  id(actuator_pwm)->set_level(id(duty).state / 100.0);
+                }
+      - if:
+          condition:
+            lambda: "return millis() - id(last_api_ok) > 2UL * 3600UL * 1000UL;"
+          then:
+            - lambda: "id(in_fallback) = true;"
             - output.set_level:
                 id: actuator_pwm
                 level: 0.3

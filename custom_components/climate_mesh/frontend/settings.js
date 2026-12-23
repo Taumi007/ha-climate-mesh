@@ -69,7 +69,7 @@ const PARTS = [
   { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below", "mobile"],
     present: (d) => !!d.heater },
   { key: "floor_heating", icon: "heating-coil", sec: "floor_heating",
-    fields: ["kind", "surface", "covering", "screed", "actuator", "duty_entity", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle"],
+    fields: ["kind", "surface", "covering", "screed", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle"],
     present: (d) => !!d.surface },
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },

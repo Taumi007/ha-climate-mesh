@@ -108,3 +108,27 @@ def test_autotune_stops_on_setpoint_change() -> None:
     assert step.failed == "setpoint_changed"
     assert state["tune"] is None
     assert state["last_tune"]["reason"] == "setpoint_changed"
+
+
+def test_pi_below_zero_takes_back_a_feed_forward() -> None:
+    """With low=-1 a room above its setpoint lowers a bias instead of keeping it."""
+    gains = pid.Gains(0.25, 6 * 3600.0, 0.0)
+    state = pid.new_state()
+    out = pid.pid_step(state, now=0.0, temperature=22.4, setpoint=21.0, gains=gains, low=-1.0)
+    assert out < 0 and pid.clamp(out + 0.35) < 0.35
+    # The default keeps 0 … 1 (heaters without a feed-forward).
+    assert pid.pid_step(pid.new_state(), now=0.0, temperature=22.4, setpoint=21.0, gains=gains) == 0
+
+
+def test_negative_integral_closes_a_too_high_feed_forward() -> None:
+    """A loss estimated too high is corrected by a negative integral over time."""
+    gains = pid.Gains(0.25, 6 * 3600.0, 0.0)
+    state = pid.new_state()
+    t = 0.0
+    for _ in range(600):
+        out = pid.pid_step(
+            state, now=t, temperature=21.2, setpoint=21.0, gains=gains, low=-1.0, bias=0.4
+        )
+        t += STEP
+    assert state["pid"]["i"] < 0
+    assert pid.clamp(out + 0.4) < 0.4 - 0.05

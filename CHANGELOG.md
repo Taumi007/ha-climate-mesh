@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0-beta.2
+
+- **Fußbodenheizung: gemessener Ventilstatus:** Neues Feld *Ventilstatus (gemessen)* beim Raum – ein Sensor in % oder der Ein/Aus-Zustand des Relais. Regelt im Schattenmodus der eigene Regler des ESP das Ventil, blieb der Tastgrad, den ClimateMesh liest, auf 0 % stehen; das Raummodell glaubte dann, die Fußbodenheizung liefere nichts. Jetzt zählt, was das Ventil wirklich bekommt. Der Tastgrad eines ESP oder ein Stellantrieb gilt auch dann, wenn er sich stundenlang nicht ändert (bisher nach 3 h als veraltet verworfen).
+- **Fußbodenheizung: PI darf die Vorsteuerung zurücknehmen:** Der PI-Anteil war auf 0–100 % begrenzt, bevor der Anteil aus der Heizlast dazukam. Ein Raum über dem Sollwert heizte deshalb mit dem vollen Heizlast-Anteil weiter (z. B. 22,4 °C bei 21 °C Soll: 35 %), und eine zu hoch geschätzte Heizlast ließ sich nie nach unten korrigieren. Jetzt reicht der PI-Anteil von −100 % bis +100 %; erst die Summe wird auf 0–100 % begrenzt. Heizkörper und Heizlüfter bleiben unverändert.
+- **ESPHome-Beispiel:** Die Rückfallebene hängt jetzt an der Verbindung zu Home Assistant statt am Alter des letzten Werts (ClimateMesh schreibt nur bei Änderungen) und übernimmt nach der Rückkehr wieder den letzten Tastgrad.
+
 ## 0.8.0-beta.1
 
 - **Heizkörper hilft, wenn der Nachbar-Split nicht reicht:** Heizt der Split eines Nachbarraums einen Raum durch die offene Tür mit, wartete der Heizkörper bisher fest 2 K unter dem Sollwert. Jetzt rechnet ClimateMesh nach, wie viel Wärme durch die Tür wirklich ankommt (gelernter Austausch der Verbindung × Temperaturunterschied; solange die Verbindung nicht gelernt ist, die Schätzung aus dem Raummodell) und vergleicht sie mit dem Wärmeverlust des Raums. Reicht sie nicht, heizt der Heizkörper auf den vollen Sollwert mit, der Split bleibt als günstigere Wärme an. Sicherheitsnetz: liegt der Raum trotz Nachbar-Split eine Stunde mehr als 0,3 K unter dem Sollwert, hilft der Heizkörper ebenfalls, bis der Sollwert erreicht ist. Begründung beim Heizkörper, Hinweis im Raumblatt, Attribut `neighbour_supply` am Raum-Thermostat.

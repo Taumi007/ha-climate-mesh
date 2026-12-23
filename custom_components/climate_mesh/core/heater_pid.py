@@ -113,8 +113,15 @@ def pid_step(
     setpoint: float,
     gains: Gains,
     learn: bool = True,
+    low: float = 0.0,
+    bias: float = 0.0,
 ) -> float:
     """One controller step; returns the duty 0 … 1.
+
+    With a feed-forward ``bias`` added by the caller, pass ``low=-1``: the PI
+    part then returns ``low`` … 1 and may take back a share of the bias (a
+    room warmer than wanted, or a loss estimated too high). Saturation for
+    anti-windup is judged on the sum with the bias.
 
     The derivative acts on the measurement (no kick on a setpoint change) and
     is low-pass filtered. The integral only grows while the output is not
@@ -139,11 +146,11 @@ def pid_step(
     i = float(pid.get("i", 0.0))
     if learn and dt > 0 and gains.ki > 0:
         candidate = i + gains.ki * error * dt
-        unsaturated = p + i + d
+        unsaturated = p + i + d + bias
         if not ((unsaturated >= 1.0 and error > 0) or (unsaturated <= 0.0 and error < 0)):
-            i = clamp(candidate)
+            i = min(max(candidate, low), 1.0)
     pid["i"] = i
-    return clamp(p + i + d)
+    return min(max(p + i + d, low), 1.0)
 
 
 def hold(state: dict[str, Any], *, now: float, temperature: float | None) -> None:

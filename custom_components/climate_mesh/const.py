@@ -214,6 +214,9 @@ CONF_FLOOR_COVERING: Final = "covering"
 CONF_FLOOR_SCREED: Final = "screed"  # mm
 CONF_FLOOR_ACTUATOR: Final = "actuator"  # switch: HA does the SlowPWM
 CONF_FLOOR_DUTY: Final = "duty_entity"  # number in %: the ESP does the timing
+# What the valve really gets (sensor in % or an on/off relay state): the ESP's
+# own controller may drive it while the room is in shadow mode.
+CONF_FLOOR_DUTY_STATE: Final = "duty_state"
 CONF_FLOOR_FLOW: Final = "flow_temperature"
 CONF_FLOOR_RETURN: Final = "return_temperature"
 CONF_FLOOR_COOLING: Final = "cooling"
