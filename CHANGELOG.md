@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0-beta.4
+
+- **Bericht: Split-Wärme in den Nachbarräumen:** Heizt ein Split durch offene Türen Nachbarräume mit, zählte der Bericht *Nach Raum* seine ganze Wärme (und seinen Strom) im eigenen Raum; ein Bad, das fast nur vom Split im Gang warm wird, stand mit 0 kWh da. Jetzt wird die Wärme nach der Reichweite verteilt, mit der auch der Raum seine „Wärme vom Nachbarn“ anzeigt: der eigene Raum zählt 1, jeder Nachbarraum seinen Reichweite-Anteil (z. B. 0,5 → bei 1,5 kW bleiben 1 kW im Gang, 0,5 kW im Bad). Gilt ab jetzt; bereits gebuchte Tage bleiben, wie sie sind.
+- **Bericht: kleine Mengen mit Nachkommastelle:** Unter 10 kWh zeigt die Tabelle eine Nachkommastelle, damit 0,4 kWh nicht als „0 kWh“ erscheint.
+
 ## 0.8.0-beta.3
 
 - **Lüften in unbeheizten Räumen:** Ein Raum ohne Wärmequelle (Garage, Schuppen, Keller ohne Heizung) gilt nie mehr als „zu kalt zum Lüften“. Bisher blockierte die Feuchte-Lüftung unter Sollwert − 1 K; der kleinste Sollwert ist 5 °C, eine winterliche Garage bei 3 °C wurde also nie entfeuchtet, obwohl die kalte Außenluft absolut viel trockener war. Räume mit Heizung verhalten sich wie bisher.

@@ -2262,6 +2262,13 @@ class ClimateMeshHub:
                 "heater": (s.heater_power, None),
                 "fuel": (s.fuel_heater_power, None),
             }
+        # A split's heat counts where it arrives (the same reach as the
+        # rooms' "neighbour" heat), not all in the split's own room.
+        reach: dict[str, dict[str, float]] = {}
+        for flow in self.flows:
+            if flow.get("mode") == "heat":
+                reach.setdefault(flow["source"], {})[flow["to"]] = flow["share"]
+        ldg.spread_split(rooms, reach)
         local = dt_util.as_local(now)
         hour_before = book.get("last")
         ldg.add(

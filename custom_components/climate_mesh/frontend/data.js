@@ -163,7 +163,8 @@ export class DataView extends SettingsView {
       return this.card("cash-multiple", t.rp_title, body);
     }
     const eur = (v) => fmt(v, 2, " €");
-    const kwh = (v) => fmt(v, 0, " kWh");
+    // Small amounts with a decimal, so 0.4 kWh does not read as nothing.
+    const kwh = (v) => fmt(v, Math.abs(v) < 10 ? 1 : 0, " kWh");
     body.push(h("div", { class: "hy-verdict" },
       h("span", { class: "pill" }, `${fmt(r.days, 0)} ${t.rp_days}`),
       h("span", {}, t.rp_total(kwh(r.heat), eur(r.cost)))));

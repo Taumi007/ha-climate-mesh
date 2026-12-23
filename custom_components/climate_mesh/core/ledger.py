@@ -83,6 +83,38 @@ def add(
     _prune(days, day)
 
 
+def spread_split(
+    rooms: dict[str, dict[str, tuple[float | None, float | None]]],
+    reach: dict[str, dict[str, float]],
+) -> None:
+    """Book a split's heat in the rooms it warms, not only in its own room.
+
+    ``reach``: owner room id -> neighbour room id -> share of the split's
+    output reaching it (core/graph.py ``reach``). The shares are weights, not
+    fractions of the output (the best path of each room, so they can add up
+    to more than one): the owner weighs 1, every neighbour its share, and
+    heat and electricity are divided in that proportion.
+    """
+    moves: list[tuple[str, float, float | None]] = []
+    for owner, targets in reach.items():
+        heat_w, elec_w = rooms.get(owner, {}).get("split", (None, None))
+        targets = {r: s for r, s in targets.items() if r != owner and r in rooms and s > 0}
+        if not heat_w or heat_w <= 0 or not targets:
+            continue
+        total = 1.0 + sum(targets.values())
+        rooms[owner]["split"] = (heat_w / total, elec_w / total if elec_w else elec_w)
+        for room_id, share in targets.items():
+            moves.append(
+                (room_id, heat_w * share / total, elec_w * share / total if elec_w else None)
+            )
+    for room_id, heat, elec in moves:
+        old_heat, old_elec = rooms[room_id].get("split", (None, None))
+        rooms[room_id]["split"] = (
+            (old_heat if old_heat and old_heat > 0 else 0.0) + heat,
+            (old_elec or 0.0) + elec if elec is not None or old_elec else None,
+        )
+
+
 def _prune(days: dict, today: str) -> None:
     if len(days) <= KEEP_DAYS:
         return

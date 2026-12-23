@@ -57,3 +57,27 @@ def test_periods_and_due_once():
     assert ldg.due(st, today, "off") is None
     st["days"]["2026-12-05"] = {}
     assert ldg.due(st, date(2027, 1, 1), "monthly") == "month:2026-12"
+
+
+def test_split_heat_is_spread_over_the_rooms_it_reaches():
+    rooms = {
+        "hall": {"split": (1500.0, 500.0), "radiator": (0.0, None)},
+        "bath": {"split": (None, None), "radiator": (100.0, None)},
+        "far": {"radiator": (50.0, None)},
+    }
+    ldg.spread_split(rooms, {"hall": {"bath": 0.5, "gone": 0.9, "far": 0.0}})
+    assert rooms["hall"]["split"] == (1000.0, 1000.0 / 3)
+    assert rooms["bath"]["split"] == (500.0, 500.0 / 3)
+    assert rooms["bath"]["radiator"] == (100.0, None)
+    assert "split" not in rooms["far"]
+
+
+def test_split_spread_adds_to_a_rooms_own_split_and_skips_idle_ones():
+    rooms = {"a": {"split": (1000.0, 300.0)}, "b": {"split": (200.0, 100.0)}}
+    ldg.spread_split(rooms, {"a": {"b": 1.0}, "b": {"a": 0.5}})
+    # Each split is divided on its own power, then the moves are added.
+    assert rooms["a"]["split"][0] == 500.0 + 200.0 * 0.5 / 1.5
+    assert rooms["b"]["split"][0] == 200.0 / 1.5 + 500.0
+    rooms = {"a": {"split": (0.0, 0.0)}, "b": {}}
+    ldg.spread_split(rooms, {"a": {"b": 1.0}})
+    assert rooms == {"a": {"split": (0.0, 0.0)}, "b": {}}
