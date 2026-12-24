@@ -310,10 +310,20 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-op { stroke: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); stroke-width: 2; }
 .pl-op.window { fill: #4b9ccc; }
 .pl-furn { pointer-events: none; }
-.pl-furn rect, .pl-furn circle, .pl-furn ellipse { fill: color-mix(in oklab, var(--cm-card) 72%, transparent); stroke: color-mix(in oklab, var(--cm-text) 55%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pl-furn rect, .pl-furn circle, .pl-furn ellipse, .pl-furn path { fill: color-mix(in oklab, var(--cm-card) 72%, transparent); stroke: color-mix(in oklab, var(--cm-text) 55%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .pl-furn line { stroke: color-mix(in oklab, var(--cm-text) 45%, transparent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.pl-furn.kitchen_wall rect { fill: none; }
-.pl-furn.on rect, .pl-furn.on circle, .pl-furn.on ellipse { stroke: var(--primary-color); stroke-width: 2.5; }
+.pl-furn.kitchen_wall rect, .pl-furn.kitchen_wall_corner path, .pl-furn.boiler rect, .pl-furn.rug rect { fill: none; }
+.pl-furn.stairs path { fill: color-mix(in oklab, var(--cm-card) 60%, var(--cm-text) 10%); }
+.pl-furn.stairs path.open { fill: color-mix(in oklab, var(--cm-card) 80%, transparent); }
+.pl-furn.stairs path.under { stroke-dasharray: 6 4; }
+.pl-furn.stairs line.rail { stroke: var(--cm-text); stroke-width: 3; }
+.pl-furn.stairs .walk { fill: none; stroke: var(--primary-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pl-furn.stairs circle.walk-start { fill: var(--primary-color); stroke: none; }
+.le-part { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--cm-div); border-radius: 12px; }
+.le-part .le-row .le-val { flex: 1; min-width: 90px; }
+.le-part select.le-select { min-height: 44px; }
+.pl-furn rect.solid { fill: color-mix(in oklab, var(--cm-text) 70%, transparent); }
+.pl-furn.on rect, .pl-furn.on circle, .pl-furn.on ellipse, .pl-furn.on path { stroke: var(--primary-color); stroke-width: 2.5; }
 .le-furn-type { max-width: 200px; }
 .le-under { pointer-events: none; }
 .le-calib { fill: var(--accent-color, #ff9800); stroke: var(--accent-color, #ff9800); stroke-width: 3; vector-effect: non-scaling-stroke; }
@@ -371,17 +381,19 @@ main { flex: 1; min-height: 0; position: relative; }
 .le-list .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .le-item { min-height: 44px; }
 .le-item.sure { border-color: var(--cm-ok); }
-.le-work { display: flex; gap: 16px; align-items: flex-start; }
-.le-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.le-sheet { width: 360px; flex: none; position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;
+/* Wide: the sheet has a column of its own that is always there, so the
+   drawing never moves when one opens or closes. Narrower: a bottom sheet. */
+.le-work { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.le-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.le-sheet { position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px;
   background: var(--cm-card); border: 1px solid var(--cm-div); border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,.14); max-height: calc(100vh - 140px); overflow: auto; }
+.le-sheet.le-idle { box-shadow: none; border-style: dashed; background: transparent; flex-direction: row; align-items: center; gap: 10px; }
 .le-sheet .le-row .segment { min-width: 100%; }
-/* Narrower (iPad upright): the sheet sits at the bottom like a sheet. */
 @media (max-width: 1099px) {
-  .le-work { flex-direction: column; align-items: stretch; }
-  .le-work.editing .le-view .pl-svg { max-height: 42vh; }
-  .le-sheet { width: auto; position: sticky; top: auto; bottom: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18);
-    padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 55vh; }
+  .le-work { display: block; }
+  .le-sheet { position: fixed; left: 0; right: 0; top: auto; bottom: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18);
+    padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 55vh; z-index: 6; }
+  .le-sheet.le-idle { display: none; }
   .le-sheet .le-row .segment { min-width: 260px; }
 }
 .le-sh-head { display: flex; align-items: center; gap: 8px; font-size: 1.05em; }

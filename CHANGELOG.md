@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.8.0-beta.10
+
+- **Treppe aus Abschnitten.** Eine Treppe besteht jetzt aus Läufen und Podesten, die du frei kombinierst. Für jeden Abschnitt stellst du ein:
+  - Richtung in Grad (0° = nach oben/Norden, 90° = Osten; dafür gibt es auch Pfeiltasten), Länge, Breite und einen seitlichen Versatz.
+  - Optional eine eigene Startposition. Ohne eigene Startposition schließt der Abschnitt an den vorigen an. Nach einem Podest beginnt er an der Seite, in die er weiterläuft.
+  - Bei Podesten die Höhe. Die Läufe dazwischen teilen sich die restliche Höhe nach ihrer Länge.
+  - Geländer links, rechts, beidseitig oder keins.
+  - Unterhalb offen oder geschlossen: offene Stufen mit Wangen oder ein massiver Unterbau.
+  - Oberhalb offen oder geschlossen: Über offenen Abschnitten bekommt die Decke im 3D ein Treppenloch.
+  - Vorlagen: gerade, L mit Podest links oder rechts, U mit Podest. Die Gesamthöhe ergibt sich aus der Etage (Raumhöhe plus Decke) und lässt sich überschreiben.
+  - Im Plan zeigt die Treppe Stufen, die Lauflinie mit Pfeil und das Geländer. Im 3D steigt sie Stufe für Stufe bis zur nächsten Etage. *Drehen* (R) dreht die ganze Treppe.
+- **Mehr Möbel:**
+  - Eckbank, Küchen-Eckschrank und Eck-Hängeschrank, alle L-förmig und mit *Spiegeln* auf die andere Seite.
+  - Geschirrspüler, Backofen-Hochschrank, Kommode mit Laden, Nachttisch, TV-Board und Fernseher, Couchtisch, Sitzbank, Klavier, Pflanze und Teppich.
+  - Kaminofen, Wäschetrockner, Therme/Boiler, Werkbank und Auto.
+  - Bei L-förmigen Möbeln zählt für die Fußbodenheizung nur die Fläche der beiden Schenkel.
+- **Bauteil-Katalog nach Baujahr.** Beim Anlegen eines Bauteils gibt es jetzt rund 50 typische Konstruktionen aus Österreich und Deutschland. Angezeigt werden nur die, die zur gewählten Bauteilart passen.
+  - Außenwände von Bruchstein und Vollziegel (vor 1900 bis 1960) über Bims, Hohlziegel und Beton-Hohlstein (1950er/60er) bis zu Wärmedämmziegel, Porenbeton, Vollwärmeschutz 6–30 cm, Holzriegel und Passivhaus.
+  - Kellerwände, Innenwände, oberste Decken, Steil- und Flachdächer sowie Kellerdecken und Bodenplatten.
+  - Fenster vom Einfach- und Kastenfenster über Isolierglas der 1970er/80er und Wärmeschutzglas bis zu 3-fach-Verglasung, Passivhausfenstern und Dachfenstern.
+  - Haus- und Balkontüren nach Jahrzehnt.
+  - Neue Materialien dafür: Naturstein, Bims, Beton-Hohlstein, porosierter Hochlochziegel, Wärmedämmziegel, gefüllter Ziegel, Porenbeton, Kalksandstein, Holzständer mit Dämmung, PUR/PIR und Lehm.
+  - Die Werte sind typische Startwerte. Die Dicken passt du an dein Haus an.
+- **3D verschieben:** Mit der rechten oder mittleren Maustaste oder mit Shift+Ziehen verschiebst du die Ansicht. Mit zwei Fingern verschiebst und zoomst du gleichzeitig. Ein Doppelklick zentriert wieder.
+- **Plan-Editor springt nicht mehr:** Auf breiten Bildschirmen hat das Seitenblatt eine feste Spalte. Der Plan behält Größe und Lage, wenn ein Blatt auf- oder zugeht. Auf dem Handy bleibt es ein Blatt am unteren Rand.
+
 ## 0.8.0-beta.9
 
 - **Bauplan als Vorlage im Plan-Editor:** Unter *Bauplan* lädst du ein Bild des Plans hoch (PNG, JPEG oder WebP; ein PDF vorher als Bild speichern). Es liegt halb durchsichtig über der Zeichnung, damit du Räume, Fenster und Möbel nachzeichnen kannst.

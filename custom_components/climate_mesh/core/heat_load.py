@@ -62,6 +62,18 @@ MATERIALS: dict[str, dict[str, float]] = {
     "xps": {"lambda": 0.035},
     "wood_fibre": {"lambda": 0.045},
     "air_layer": {"r": 0.17},
+    # Older and newer masonry and insulation for the templates by decade.
+    "natural_stone": {"lambda": 1.70},
+    "pumice_block": {"lambda": 0.40},
+    "concrete_block": {"lambda": 0.90},
+    "brick_porous_1980": {"lambda": 0.25},
+    "brick_insulating_1990": {"lambda": 0.20},
+    "brick_filled": {"lambda": 0.08},
+    "aerated_concrete": {"lambda": 0.12},
+    "sand_lime": {"lambda": 0.99},
+    "timber_frame_wool": {"lambda": 0.050},
+    "pur": {"lambda": 0.025},
+    "clay": {"lambda": 0.90},
     "custom": {},
 }
 
@@ -106,7 +118,7 @@ TEMPLATES: dict[str, dict[str, Any]] = {
     "window_double_glazing": {"kind": "window", "u": 1.3, "g": 0.6, "layers": []},
     "door_wood_old": {"kind": "door", "u": 3.0, "layers": []},
     # Wooden balcony door with coupled sashes, like the windows of the time.
-    "balcony_door_wood_1960": {"kind": "door", "u": 2.9, "layers": []},
+    "balcony_door_wood_1960": {"kind": "door", "u": 2.9, "glazed": True, "g": 0.75, "layers": []},
     # Uninsulated glass blocks, set like a window (DIN 4108-4: about 3.5).
     "glass_block": {"kind": "window", "u": 3.5, "g": 0.5, "layers": []},
     "slab_concrete": {
@@ -116,6 +128,317 @@ TEMPLATES: dict[str, dict[str, Any]] = {
             {"material": "concrete", "d": 160},
         ],
     },
+    # By decade (typical for Austria and Germany; adapt the thicknesses).
+    "wall_pre1900_stone": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "natural_stone", "d": 600},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1900_solid_brick_45": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_solid", "d": 450},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1950_solid_brick_38": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_solid", "d": 380},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1950_pumice_30": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "pumice_block", "d": 300},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1960_hollow_brick_30": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 300},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1960_concrete_block_25": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete_block", "d": 250},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1970_concrete_wwb": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete", "d": 200},
+            {"material": "wood_wool_board", "d": 50},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1970_timber_prefab": {
+        "kind": "wall",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 80},
+            {"material": "wood", "d": 19},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1980_porous_brick_38": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_porous_1980", "d": 380},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1980_brick_eps_6": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 250},
+            {"material": "eps", "d": 60},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_1990_insulating_brick_38": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_insulating_1990", "d": 380},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2000_aerated_365": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "aerated_concrete", "d": 365},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2000_brick_eps_12": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 250},
+            {"material": "eps", "d": 120},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2010_brick_eps_16": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_insulating", "d": 250},
+            {"material": "eps", "d": 160},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2010_sand_lime_eps_20": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "sand_lime", "d": 175},
+            {"material": "eps", "d": 200},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2010_timber_frame_24": {
+        "kind": "wall",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 240},
+            {"material": "wood_fibre", "d": 60},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_2015_filled_brick_50": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_filled", "d": 500},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_passive_brick_eps_30": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_hollow_old", "d": 250},
+            {"material": "eps", "d": 300},
+            {"material": "plaster_outside", "d": 20},
+        ],
+    },
+    "wall_basement_concrete": {
+        "kind": "wall",
+        "layers": [{"material": "plaster_inside", "d": 15}, {"material": "concrete", "d": 300}],
+    },
+    "wall_basement_concrete_xps": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete", "d": 250},
+            {"material": "xps", "d": 120},
+        ],
+    },
+    "int_wall_solid_brick_25": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "brick_solid", "d": 250},
+            {"material": "plaster_inside", "d": 15},
+        ],
+    },
+    "int_wall_drywall": {
+        "kind": "wall",
+        "layers": [
+            {"material": "gypsum_board", "d": 25},
+            {"material": "mineral_wool", "d": 50},
+            {"material": "gypsum_board", "d": 25},
+        ],
+    },
+    "int_wall_timber_clay": {
+        "kind": "wall",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "wood", "d": 20},
+            {"material": "clay", "d": 120},
+            {"material": "plaster_inside", "d": 15},
+        ],
+    },
+    "ceiling_1970_concrete_attic": {
+        "kind": "ceiling",
+        "layers": [
+            {"material": "concrete", "d": 160},
+            {"material": "eps", "d": 50},
+            {"material": "screed", "d": 40},
+        ],
+    },
+    "ceiling_attic_wool_20": {
+        "kind": "ceiling",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete", "d": 160},
+            {"material": "mineral_wool", "d": 200},
+        ],
+    },
+    "ceiling_timber_joist_wool": {
+        "kind": "ceiling",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 200},
+            {"material": "wood", "d": 24},
+        ],
+    },
+    "roof_1960_uninsulated": {
+        "kind": "roof",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "wood", "d": 24},
+            {"material": "air_layer", "d": 30},
+        ],
+    },
+    "roof_1980_wool_10": {
+        "kind": "roof",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 100},
+            {"material": "wood", "d": 24},
+        ],
+    },
+    "roof_2000_wool_18": {
+        "kind": "roof",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 180},
+            {"material": "wood_fibre", "d": 22},
+        ],
+    },
+    "roof_2015_wool_28": {
+        "kind": "roof",
+        "layers": [
+            {"material": "gypsum_board", "d": 13},
+            {"material": "timber_frame_wool", "d": 240},
+            {"material": "wood_fibre", "d": 60},
+        ],
+    },
+    "roof_flat_1970": {
+        "kind": "roof",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete", "d": 180},
+            {"material": "eps", "d": 50},
+        ],
+    },
+    "roof_flat_2010": {
+        "kind": "roof",
+        "layers": [
+            {"material": "plaster_inside", "d": 15},
+            {"material": "concrete", "d": 200},
+            {"material": "pur", "d": 200},
+        ],
+    },
+    "floor_basement_1980_eps_3": {
+        "kind": "floor",
+        "layers": [
+            {"material": "screed", "d": 50},
+            {"material": "eps", "d": 30},
+            {"material": "concrete", "d": 160},
+        ],
+    },
+    "floor_basement_insulated_10": {
+        "kind": "floor",
+        "layers": [
+            {"material": "screed", "d": 60},
+            {"material": "eps", "d": 100},
+            {"material": "concrete", "d": 180},
+        ],
+    },
+    "floor_slab_2010_xps": {
+        "kind": "floor",
+        "layers": [
+            {"material": "screed", "d": 60},
+            {"material": "eps", "d": 60},
+            {"material": "concrete", "d": 250},
+            {"material": "xps", "d": 140},
+        ],
+    },
+    "floor_timber_old": {
+        "kind": "floor",
+        "layers": [
+            {"material": "wood", "d": 24},
+            {"material": "air_layer", "d": 30},
+            {"material": "fill", "d": 100},
+        ],
+    },
+    "window_single_wood": {"kind": "window", "u": 5.0, "g": 0.85, "layers": []},
+    "window_box_wood": {"kind": "window", "u": 2.5, "g": 0.75, "layers": []},
+    "window_1970_insulating_glass": {"kind": "window", "u": 3.0, "g": 0.76, "layers": []},
+    "window_1980_pvc": {"kind": "window", "u": 2.7, "g": 0.75, "layers": []},
+    "window_1995_low_e": {"kind": "window", "u": 1.6, "g": 0.63, "layers": []},
+    "window_2010_triple": {"kind": "window", "u": 0.9, "g": 0.52, "layers": []},
+    "window_passive": {"kind": "window", "u": 0.7, "g": 0.5, "layers": []},
+    "roof_window_1985": {"kind": "window", "u": 2.8, "g": 0.7, "layers": []},
+    "roof_window_2010": {"kind": "window", "u": 1.3, "g": 0.55, "layers": []},
+    "door_1980_entrance": {"kind": "door", "u": 2.5, "glazed": False, "layers": []},
+    "door_2000_entrance": {"kind": "door", "u": 1.6, "glazed": False, "layers": []},
+    "door_2015_entrance": {"kind": "door", "u": 1.1, "glazed": False, "layers": []},
+    "balcony_door_1980_pvc": {"kind": "door", "u": 2.8, "glazed": True, "g": 0.75, "layers": []},
+    "balcony_door_2000": {"kind": "door", "u": 1.5, "glazed": True, "g": 0.62, "layers": []},
+    "balcony_door_2010_triple": {"kind": "door", "u": 1.0, "glazed": True, "g": 0.52, "layers": []},
+    "door_inner_wood": {"kind": "door", "u": 2.0, "glazed": False, "layers": []},
 }
 
 MAX_CONSTRUCTIONS = 64

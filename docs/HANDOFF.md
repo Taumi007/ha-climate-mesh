@@ -567,6 +567,13 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   Schalter „Decken“; Türen mit `glazed` (oder passendem Namen) sind Glas
   und zählen für die Sonne (`core/solar.glazed`).
 
+### beta.10: Treppen aus Abschnitten, mehr Möbel, Bauteil-Katalog
+
+- Eine Treppe ist ein Möbelstück `type: "stairs"` mit `parts`, einer Liste aus `flight`- und `landing`-Abschnitten. Die Felder sind `dir`, `len`, `width`, `z`, `side`, `sx`/`sy` (relativ zu x/y des Stücks), `rail`, `below` und `above`. `frontend/furniture.js` legt die Abschnitte mit `stairLayout`, `fitStairs`, `stairPreset`, `stairsTurned`, `stairSolids` und `stairHoles` aus. `core/furniture.py::_parse_parts` prüft sie. Eine alte Treppe ohne `parts` bleibt ein gerader Lauf.
+- L-förmige Möbel haben `arm` in KINDS und optional `flip`. Die Fläche liefert `footprint()`, im Python- und im JS-Code.
+- `TEMPLATES` in `core/heat_load.py` enthält den Katalog nach Jahrzehnt. Die Labels stehen in `i18n.js` unter `hl_tpl`, die Materialien unter `hl_mat`.
+- Das Seitenblatt des Plan-Editors hat auf breiten Bildschirmen eine feste Grid-Spalte. `drawing()` zieht diese Spalte immer ab, deshalb hängt der Maßstab nicht mehr davon ab, ob ein Blatt offen ist.
+
 ## Fahrplan (Rest)
 
 Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.

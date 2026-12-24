@@ -6,7 +6,7 @@
 import { h, icon } from "./util.js";
 import { BIG, areaOf, bbox, centreOf, coord, gapOf, hostRect, model, patch, plan, span } from "./layout-edit.js";
 import { openings } from "./plan.js";
-import { GROUPS, KINDS, TOUCH, backOf, inPiece, moved as movedPiece, placeAt, rectAt, rotated, symbol } from "./furniture.js";
+import { GROUPS, KINDS, TOUCH, backOf, fitStairs, footprint, inPiece, moved as movedPiece, partsOf, placeAt, rectAt, rotated, stairLayout, stairPreset, symbol } from "./furniture.js";
 import { DEFAULT_SIZE, FINE, GRID, atFromGap, beyond, edgeAt, hasLooseWalls, newId, ownerAt, placeOpening, rectOf, snap, snapPoint, usualConstruction, wallOn } from "./plan-tools.js";
 
 const TOOLS = [["select", "cursor-default"], ["room", "vector-square-plus"], ["window", "window-closed-variant"], ["door", "door"], ["furniture", "sofa-outline"]];
@@ -228,7 +228,8 @@ export class PlanEditor {
         h("div", { class: "le-main" },
           h("div", { class: "pl-view le-view" }, this.drawing(m, oi, res)),
           oi >= 0 ? this.dimList(m, oi) : h("p", { class: "empty" }, t.le_pick)),
-        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : this.piece !== null ? this.pieceSheet(m) : this.under ? this.underSheet(m) : null),
+        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : this.piece !== null ? this.pieceSheet(m) : this.under ? this.underSheet(m)
+          : h("div", { class: "le-sheet le-idle" }, icon("gesture-tap"), h("span", { class: "muted" }, t.le_idle))),
     );
     this.keys();
     return out;
@@ -250,9 +251,10 @@ export class PlanEditor {
     this.baseVb = [b[0] - pad, b[1] - pad, b[2] + 2 * pad, b[3] + 2 * pad];
     this.viewKey = key;
     // Metres per screen pixel, guessed from the window (fixed after layout).
-    const wide = window.innerWidth >= 1100;
-    const availW = Math.max(300, window.innerWidth - 370 - (wide && this.edit ? 376 : 0));
-    const availH = Math.max(240, window.innerHeight * (this.edit && !wide ? 0.42 : 0.62));
+    // The sheet has its own column on wide screens (see style.js), so the
+    // drawing keeps its size whether a sheet is open or not.
+    const availW = Math.max(300, window.innerWidth - 370 - (window.innerWidth >= 1100 ? 376 : 0));
+    const availH = Math.max(240, window.innerHeight * 0.62);
     this.mpp = 1 / Math.min(availW / vb[2], availH / vb[3]);
     const root = svg("svg", { class: `pl-svg le-svg tool-${this.tool}`, viewBox: vb.map((v) => v * S).join(" "), role: "img" });
     this.root = root;
@@ -1107,27 +1109,114 @@ export class PlanEditor {
     const gap = q ? { N: p.y - q[1], S: q[1] + q[3] - p.y - p.d, W: p.x - q[0], E: q[0] + q[2] - p.x - p.w }[back] : 99;
     const notes = [];
     if (k.rsi >= 0.5 && gap <= TOUCH) notes.push(t.fu_wall_note(this.hl.fmt(k.rsi, 2)));
-    const cover = { wardrobe: 1, built_in: 1, sideboard: 1, kitchen_base: 1, kitchen_tall: 1, fridge: 1, stove: 1, sink: 1, bath: 1, shower: 1, washer: 1, sofa: 0.3, bed: 0.5 }[p.type] ?? 0;
-    if (cover) notes.push(t.fu_floor_note(this.hl.fmt(p.w * p.d * cover, 1)));
+    const cover = k.cover ?? 0;
+    if (cover) notes.push(t.fu_floor_note(this.hl.fmt(footprint(p) * cover, 1)));
     return h("div", { class: "le-sheet" },
       h("div", { class: "le-sh-head" }, icon(k.icon), h("b", { class: "grow" }, t.fu_types[p.type]), h("button", { class: "icon-btn", title: t.le_close, onclick: close }, icon("close"))),
       h("select", { class: "text le-select", onchange: (ev) => {
         const kind = KINDS[ev.target.value];
         const [w, d] = p.rot % 180 === 0 ? [kind.w, kind.d] : [kind.d, kind.w];
-        const { h: _h, ...rest } = p;
+        const { h: _h, flip: _f, ...rest } = p;
         this.savePiece(m, { ...rest, type: ev.target.value, w, d, x: p.x + (p.w - w) / 2, y: p.y + (p.d - d) / 2 });
       } }, GROUPS.map((g, i) => h("optgroup", { label: t.fu_groups[i] }, g.map((x) => h("option", { value: x, selected: x === p.type }, t.fu_types[x]))))),
-      h("div", { class: "le-row" }, field("len", t.fu_length, len), field("dep", t.le_depth, dep)),
-      p.type === "stairs" ? null : h("div", { class: "le-row" }, field("h", t.le_height, p.h ?? k.h)),
-      h("div", { class: "hint" }, t.fu_facing(t.pl_sides[{ 0: "S", 90: "W", 180: "N", 270: "E" }[p.rot]])),
+      ...(p.type === "stairs" ? this.stairRows(m, p) : [
+        h("div", { class: "le-row" }, field("len", t.fu_length, len), field("dep", t.le_depth, dep)),
+        h("div", { class: "le-row" }, field("h", t.le_height, p.h ?? k.h)),
+        h("div", { class: "hint" }, t.fu_facing(t.pl_sides[{ 0: "S", 90: "W", 180: "N", 270: "E" }[p.rot]]))]),
       ...notes.map((n) => h("div", { class: "hint" }, icon("information-outline"), " ", n)),
       h("div", { class: "le-actions" },
         h("button", { class: "chip act le-del", onclick: () => this.removePiece(m) }, icon("delete-outline"), t.le_remove),
         h("button", { class: "chip act", onclick: () => this.savePiece(m, rotated(p, q)) }, icon("rotate-right"), t.fu_rotate),
+        k.arm ? h("button", { class: "chip act", onclick: () => {
+          const { flip: _f, ...rest } = p;
+          this.savePiece(m, p.flip ? rest : { ...rest, flip: true });
+        } }, icon("flip-horizontal"), t.fu_flip) : null,
         h("button", { class: "chip act", onclick: () => {
           const copy = movedPiece(p, p.rot % 180 === 0 ? p.w : 0, p.rot % 180 === 0 ? 0 : p.d, null, 0.01);
           this.savePiece(m, copy, this.furniture(m).length);
         } }, icon("content-copy"), t.fu_copy)));
+  }
+
+  // ── Stairs from flights and landings ─────────────────────────────────
+  // The height the stairs on this floor climb (to the floor above).
+  stairRise(m, p) {
+    if (p.h) return p.h;
+    const floors = this.floors();
+    const i = floors.findIndex((f) => f.id === m.floor);
+    const rooms = Object.values(this.hl.data?.rooms ?? {}).filter((r) => r?.layout?.floor === m.floor);
+    const hs = rooms.map((r) => r.height || 2.5);
+    const room = hs.length ? Math.max(...hs) : floors[i]?.height ?? 2.5;
+    return Math.round((room + (i < floors.length - 1 ? 0.25 : 0)) * 100) / 100;
+  }
+
+  stairRows(m, p) {
+    const t = this.t;
+    const rise = this.stairRise(m, p);
+    const parts = partsOf(p);
+    const lay = stairLayout(p, rise);
+    const save = (next) => this.savePiece(m, fitStairs({ ...p, ...next }));
+    const setPart = (i, patch) => save({ parts: parts.map((s, j) => {
+      if (j !== i) return { ...s };
+      const out = { ...s, ...patch };
+      for (const [key, v] of Object.entries(patch)) if (v === undefined) delete out[key];
+      return out;
+    }) });
+    const num = (value, ok, set, unit = "m", placeholder = "") => h("span", { class: "num" }, h("input", {
+      class: "text le-input", type: "text", inputmode: "decimal", autocomplete: "off", placeholder,
+      value: value === undefined || value === null ? "" : this.hl.fmt(value, unit === "°" ? 0 : 2),
+      onchange: (ev) => {
+        if (ev.target.value.trim() === "") return set(undefined);
+        const v = parse(ev.target.value);
+        if (v !== null && ok(v)) set(v);
+      } }), h("span", { class: "muted" }, unit));
+    const val = (label, input) => h("label", { class: "le-val" }, h("span", { class: "muted small" }, label), input);
+    const pick = (value, options, set) => h("select", { class: "text le-select", onchange: (ev) => set(ev.target.value) },
+      Object.entries(options).map(([k, label]) => h("option", { value: k, selected: k === value }, label)));
+    const centre = [p.x + p.w / 2, p.y + p.d / 2];
+    const width = parts[0]?.width ?? 1;
+    const preset = (kind) => {
+      const next = stairPreset(kind, [0, 0], width, rise);
+      this.savePiece(m, { ...next, x: Math.round((centre[0] - next.w / 2) * 100) / 100, y: Math.round((centre[1] - next.d / 2) * 100) / 100, ...(p.h ? { h: p.h } : {}) });
+    };
+    const rows = [
+      h("div", { class: "hint" }, t.sr_hint),
+      h("div", { class: "chips" }, Object.entries(t.sr_presets).map(([kind, label]) =>
+        h("button", { class: "chip", onclick: () => preset(kind) }, label))),
+      h("div", { class: "le-row" }, val(t.sr_rise, num(p.h, (v) => v >= 0.2 && v <= 5, (v) => save({ h: v }), "m", this.hl.fmt(rise, 2)))),
+    ];
+    lay.forEach((s, i) => {
+      const landing = s.kind === "landing";
+      const own = parts[i].sx !== undefined;
+      rows.push(h("div", { class: "le-part" },
+        h("div", { class: "le-sh-head" }, h("b", { class: "grow" }, `${i + 1} · ${t.sr_kinds[s.kind]}`),
+          h("span", { class: "muted small" }, landing ? `${this.hl.fmt(s.z0, 2)} m` : `${this.hl.fmt(s.z0, 2)} → ${this.hl.fmt(s.z1, 2)} m · ${Math.max(1, Math.round(Math.abs(s.z1 - s.z0) / 0.18))} ${t.sr_steps}`),
+          parts.length > 1 ? h("button", { class: "icon-btn", title: t.le_remove, onclick: () => save({ parts: parts.filter((_, j) => j !== i).map((x, j) => (j === 0 && x.sx === undefined ? { ...x, sx: lay[i === 0 ? 1 : 0].start[0], sy: lay[i === 0 ? 1 : 0].start[1] } : x)) }) }, icon("delete-outline")) : null),
+        h("div", { class: "le-row" },
+          val(t.sr_kind, pick(s.kind, t.sr_kinds, (v) => setPart(i, { kind: v, ...(v === "landing" ? { len: s.width } : { z: undefined }) }))),
+          val(t.sr_dir, num(s.dir, (v) => v >= -360 && v <= 360, (v) => setPart(i, { dir: ((v % 360) + 360) % 360 }), "°"))),
+        h("div", { class: "chips" }, [[0, "↑"], [90, "→"], [180, "↓"], [270, "←"]].map(([d, a]) =>
+          h("button", { class: `chip${s.dir === d ? " on" : ""}`, title: `${d}°`, onclick: () => setPart(i, { dir: d }) }, a))),
+        h("div", { class: "le-row" },
+          val(t.fu_length, num(s.len, (v) => v >= 0.2 && v <= 12, (v) => setPart(i, { len: v }))),
+          val(t.sr_width, num(s.width, (v) => v >= 0.4 && v <= 6, (v) => setPart(i, { width: v })))),
+        h("div", { class: "le-row" },
+          landing ? val(t.sr_landing_z, num(parts[i].z, (v) => v >= 0 && v <= 8, (v) => setPart(i, { z: v }), "m", this.hl.fmt(s.z0, 2))) : null,
+          val(t.sr_side, num(parts[i].side, (v) => v >= -6 && v <= 6, (v) => setPart(i, { side: v || undefined }), "m", "0"))),
+        h("div", { class: "le-row" },
+          val(t.sr_start_x, num(own ? p.x + parts[i].sx : undefined, (v) => Math.abs(v) < 200, (v) => setPart(i, v === undefined ? { sx: undefined, sy: undefined } : { sx: v - p.x, sy: parts[i].sy ?? s.start[1] - (parts[i].side ?? 0) * s.r[1] }), "m", this.hl.fmt(p.x + s.start[0], 2))),
+          val(t.sr_start_y, num(own ? p.y + parts[i].sy : undefined, (v) => Math.abs(v) < 200, (v) => setPart(i, v === undefined ? { sx: undefined, sy: undefined } : { sy: v - p.y, sx: parts[i].sx ?? s.start[0] - (parts[i].side ?? 0) * s.r[0] }), "m", this.hl.fmt(p.y + s.start[1], 2)))),
+        h("div", { class: "le-row" },
+          val(t.sr_rail, pick(s.rail ?? "none", t.sr_rails, (v) => setPart(i, { rail: v }))),
+          val(t.sr_below, pick(s.below ?? "closed", t.sr_open, (v) => setPart(i, { below: v }))),
+          val(t.sr_above, pick(s.above ?? "open", t.sr_open, (v) => setPart(i, { above: v }))))));
+    });
+    const last = parts[parts.length - 1] ?? { dir: 0, width: 1 };
+    const add = (kind) => save({ parts: [...parts.map((x, j) => (j === 0 && x.sx === undefined ? { ...x, sx: lay[0].start[0], sy: lay[0].start[1] } : { ...x })),
+      { kind, dir: last.dir ?? 0, len: kind === "landing" ? last.width ?? 1 : 1.5, width: last.width ?? 1, rail: last.rail ?? "none", below: last.below ?? "closed", above: last.above ?? "open" }] });
+    rows.push(h("div", { class: "le-actions" },
+      h("button", { class: "chip act", onclick: () => add("flight"), disabled: parts.length >= 12 }, icon("plus"), t.sr_add_flight),
+      h("button", { class: "chip act", onclick: () => add("landing"), disabled: parts.length >= 12 }, icon("plus"), t.sr_add_landing)));
+    return rows;
   }
 
   // ── Building plan under the drawing ───────────────────────────────────

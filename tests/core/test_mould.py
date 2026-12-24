@@ -181,6 +181,51 @@ def test_furniture_is_validated() -> None:
     assert house["floors"][0]["furniture"] == [
         {"type": "sofa", "x": 1.0, "y": 2.0, "w": 2.2, "d": 0.9, "rot": 0}
     ]
-    for bad in ({"type": "piano", "x": 0, "y": 0}, {"type": "sofa", "x": 0, "y": 0, "rot": 45}):
+    for bad in ({"type": "spaceship", "x": 0, "y": 0}, {"type": "sofa", "x": 0, "y": 0, "rot": 45}):
+        with pytest.raises(HeatLoadError):
+            parse_house({**base, "floors": [{"id": "eg", "furniture": [bad]}]})
+
+
+def test_stairs_from_parts_and_corner_pieces() -> None:
+    from custom_components.climate_mesh.core import furniture
+    from custom_components.climate_mesh.core.heat_load import HeatLoadError
+
+    plain = _house()
+    base = {k: plain[k] for k in ("constructions", "bridge")}
+    stairs = {
+        "type": "stairs",
+        "x": 1,
+        "y": 1,
+        "w": 3,
+        "d": 3,
+        "parts": [
+            {
+                "kind": "flight",
+                "dir": 0,
+                "len": 1.9,
+                "width": 1,
+                "sx": 0.5,
+                "sy": 3,
+                "rail": "right",
+            },
+            {"kind": "landing", "dir": 0, "len": 1, "width": 1, "z": 1.4, "below": "open"},
+            {"kind": "flight", "dir": -90, "len": 1.9, "width": 1, "above": "closed"},
+        ],
+    }
+    bench = {"type": "corner_bench", "x": 0, "y": 0, "flip": True}
+    house = parse_house({**base, "floors": [{"id": "eg", "furniture": [stairs, bench]}]})
+    parts = house["floors"][0]["furniture"][0]["parts"]
+    assert [p["dir"] for p in parts] == [0, 0, 270]
+    assert parts[1]["z"] == 1.4 and parts[1]["below"] == "open"
+    assert parts[0]["rail"] == "right" and parts[2]["above"] == "closed"
+    piece = house["floors"][0]["furniture"][1]
+    assert piece["flip"] is True
+    # Only the two arms of the L stand on the floor.
+    assert furniture.footprint(piece) == pytest.approx(1.8 * 0.5 + 0.5 * 0.9)
+    for bad in (
+        {**stairs, "parts": [{"kind": "ramp", "len": 1, "width": 1}]},
+        {**stairs, "parts": [{"kind": "flight", "len": 1, "width": 1, "rail": "middle"}]},
+        {**stairs, "parts": [{"kind": "flight", "len": 1, "width": 1, "sx": 1}]},
+    ):
         with pytest.raises(HeatLoadError):
             parse_house({**base, "floors": [{"id": "eg", "furniture": [bad]}]})

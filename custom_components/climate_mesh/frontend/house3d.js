@@ -4,7 +4,7 @@
 // fingers zoom. Everything comes from the heat-load data.
 import { box, heatFlows, LOSS_SPAN, openings, spaceOpenings, TEMP_SPAN } from "./plan.js";
 import { dots, paths } from "./particles.js";
-import { boxes, COLORS, steps } from "./furniture.js";
+import { boxes, COLORS, stairHoles, stairSolids } from "./furniture.js";
 
 export const SLAB = 0.25; // m between two floors
 const COLD = [0.137, 0.439, 0.804];
@@ -68,6 +68,30 @@ export function stack(floors, rooms) {
   });
 }
 
+// The rectangles less the holes (grid cells, joined along x).
+function minus(rects, holes) {
+  if (!holes.length) return rects;
+  const out = [];
+  for (const q of rects) {
+    const hs = holes.filter((h) => h[0] < q[0] + q[2] && h[0] + h[2] > q[0] && h[1] < q[1] + q[3] && h[1] + h[3] > q[1]);
+    if (!hs.length) { out.push(q); continue; }
+    const clip = (v, a, b) => Math.min(b, Math.max(a, v));
+    const X = uniq([q[0], q[0] + q[2], ...hs.flatMap((h) => [clip(h[0], q[0], q[0] + q[2]), clip(h[0] + h[2], q[0], q[0] + q[2])])]);
+    const Y = uniq([q[1], q[1] + q[3], ...hs.flatMap((h) => [clip(h[1], q[1], q[1] + q[3]), clip(h[1] + h[3], q[1], q[1] + q[3])])]);
+    for (let j = 0; j < Y.length - 1; j++) {
+      let run = null;
+      for (let i = 0; i < X.length - 1; i++) {
+        const cx = (X[i] + X[i + 1]) / 2;
+        const cy = (Y[j] + Y[j + 1]) / 2;
+        const hole = hs.some((h) => inR(cx, cy, h));
+        if (!hole) { if (run) run[2] = X[i + 1] - run[0]; else run = [X[i], Y[j], X[i + 1] - X[i], Y[j + 1] - Y[j]]; }
+        if (hole || i === X.length - 2) { if (run) out.push(run); run = null; }
+      }
+    }
+  }
+  return out;
+}
+
 function build(o) {
   const solid = [];
   const clear = [];
@@ -89,6 +113,36 @@ function build(o) {
     quad([x, z, y], [x, z, Y], [x, Z, Y], [x, Z, y], [-1, 0, 0], m);
     quad([X, z, y], [X, z, Y], [X, Z, Y], [X, Z, y], [1, 0, 0], m);
   };
+  // A prism over four plan corners (a, b, c, d in turn) from ``zb`` up to a
+  // top that runs from ``t0`` (edge a–b) to ``t1`` (edge d–c); with ``zb``
+  // null the bottom follows the top ``thick`` lower (a sloped board).
+  const prism = (pts, zb, t0, t1, m, thick = 0.05) => {
+    const [a, b, c, d] = pts;
+    const top = [[a, t0], [b, t0], [c, t1], [d, t1]].map(([q, z]) => [q[0], z, q[1]]);
+    const bot = zb === null ? [[a, t0], [b, t0], [c, t1], [d, t1]].map(([q, z]) => [q[0], z - thick, q[1]])
+      : [a, b, c, d].map((q) => [q[0], zb, q[1]]);
+    if (zb !== null && Math.max(t0, t1) - zb <= 0.001) return;
+    const all8 = [...top, ...bot];
+    const mid = [0, 1, 2].map((k) => all8.reduce((t, q) => t + q[k], 0) / 8);
+    // Outward normal of a face (away from the middle of the prism).
+    const face = (q) => {
+      const u = [0, 1, 2].map((k) => q[2][k] - q[0][k]);
+      const v = [0, 1, 2].map((k) => q[3][k] - q[1][k]);
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n);
+      if (l < 1e-9) return;
+      n = n.map((x) => x / l);
+      const fc = [0, 1, 2].map((k) => (q[0][k] + q[1][k] + q[2][k] + q[3][k]) / 4 - mid[k]);
+      if (n[0] * fc[0] + n[1] * fc[1] + n[2] * fc[2] < 0) n = n.map((x) => -x);
+      quad(q[0], q[1], q[2], q[3], n, m);
+    };
+    face(top);
+    face(bot);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      face([bot[i], bot[j], top[j], top[i]]);
+    }
+  };
   const levels = stack(o.floors, o.rooms);
   const shown = levels.filter((l) => (!o.only || l.floor.id === o.only) && (l.rooms.length || l.floor.spaces?.length));
   const flows = [];
@@ -106,7 +160,13 @@ function build(o) {
     const above = !o.only && li < shown.length - 1;
     const H = above ? Math.max(l.wall, l.room) : l.wall;
     // The slab between this floor and the one below: under the whole outline.
-    if (o.slabs && !o.only && li > 0) for (const q of outer) cube(q, l.z - SLAB, SLAB - 0.04, M.slab);
+    if (o.slabs && !o.only && li > 0) {
+      // Open over the stairs coming up from the floor below.
+      const lower = shown[li - 1];
+      const holes = (lower.floor.furniture ?? []).filter((p) => p.type === "stairs")
+        .flatMap((p) => stairHoles(p, p.h ?? lower.room + SLAB));
+      for (const q of minus(outer, holes)) cube(q, l.z - SLAB, SLAB - 0.04, M.slab);
+    }
     // And over the top floor when no roof covers it.
     if (o.slabs && !o.only && li === shown.length - 1 && !(o.roof && o.showRoof)) for (const q of outer) cube(q, l.z + H, SLAB - 0.04, M.slab);
     feet.push({ z: l.z, top: l.z + H, outer });
@@ -178,7 +238,7 @@ function build(o) {
       for (const p of f.furniture ?? []) {
         if (p.type === "stairs") {
           const rise = p.h ?? (li < shown.length - 1 || o.only ? l.room + SLAB : l.room);
-          for (const [q, z0, hh] of steps(p, rise)) cube(q, l.z + z0, hh, COLORS.wood);
+          for (const [pts, zb, t0, t1, col, th] of stairSolids(p, rise)) prism(pts, zb === null ? null : l.z + zb, l.z + t0, l.z + t1, col, th);
         } else for (const [q, z0, hh, col] of boxes(p)) cube(q, l.z + z0, Math.min(hh, H - z0), col);
       }
     }
@@ -339,6 +399,7 @@ export function create3D(host, opts, cam = { a: 0.7, e: 0.75, d: 1 }) {
   };
   setGeometry();
   let matrix = null;
+  let lastScale = 0.01; // world metres per screen pixel at the target
   const draw = (now) => {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     const w = (canvas.width = Math.max(1, host.clientWidth * ratio));
@@ -352,7 +413,12 @@ export function create3D(host, opts, cam = { a: 0.7, e: 0.75, d: 1 }) {
     const B = [-ce * sa, se, ce * ca];
     const Xv = [ca, 0, sa];
     const U = [se * sa, ce, -se * ca];
-    const E = [g.centre[0] + d * B[0], g.centre[1] + d * B[1], g.centre[2] + d * B[2]];
+    // Panned target: along the screen's right (Xv) and up (U) vectors.
+    const px = cam.px ?? 0;
+    const py = cam.py ?? 0;
+    const T = [0, 1, 2].map((i) => g.centre[i] + Xv[i] * px + U[i] * py);
+    lastScale = (2 * d) / (2.75 * Math.max(1, host.clientHeight));
+    const E = [T[0] + d * B[0], T[1] + d * B[1], T[2] + d * B[2]];
     const dt = (a) => -(a[0] * E[0] + a[1] * E[1] + a[2] * E[2]);
     const f = 2.75;
     const near = 0.5;
@@ -418,28 +484,49 @@ export function create3D(host, opts, cam = { a: 0.7, e: 0.75, d: 1 }) {
   const render = () => { if (!raf) raf = requestAnimationFrame(loop); };
   const wake = () => !document.hidden && render();
   document.addEventListener("visibilitychange", wake);
-  // Turn by dragging, zoom with two fingers or the wheel.
+  // Turn by dragging; move with the right or middle button, Shift+drag or
+  // two fingers (which also zoom); wheel zooms; double click centres again.
   const ps = new Map();
   let pd = 0;
-  canvas.onpointerdown = (e) => { ps.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); pd = 0; };
-  canvas.onpointerup = canvas.onpointercancel = (e) => { ps.delete(e.pointerId); pd = 0; };
+  let mid = null;
+  let panning = false;
+  const pan = (dx, dy) => {
+    cam.px = (cam.px ?? 0) - dx * lastScale;
+    cam.py = (cam.py ?? 0) + dy * lastScale;
+  };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onpointerdown = (e) => {
+    ps.set(e.pointerId, [e.clientX, e.clientY]);
+    canvas.setPointerCapture(e.pointerId);
+    pd = 0;
+    mid = null;
+    panning = e.button === 1 || e.button === 2 || e.shiftKey;
+  };
+  canvas.onpointerup = canvas.onpointercancel = (e) => { ps.delete(e.pointerId); pd = 0; mid = null; };
   canvas.onpointermove = (e) => {
     const p = ps.get(e.pointerId);
     if (!p) return;
     if (ps.size === 1) {
-      cam.a += (e.clientX - p[0]) * 0.008;
-      cam.e = Math.min(1.5, Math.max(0.05, cam.e + (e.clientY - p[1]) * 0.006));
+      if (panning) pan(e.clientX - p[0], e.clientY - p[1]);
+      else {
+        cam.a += (e.clientX - p[0]) * 0.008;
+        cam.e = Math.min(1.5, Math.max(0.05, cam.e + (e.clientY - p[1]) * 0.006));
+      }
     }
     ps.set(e.pointerId, [e.clientX, e.clientY]);
     if (ps.size === 2) {
       const [a, b] = [...ps.values()];
       const dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pd) cam.d = Math.min(3, Math.max(0.3, (cam.d * pd) / dd));
+      const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (pd) cam.d = Math.min(3, Math.max(0.15, (cam.d * pd) / dd));
+      if (mid) pan(c[0] - mid[0], c[1] - mid[1]);
       pd = dd;
+      mid = c;
     }
     render();
   };
-  canvas.onwheel = (e) => { e.preventDefault(); cam.d = Math.min(3, Math.max(0.3, cam.d * (1 + e.deltaY * 0.001))); render(); };
+  canvas.ondblclick = () => { cam.px = 0; cam.py = 0; cam.d = 1; render(); };
+  canvas.onwheel = (e) => { e.preventDefault(); cam.d = Math.min(3, Math.max(0.15, cam.d * (1 + e.deltaY * 0.001))); render(); };
   const ro = new ResizeObserver(render);
   ro.observe(host);
   render();

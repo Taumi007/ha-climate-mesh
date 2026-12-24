@@ -641,7 +641,7 @@ export class HeatLoadView {
     const out = this.head(d.name || t.hl_new_construction, t.hl_kinds[d.kind], extra);
     if (d.isNew) {
       out.push(this.s.card("auto-fix", t.hl_templates, [h("div", { class: "hint" }, t.hl_templates_hint),
-        h("div", { class: "chips" }, Object.entries(this.data.templates).map(([key, tpl]) =>
+        h("div", { class: "chips" }, Object.entries(this.data.templates).filter(([, tpl]) => tpl.kind === d.kind).map(([key, tpl]) =>
           h("button", { class: "chip", onclick: () => {
             Object.assign(d, clone(tpl), { name: t.hl_tpl[key] ?? key });
             this.change();

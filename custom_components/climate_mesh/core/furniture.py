@@ -36,6 +36,7 @@ class Kind:
     rsi: float = 0.0  # inner surface resistance behind it, m²K/W (0: none)
     cover: float = 0.0  # share of its footprint that covers the floor
     z: float = 0.0  # height above the floor (wall units)
+    arm: float = 0.0  # L-shaped (corner) pieces: depth of both arms, m
 
 
 # Sizes are typical ones; the editor lets each piece be resized.
@@ -62,6 +63,27 @@ KINDS: dict[str, Kind] = {
     "wc": Kind(0.4, 0.6, 0.4),
     "basin": Kind(0.6, 0.45, 0.85),
     "washer": Kind(0.6, 0.6, 0.85, rsi=0.5, cover=1.0),
+    # Corner pieces: an L along the back and one side (``flip``: the right
+    # side instead of the left one, seen from the front).
+    "corner_bench": Kind(1.8, 1.4, 0.85, rsi=0.25, cover=0.6, arm=0.5),
+    "kitchen_corner": Kind(1.1, 1.1, 0.9, rsi=0.5, cover=1.0, arm=0.6),
+    "kitchen_wall_corner": Kind(0.7, 0.7, 0.7, rsi=0.25, z=1.45, arm=0.35),
+    "dishwasher": Kind(0.6, 0.6, 0.9, rsi=0.5, cover=1.0),
+    "oven_tall": Kind(0.6, 0.6, 2.1, rsi=1.0, cover=1.0),
+    "dresser": Kind(0.9, 0.5, 1.0, rsi=0.5, cover=1.0),
+    "nightstand": Kind(0.45, 0.4, 0.55),
+    "tv_board": Kind(1.8, 0.42, 0.5, rsi=0.25, cover=1.0),
+    "tv": Kind(1.25, 0.08, 0.72, z=0.6),
+    "coffee_table": Kind(1.1, 0.6, 0.45),
+    "bench": Kind(1.6, 0.4, 0.45),
+    "piano": Kind(1.5, 0.6, 1.25, rsi=0.5, cover=1.0),
+    "plant": Kind(0.5, 0.5, 1.2),
+    "rug": Kind(2.0, 1.4, 0.01, cover=0.2),
+    "stove_wood": Kind(0.55, 0.5, 1.1),
+    "dryer": Kind(0.6, 0.65, 0.85, rsi=0.5, cover=1.0),
+    "boiler": Kind(0.45, 0.4, 0.8, z=1.1),
+    "workbench": Kind(1.8, 0.7, 0.9, rsi=0.25),
+    "car": Kind(1.85, 4.5, 1.5),
 }
 TOUCH = 0.15  # m: a piece this close to a wall stands against it
 RSI_PLAIN = 0.13  # m²K/W, inner surface resistance of a free wall
@@ -113,9 +135,62 @@ def parse(value: Any, fid: str) -> list[dict[str, Any]]:
         }
         if f.get("h") not in (None, ""):
             piece["h"] = round(_num(f["h"], 0.02, 5, what), 3)
+        if f["type"] == "stairs" and f.get("parts") not in (None, []):
+            piece["parts"] = _parse_parts(f["parts"], what)
+        if kind.arm and f.get("flip") is True:
+            piece["flip"] = True
         if isinstance(f.get("name"), str) and f["name"].strip():
             piece["name"] = f["name"].strip()[:40]
         out.append(piece)
+    return out
+
+
+MAX_PARTS = 12
+PART_KINDS = ("flight", "landing")
+RAILS = ("none", "left", "right", "both")
+OPEN_CLOSED = ("open", "closed")
+
+
+def _parse_parts(value: Any, what: str) -> list[dict[str, Any]]:
+    """The flights and landings of a staircase (see frontend/furniture.js):
+    direction up in degrees, length and width in m, a landing's height, a
+    shift to the side, an own start (relative to the piece), its railing and
+    whether it is open or closed below and above."""
+    if not isinstance(value, list) or len(value) > MAX_PARTS:
+        raise FurnitureError(what)
+    out = []
+    for j, s in enumerate(value):
+        w = f"{what}, part {j}"
+        if not isinstance(s, Mapping) or s.get("kind") not in PART_KINDS:
+            raise FurnitureError(w)
+        part: dict[str, Any] = {
+            "kind": s["kind"],
+            "dir": round(_num(s.get("dir"), -360, 360, w, 0.0) % 360, 1),
+            "len": round(_num(s.get("len"), 0.2, 12, w), 3),
+            "width": round(_num(s.get("width"), 0.4, 6, w), 3),
+        }
+        for key, lo, hi in (
+            ("z", 0.0, 8.0),
+            ("side", -6.0, 6.0),
+            ("sx", -COORD, COORD),
+            ("sy", -COORD, COORD),
+        ):
+            if s.get(key) not in (None, ""):
+                part[key] = round(_num(s[key], lo, hi, w), 3)
+        if ("sx" in part) != ("sy" in part):
+            raise FurnitureError(w)
+        if part["kind"] == "flight":
+            part.pop("z", None)
+        for key, allowed, default in (
+            ("rail", RAILS, "none"),
+            ("below", OPEN_CLOSED, "closed"),
+            ("above", OPEN_CLOSED, "open"),
+        ):
+            v = s.get(key, default)
+            if v not in allowed:
+                raise FurnitureError(w)
+            part[key] = v
+        out.append(part)
     return out
 
 
@@ -175,7 +250,17 @@ def against(room: Mapping[str, Any], house: Mapping[str, Any]) -> list[dict[str,
 
 def floor_cover(room: Mapping[str, Any], house: Mapping[str, Any]) -> float:
     """m² of the room's floor under closed furniture."""
-    return round(sum(p["w"] * p["d"] * KINDS[p["type"]].cover for p, _ in in_room(room, house)), 2)
+    return round(sum(footprint(p) * KINDS[p["type"]].cover for p, _ in in_room(room, house)), 2)
+
+
+def footprint(p: Mapping[str, Any]) -> float:
+    """m² a piece stands on; an L-shaped one only its two arms."""
+    arm = KINDS[p["type"]].arm
+    if not arm:
+        return p["w"] * p["d"]
+    length, depth = (p["w"], p["d"]) if p["rot"] % 180 == 0 else (p["d"], p["w"])
+    a = min(arm, length, depth)
+    return length * a + a * max(0.0, depth - a)
 
 
 def covered_u(u: float, rsi: float) -> float:
