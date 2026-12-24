@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0-beta.7
+
+- **Plan-Editor: zeichnen statt tippen.** Werkzeugleiste mit *Auswählen*, *Raum zeichnen*, *Fenster* und *Tür* (Tasten V, R, F, T):
+  - *Raum zeichnen*: Ein Rechteck aufziehen. Es rastet an Wänden (innen und außen) und im 5-cm-Raster ein, mit Shift im 1-cm-Raster. Danach wird es einem Raum zugeordnet, als weiterer Teil an einen Raum angefügt (L-Form) oder als Nebenraum (Treppe, Garage …) angelegt. Ein Raum ohne Heizlastdaten startet mit der gezeichneten Fläche und 2,5 m Höhe.
+  - *Fenster* und *Tür*: Auf eine Wand klicken. Die Vorschau zeigt Breite und Abstand zur Ecke. Zwischen zwei Räumen wird die Tür zur Innentür. Hat die Seite noch keine Außenwand, legt der Editor auf Wunsch eine an.
+  - *Ziehen und Maße*: Wände und Fenster lassen sich mit der Maus ziehen. Ohne Konflikt wird sofort gespeichert; Strg+Z macht es rückgängig. Ein Klick auf eine Maßzahl öffnet das Feld für das gemessene Maß. Ohne gewählten Raum zeigt der Plan die Außenmaße des Hauses.
+  - *Bedienung*: Zoomen per Mausrad, mit zwei Fingern oder den Knöpfen. Leere Fläche ziehen verschiebt die Ansicht. Fenster und Türen lassen sich entfernen (Entf).
+  - *Nordrichtung*: Der Knopf *Norden* stellt ein, wie weit das Haus gegen Norden gedreht ist. Die Sonnenberechnung nutzt diesen Winkel.
+- **3D-Ansicht:**
+  - *Wiese*: Eine Wiese rund ums Haus zeigt die Geländehöhe. Liegt die unterste Etage mit Wänden am Erdreich (Keller), liegt die Wiese auf Höhe ihrer Decke, sonst auf Höhe des Bodens. Unter Plan → Etagen und Dach → *Gelände* lässt sie sich genau eintragen, zum Beispiel für einen Hang oder einen halb eingegrabenen Keller.
+  - *Schalter „Decken“*: Er blendet die Decken zwischen den Stockwerken und über dem obersten ein. Standardmäßig sind sie aus, damit man hineinsieht.
+- **Balkon- und Terrassentüren aus Glas:** Eine Tür-Konstruktion hat die Wahl *Glastür* / *Massiv*. Ohne Angabe gilt eine Tür als verglast, wenn ihr Name „Balkon“, „Terrasse“, „Glas“ oder „Schiebe“ enthält. Glastüren erscheinen in Plan, Schnitt und 3D als Glas. Sie lassen wie ein Fenster die Sonne herein; das zählt für den Sonnengewinn und für „Sonne voraus“. Der g-Wert lässt sich eintragen.
+
 ## 0.8.0-beta.6
 
 - **Fußboden- und Deckenheizung im selben Raum:** Ein Raum hat jetzt einen zweiten Abschnitt „Zweite Fußboden-/Deckenheizung“ mit denselben Feldern (Art, Fläche, Belag, Estrich, Ventil, Vor- und Rücklauf …). ClimateMesh zählt die Wärme beider Kreise zusammen, rechnet jeden mit seiner eigenen Trägheit (Decke etwa 1 h, Estrich etwa 3 h) und teilt im aktiven Modus den Wärmeverlust zwischen ihnen auf; jeder Kreis bekommt seinen eigenen Tastgrad. Im Raumblatt steht jeder Kreis in einer eigenen Zeile.

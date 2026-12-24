@@ -88,6 +88,7 @@ export class FloorPlanView {
     const arrows = pref("climate_mesh_pl_flow", "1") !== "0";
     const dots = particlesOn();
     const roofOn = pref("climate_mesh_fp_roof", "1") !== "0";
+    const slabsOn = pref("climate_mesh_fp_slabs", "0") === "1";
     const stored = pref("climate_mesh_fp_floor", "");
     let fid = stored === "ALL" && view === "3d" ? "ALL" : used.some((f) => f.id === stored) ? stored : used[0].id;
     if (view !== "3d" && fid === "ALL") fid = used[0].id;
@@ -106,6 +107,7 @@ export class FloorPlanView {
         seg(["temp", "loss", "mould", "none"].map((m) => [m, t.pl_modes[m]]), mode, "climate_mesh_pl_mode"),
         view !== "3d" ? chip(arrows, "arrow-expand-horizontal", t.fp_arrows, () => set("climate_mesh_pl_flow", arrows ? "0" : "1")) : null,
         chip(dots, "dots-horizontal", t.fp_particles, () => { setParticles(!dots); this.draw(); }),
+        view === "3d" && fid === "ALL" && used.length > 1 ? chip(slabsOn, "layers-outline", t.fp_slabs, () => set("climate_mesh_fp_slabs", slabsOn ? "0" : "1")) : null,
         this.data.house.roof && ((view === "3d" && fid === "ALL") || view === "cut") ? chip(roofOn, "home-roof", t.fp_roof, () => set("climate_mesh_fp_roof", roofOn ? "0" : "1")) : null,
         // The editor needs a tablet or a desktop; admins only, like the settings.
         this.p.hass.user?.is_admin && !this.p.settings.compact
@@ -126,7 +128,7 @@ export class FloorPlanView {
       this.stage.className = "fp-stage pl-view";
       this.stage.replaceChildren(svgEl ?? h("p", { class: "empty" }, t.pl_empty_floor));
     } else {
-      const opts = { floors, rooms, roof: this.data.house.roof, mode, particles: dots, only: fid === "ALL" ? null : fid, showRoof: roofOn, fmtT };
+      const opts = { floors, rooms, roof: this.data.house.roof, mode, particles: dots, only: fid === "ALL" ? null : fid, showRoof: roofOn, slabs: slabsOn, terrain: this.data.house.terrain, fmtT };
       if (this.h3 && this.stage.classList.contains("fp-3d") && this.stage.isConnected) this.h3.update(opts);
       else {
         this.stop3D();

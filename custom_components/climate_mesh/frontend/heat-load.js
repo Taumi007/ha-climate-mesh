@@ -2,7 +2,7 @@
 // envelope, calculated by core/heat_load.py through
 // `climate_mesh/heat_load/*`. Saved in .storage, no reload.
 import { h, icon } from "./util.js";
-import { drawFloor, planRooms, roomArea, SIDE_KEYS } from "./plan.js";
+import { drawFloor, glazed, planRooms, roomArea, SIDE_KEYS } from "./plan.js";
 import { PlanEditor } from "./plan-editor.js";
 
 const KINDS = ["wall", "window", "door", "ceiling", "floor", "roof"];
@@ -655,7 +655,9 @@ export class HeatLoadView {
       this.s.row(t.hl_kind, h("div", { class: "segment small" }, KINDS.map((k) =>
         h("button", { class: d.kind === k ? "active" : "", onclick: () => { d.kind = k; this.change(); } }, icon(KIND_ICON[k]), t.hl_kinds[k])))),
       this.s.row(t.hl_u_known, this.num(d.u, (v) => { d.u = v; this.change(); }, { step: 0.05, min: 0.05, max: 10, unit: "W/m²K", width: "short", k: "cu" }), t.hl_u_known_help),
-      d.kind === "window" ? this.s.row(t.hl_g, this.num(d.g, (v) => { if (v === null) delete d.g; else d.g = v; this.change(); }, { step: 0.05, min: 0.05, max: 1, placeholder: "0,7", width: "short", k: "cg" }), t.hl_g_help) : null,
+      d.kind === "door" ? this.s.row(t.hl_glazed, h("div", { class: "segment small" }, [[true, t.hl_glazed_yes], [false, t.hl_glazed_no]].map(([v, label]) =>
+        h("button", { class: glazed(d) === v ? "active" : "", onclick: () => { d.glazed = v; this.change(); } }, label))), t.hl_glazed_help) : null,
+      d.kind === "window" || glazed(d) ? this.s.row(t.hl_g, this.num(d.g, (v) => { if (v === null) delete d.g; else d.g = v; this.change(); }, { step: 0.05, min: 0.05, max: 1, placeholder: "0,7", width: "short", k: "cg" }), t.hl_g_help) : null,
     ]));
     // Layers
     const mats = this.data.materials;
@@ -1345,6 +1347,12 @@ export class HeatLoadView {
       floorRows,
       h("button", { class: "chip", onclick: addFloor }, icon("plus"), t.pl_add_floor),
       floors.length ? this.roofRows(d) : null,
+      floors.length ? h("div", { class: "pl-roof" },
+        h("h4", { class: "pl-sub" }, t.pl_terrain),
+        h("div", { class: "hint" }, t.pl_terrain_hint),
+        h("div", { class: "pl-floor" },
+          this.num(d.terrain, (v) => { if (v === null) delete d.terrain; else d.terrain = v; this.change(); },
+            { step: 0.05, min: -1, max: 15, unit: "m", width: "short", placeholder: t.pl_terrain_auto, k: "tg" }))) : null,
     ]);
   }
 

@@ -35,6 +35,7 @@ const mix = (color, share) => `color-mix(in oklab, ${color} ${Math.round(Math.mi
 // ``draft`` ({id, data, result}) replaces the stored data of one room.
 export function planRooms(data, nameOf, draft = null) {
   const kinds = new Map(data.house.constructions.map((c) => [c.id, c.kind]));
+  const glass = new Set(data.house.constructions.filter(glazed).map((c) => c.id));
   const rooms = { ...data.rooms };
   if (draft) rooms[draft.id] = draft.data;
   return Object.entries(rooms).map(([id, r]) => {
@@ -45,7 +46,7 @@ export function planRooms(data, nameOf, draft = null) {
       layout: r.layout,
       area: r.area,
       height: r.height,
-      elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction) })),
+      elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction), ...(glass.has(e.construction) ? { glass: true } : {}) })),
       temp: data.temperatures?.[id] ?? null,
       mould: data.mould?.[id] ?? null,
       design: r.design_temp ?? data.design_inside?.[id] ?? null,
@@ -89,6 +90,15 @@ function edgeAt(rects, side, pos) {
   if (side === "S") return Math.max(...use.map((q) => q[1] + q[3]));
   if (side === "W") return Math.min(...use.map((q) => q[0]));
   return Math.max(...use.map((q) => q[0] + q[2]));
+}
+
+// A door that is mostly glass (balcony, patio): drawn and counted like a
+// window. Set on the construction; without it the name tells (core/solar.py).
+const GLAZED_NAME = /balkon|terrass|glas|hebe|schiebe|patio|balcony|glass|sliding|french/i;
+export function glazed(c) {
+  if (c?.kind !== "door") return false;
+  if (typeof c.glazed === "boolean") return c.glazed;
+  return GLAZED_NAME.test(c.name ?? "");
 }
 
 // Windows and doors with their place on the plan, ``count`` spread out.
@@ -344,7 +354,7 @@ export function drawFloor(opts) {
     for (const q of sp.rects) layer.append(rect(q, { class: "pl-space" }));
     const big = sp.rects.reduce((a, q) => (q[2] * q[3] > a[2] * a[3] ? q : a));
     if (sp.name) layer.append(text(big[0] + big[2] / 2, big[1] + big[3] / 2 + 0.07, Math.min(20, (big[2] * S) / (sp.name.length * 0.6)), sp.name, { class: "pl-space-t" }));
-    for (const o of spaceOpenings(sp, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.kind}` }));
+    for (const o of spaceOpenings(sp, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.glass ? "window" : o.el.kind}` }));
   }
   const labels = [];
   for (const r of on) {
@@ -365,7 +375,7 @@ export function drawFloor(opts) {
     }
     layer.append(g);
     if (mode === "mould" && !dim) for (const m of mouldMarks(r, fmtT)) layer.append(m);
-    for (const o of openings(r, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.kind}` }));
+    for (const o of openings(r, wall)) layer.append(rect(o.b, { class: `pl-op ${o.el.glass ? "window" : o.el.kind}` }));
     if (dim) continue;
     // Label in the rectangle with the most room for a line of text.
     const room = (q) => Math.min(q[2], q[3] * 2.5);

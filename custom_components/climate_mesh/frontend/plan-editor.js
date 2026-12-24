@@ -4,8 +4,11 @@
 // `climate_mesh/heat_load/layout`. Only the plan changes, never the heat
 // load's elements (an area change is offered separately).
 import { h, icon } from "./util.js";
-import { BIG, areaOf, bbox, centreOf, gapOf, hostRect, model, patch, plan, span } from "./layout-edit.js";
+import { BIG, areaOf, bbox, centreOf, coord, gapOf, hostRect, model, patch, plan, span } from "./layout-edit.js";
 import { openings } from "./plan.js";
+import { DEFAULT_SIZE, FINE, GRID, atFromGap, beyond, edgeAt, hasLooseWalls, newId, ownerAt, placeOpening, rectOf, snap, snapPoint, usualConstruction, wallOn } from "./plan-tools.js";
+
+const TOOLS = [["select", "cursor-default"], ["room", "vector-square-plus"], ["window", "window-closed-variant"], ["door", "door"]];
 
 const S = 100; // SVG units per metre, as plan.js
 const NS = "http://www.w3.org/2000/svg";
@@ -29,6 +32,9 @@ export class PlanEditor {
     this.edit = null; // the measurement being entered
     this.undo = []; // [{payload, floor}] newest last
     this.busy = false;
+    this.tool = "select"; // select | room | window | door
+    this.view = null; // {key, vb}: zoomed or panned view box (m)
+    this.create = null; // what a tool is about to add (sheet)
   }
 
   get t() {
@@ -62,7 +68,7 @@ export class PlanEditor {
   }
 
   // ── Measurements ─────────────────────────────────────────────────────
-  openSize(m, oi, rect, axis) {
+  openSize(m, oi, rect, axis, over = null) {
     const o = m.owners[oi];
     const q = o.rects[rect];
     const [a, b] = axis === "x" ? ["W", "E"] : ["N", "S"];
@@ -72,15 +78,19 @@ export class PlanEditor {
     const ref = fixB && !fixA ? "end" : fixA ? "start" : localStorage.getItem(`climate_mesh_le_ref_${axis}`) ?? "start";
     this.edit = { type: "size", owner: oi, rect, axis, value: axis === "x" ? q[2] : q[3], text: null, ref,
       lock: o.fixed.has(`${rect}${axis === "x" ? "w" : "d"}`), lockA: fixA, lockB: fixB, areas: null };
-    this.s.rerender();
+    this.create = null;
+    if (over) Object.assign(this.edit, over);
+    else this.s.rerender();
   }
 
-  openOpening(m, oi, id) {
+  openOpening(m, oi, id, over = null) {
     const o = m.owners[oi];
     const x = o.openings.find((p) => p.id === id);
     const ref = x.ref ?? "start";
     this.edit = { type: "opening", owner: oi, id, value: gapOf({ ...x, ref }, o.rects), text: null, ref, lock: x.fixed, areas: null };
-    this.s.rerender();
+    this.create = null;
+    if (over) Object.assign(this.edit, over);
+    else this.s.rerender();
   }
 
   // The edit as a plan() operation, its outcome and the locks applied.
@@ -185,17 +195,28 @@ export class PlanEditor {
     const res = this.edit ? this.outcome(m) : null;
     const pick = (f) => { this.floorId = f.id; this.owner = null; this.edit = null; s.rerender(); };
     out.push(
-      h("div", { class: "hint" }, t.le_hint),
+      h("div", { class: "hint" }, t.le_tool_hint[this.tool]),
       h("div", { class: "le-ctl" },
         h("div", { class: "segment" }, floors.map((f) => h("button", { class: f.id === this.floorId ? "active" : "", onclick: () => pick(f) }, f.name))),
+        h("div", { class: "segment le-tools", role: "toolbar" }, TOOLS.map(([k, ic]) => h("button", {
+          class: this.tool === k ? "active" : "", title: t.le_tools[k], "aria-pressed": String(this.tool === k),
+          onclick: () => this.setTool(k) }, icon(ic), h("span", { class: "le-tool-name" }, t.le_tools[k])))),
+        h("div", { class: "le-zoom" },
+          h("button", { class: "icon-btn", title: t.le_zoom_in, onclick: () => this.zoom(1 / 1.3) }, icon("magnify-plus-outline")),
+          h("button", { class: "icon-btn", title: t.le_zoom_out, onclick: () => this.zoom(1.3) }, icon("magnify-minus-outline")),
+          h("button", { class: "icon-btn", title: t.le_zoom_fit, disabled: !this.view, onclick: () => { this.view = null; s.rerender(); } }, icon("fit-to-screen-outline")),
+          h("button", { class: "chip act", title: t.le_north_title, onclick: () => this.openNorth() },
+            h("span", { class: "le-compass", style: `transform: rotate(${-(this.hl.data.house.north ?? 0)}deg)` }, icon("navigation-variant")),
+            `${t.le_north} ${Math.round(this.hl.data.house.north ?? 0)}°`)),
         this.owner ? h("button", { class: "chip act", onclick: () => { this.owner = null; this.edit = null; s.rerender(); } }, icon("arrow-expand-all"), t.le_whole) : null,
         this.busy ? h("ha-circular-progress", { indeterminate: true, size: "small" }) : null),
-      h("div", { class: `le-work ${this.edit ? "editing" : ""}` },
+      h("div", { class: `le-work ${this.edit || this.create ? "editing" : ""}` },
         h("div", { class: "le-main" },
           h("div", { class: "pl-view le-view" }, this.drawing(m, oi, res)),
           oi >= 0 ? this.dimList(m, oi) : h("p", { class: "empty" }, t.le_pick)),
-        this.edit ? this.sheet(m, res) : null),
+        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : null),
     );
+    this.keys();
     return out;
   }
 
@@ -207,14 +228,20 @@ export class PlanEditor {
     // The selected owner fills the view (its neighbours around it).
     const all = (oi >= 0 ? [m.owners[oi], shown.owners[oi]] : [...m.owners, ...shown.owners]).flatMap((o) => o.rects);
     const b = bbox(all);
-    const pad = oi >= 0 ? Math.max(1.2, wall + 0.6) : wall + 0.7;
-    const vb = [b[0] - pad, b[1] - pad, b[2] + 2 * pad, b[3] + 2 * pad];
+    // Drawing a room needs space beside the house.
+    const pad = (oi >= 0 ? Math.max(1.2, wall + 0.6) : wall + 0.7) + (this.tool === "room" ? 3 : 0);
+    const key = `${m.floor}|${this.owner ?? ""}|${this.tool === "room"}`;
+    if (this.view && this.view.key !== key) this.view = null;
+    const vb = this.view?.vb ?? [b[0] - pad, b[1] - pad, b[2] + 2 * pad, b[3] + 2 * pad];
+    this.baseVb = [b[0] - pad, b[1] - pad, b[2] + 2 * pad, b[3] + 2 * pad];
+    this.viewKey = key;
     // Metres per screen pixel, guessed from the window (fixed after layout).
     const wide = window.innerWidth >= 1100;
     const availW = Math.max(300, window.innerWidth - 370 - (wide && this.edit ? 376 : 0));
     const availH = Math.max(240, window.innerHeight * (this.edit && !wide ? 0.42 : 0.62));
     this.mpp = 1 / Math.min(availW / vb[2], availH / vb[3]);
-    const root = svg("svg", { class: "pl-svg le-svg", viewBox: vb.map((v) => v * S).join(" "), role: "img" });
+    const root = svg("svg", { class: `pl-svg le-svg tool-${this.tool}`, viewBox: vb.map((v) => v * S).join(" "), role: "img" });
+    this.root = root;
     const g = svg("g", oi >= 0 ? { "clip-path": "url(#le-clip)" } : {});
     if (oi >= 0) root.append(svg("clipPath", { id: "le-clip" }, R(vb, {})));
     root.append(g);
@@ -225,13 +252,15 @@ export class PlanEditor {
       const moved = JSON.stringify(o.rects) !== JSON.stringify(before.rects);
       const grp = svg("g", { class: `le-owner ${o.room ? "room" : "space"} ${i === oi ? "on" : ""} ${moved ? "moved" : ""}`, role: "button", tabindex: 0 });
       for (const q of o.rects) grp.append(R(q, {}));
-      const select = () => { this.owner = o.key; this.edit = null; this.s.rerender(); };
-      grp.addEventListener("click", select);
+      const select = () => { this.owner = o.key; this.edit = null; this.create = null; this.s.rerender(); };
       grp.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(); } });
       g.append(grp);
       // Where it was, while a change is previewed.
       if (moved) for (const q of before.rects) g.append(R(q, { class: "le-was" }));
-      for (const x of openings(this.pseudo(o), o.room ? 0.15 : wall)) g.append(R(x.b, { class: `pl-op ${x.el.kind} ${x.el.fixed ? "fixed" : ""}` }));
+      for (const x of openings(this.pseudo(o), o.room ? 0.15 : wall)) {
+        const on = this.edit?.type === "opening" && this.edit.owner === i && this.edit.id === x.el.id;
+        g.append(R(x.b, { class: `pl-op ${x.el.kind} ${x.el.fixed ? "fixed" : ""} ${on ? "on" : ""}`, "data-op": x.el.id, "data-owner": i }));
+      }
       // Confirmed walls: a solid line on the edge.
       o.rects.forEach((q, r) => {
         for (const side of ["N", "E", "S", "W"]) {
@@ -254,6 +283,28 @@ export class PlanEditor {
         for (const [px, py] of [[x1, y1], [x2, y2]]) g.append(svg("line", { class: cls, x1: (px - tick[0]) * S, y1: (py - tick[1]) * S, x2: (px + tick[0]) * S, y2: (py + tick[1]) * S }));
       }
     }
+    // The whole floor's outside dimensions, when no room is chosen.
+    if (oi < 0 && shown.owners.length) {
+      const ob = bbox(shown.owners.flatMap((o) => o.rects));
+      const outer = [ob[0] - wall, ob[1] - wall, ob[2] + 2 * wall, ob[3] + 2 * wall];
+      const off = 0.35;
+      const lines = [
+        { axis: "x", a: outer[0], b: outer[0] + outer[2], at: outer[1] - off },
+        { axis: "y", a: outer[1], b: outer[1] + outer[3], at: outer[0] - off },
+      ];
+      for (const d of lines) {
+        const [x1, y1, x2, y2] = d.axis === "x" ? [d.a, d.at, d.b, d.at] : [d.at, d.a, d.at, d.b];
+        const tick = d.axis === "x" ? [0, 0.12] : [0.12, 0];
+        g.append(svg("line", { class: "le-dimline", x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S }));
+        for (const [px, py] of [[x1, y1], [x2, y2]]) g.append(svg("line", { class: "le-dimline", x1: (px - tick[0]) * S, y1: (py - tick[1]) * S, x2: (px + tick[0]) * S, y2: (py + tick[1]) * S }));
+        labels.push({ x: d.axis === "x" ? (d.a + d.b) / 2 : d.at, y: d.axis === "x" ? d.at : (d.a + d.b) / 2, text: this.m(d.b - d.a), cls: "dim outer" });
+      }
+    }
+    // What a tool is about to add, drawn on top (updated while dragging).
+    this.ghost = svg("g", { class: "le-ghost" });
+    if (this.create?.type === "rect") this.ghost.append(R(this.create.rect, { class: "le-new" }));
+    if (this.create?.type === "opening") this.ghost.append(R(this.openingBox(m, this.create), { class: "le-new op" }));
+    g.append(this.ghost);
     // Nudge labels that would cover each other (screen pixels).
     const mpp = this.mpp ?? 0.012;
     const placed = [];
@@ -274,11 +325,13 @@ export class PlanEditor {
     const fit = () => {
       const w = root.getBoundingClientRect().width;
       if (!w) return;
-      const k = (vb[2] * S) / w;
+      const k = root.viewBox.baseVal.width / w;
       for (const el of root.querySelectorAll(".le-lab")) el.setAttribute("transform", `translate(${el.dataset.x} ${el.dataset.y}) scale(${k})`);
     };
     requestAnimationFrame(fit);
     if (window.ResizeObserver) new ResizeObserver(fit).observe(root);
+    this.fit = fit;
+    this.pointer(root, m, oi, wall);
     return root;
   }
 
@@ -421,6 +474,7 @@ export class PlanEditor {
     else body.push(this.changes(m, res));
     const conflicts = !res.bad && res.conflicts.length;
     body.push(h("div", { class: "le-actions" },
+      e.type === "opening" ? h("button", { class: "chip act warn le-del", disabled: this.busy, onclick: () => this.removeOpening(m, e.owner, e.id) }, icon("delete-outline"), t.le_remove) : null,
       h("button", { class: "chip act", onclick: () => { this.edit = null; redo(); } }, t.le_cancel),
       h("button", { class: `chip act ${conflicts ? "warn" : "primary"}`, disabled: res.bad || this.busy, onclick: () => this.apply(m, res) },
         icon(conflicts ? "alert-outline" : "check"), conflicts ? t.le_force : t.le_apply)));
@@ -487,5 +541,447 @@ export class PlanEditor {
         t.le_area(a.name, a.stored ? this.hl.fmt(a.stored, 2, " m²") : "–", this.hl.fmt(a.to, 2, " m²"))))));
     }
     return h("div", {}, out);
+  }
+
+  // ── Tools ──────────────────────────────────────────────────────────────
+  setTool(k) {
+    this.tool = k;
+    this.create = null;
+    this.edit = null;
+    this.s.rerender();
+  }
+
+  keys() {
+    if (this._keys) return;
+    this._keys = (ev) => {
+      if (!this.root?.isConnected) return;
+      const typing = ev.composedPath().some((el) => ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
+      if (ev.key === "Escape") {
+        if (this.edit || this.create) { this.edit = null; this.create = null; } else this.tool = "select";
+        this.s.rerender();
+        return;
+      }
+      if (typing || ev.altKey) return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); this.revert(); return; }
+      if (ev.ctrlKey || ev.metaKey) return;
+      const tools = { v: "select", r: "room", f: "window", w: "window", t: "door", d: "door" };
+      if (tools[ev.key]) this.setTool(tools[ev.key]);
+      else if (ev.key === "+") this.zoom(1 / 1.3);
+      else if (ev.key === "-") this.zoom(1.3);
+      else if ((ev.key === "Delete" || ev.key === "Backspace") && this.edit?.type === "opening") {
+        ev.preventDefault();
+        this.removeOpening(this.current(), this.edit.owner, this.edit.id);
+      }
+    };
+    window.addEventListener("keydown", this._keys);
+  }
+
+  // ── View: zoom and pan ─────────────────────────────────────────────────
+  toPlan(ev) {
+    const ctm = this.root.getScreenCTM();
+    if (!ctm) return [0, 0];
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
+    return [p.x / S, p.y / S];
+  }
+
+  // Metres per screen pixel as the view is now.
+  px() {
+    const w = this.root?.getBoundingClientRect().width;
+    return w ? this.root.viewBox.baseVal.width / S / w : 0.012;
+  }
+
+  setVb(vb) {
+    this.view = { key: this.viewKey, vb };
+    this.root.setAttribute("viewBox", vb.map((v) => v * S).join(" "));
+    this.fit?.();
+  }
+
+  zoom(f, at = null) {
+    if (!this.root) return;
+    const vb = [...(this.view?.vb ?? this.baseVb)];
+    const c = at ?? [vb[0] + vb[2] / 2, vb[1] + vb[3] / 2];
+    const k = Math.min(200, Math.max(1, vb[2] * f)) / vb[2];
+    this.setVb([c[0] - (c[0] - vb[0]) * k, c[1] - (c[1] - vb[1]) * k, vb[2] * k, vb[3] * k]);
+  }
+
+  clearGhost() {
+    this.ghost?.replaceChildren();
+  }
+
+  ghostLabel(x, y, text) {
+    this.ghost.append(this.label({ x, y, text, cls: "dim on" }));
+    this.fit?.();
+  }
+
+  // Rectangle of an opening through its wall (create: {owner, rect, side, a, b, gap, ref, width}).
+  openingBox(m, c) {
+    const q = m.owners[c.owner].rects[c.rect];
+    const width = parse(c.text?.width ?? c.width) ?? c.width;
+    const gap = parse(c.text?.gap ?? c.gap) ?? c.gap;
+    const centre = c.ref === "end" ? c.b - gap - width / 2 : c.a + gap + width / 2;
+    const e = coord(q, c.side);
+    const d = this.wall ?? 0.3;
+    if (c.side === "N") return [centre - width / 2, e - d, width, d];
+    if (c.side === "S") return [centre - width / 2, e, width, d];
+    if (c.side === "W") return [e - d, centre - width / 2, d, width];
+    return [e, centre - width / 2, d, width];
+  }
+
+  // ── Pointer: select, drag walls and openings, pan, draw, place ────────
+  pointer(root, m, oi, wall) {
+    this.wall = wall;
+    const hor = (side) => side === "N" || side === "S";
+    const pts = new Map();
+    let act = null;
+    const step = (ev) => (ev.shiftKey ? FINE : GRID);
+    const two = () => [...pts.values()];
+    const dist = () => { const [a, b] = two(); return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
+    const centre = () => { const [a, b] = two(); return this.toPlan({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 }); };
+    const vbNow = () => [...(this.view?.vb ?? this.baseVb)];
+    root.addEventListener("wheel", (ev) => { ev.preventDefault(); this.zoom(ev.deltaY > 0 ? 1.15 : 1 / 1.15, this.toPlan(ev)); }, { passive: false });
+    root.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest?.(".le-lab[role=button]")) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0 && ev.button !== 1) return;
+      pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+      root.setPointerCapture?.(ev.pointerId);
+      if (pts.size === 2) {
+        act = { type: "pinch", vb: vbNow(), d: dist(), c: centre() };
+        this.clearGhost();
+        return;
+      }
+      const p = this.toPlan(ev);
+      const tol = 10 * this.px();
+      const start = { x: ev.clientX, y: ev.clientY, p, vb: vbNow(), mpp: this.px() };
+      if (ev.button === 1) act = { type: "pan", ...start };
+      else if (this.tool === "room") act = { type: "rect", ...start, a: snapPoint(m, p, tol, wall, step(ev)) };
+      else if (this.tool !== "select") act = { type: "place", ...start };
+      else {
+        const opEl = ev.target.closest?.("[data-op]");
+        const hit = oi >= 0 && !opEl ? edgeAt(m, p, tol, wall, oi) : null;
+        if (opEl && +opEl.dataset.owner === oi) {
+          const x = m.owners[oi].openings.find((y) => y.id === opEl.dataset.op);
+          act = { type: "op", ...start, id: opEl.dataset.op, side: x?.side, box: [opEl.x.baseVal.value / S, opEl.y.baseVal.value / S, opEl.width.baseVal.value / S, opEl.height.baseVal.value / S] };
+        } else if (hit) act = { type: "edge", ...start, hit };
+        else act = { type: "press", ...start };
+      }
+      if (act.type === "op" || act.type === "edge") ev.preventDefault();
+    });
+    root.addEventListener("pointermove", (ev) => {
+      if (pts.has(ev.pointerId)) pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
+      if (!act) {
+        if (this.tool === "window" || this.tool === "door") this.hoverOpening(m, this.toPlan(ev), wall);
+        return;
+      }
+      if (act.type === "pinch") {
+        if (pts.size < 2) return;
+        const k = act.d / dist();
+        const vb = act.vb;
+        const w = Math.min(200, Math.max(1, vb[2] * k)) / vb[2];
+        this.setVb([act.c[0] - (act.c[0] - vb[0]) * w, act.c[1] - (act.c[1] - vb[1]) * w, vb[2] * w, vb[3] * w]);
+        return;
+      }
+      const moved = Math.hypot(ev.clientX - act.x, ev.clientY - act.y) > 4;
+      if (act.type === "press" && moved) act.type = "pan";
+      if (act.type === "pan") {
+        const dx = (ev.clientX - act.x) * act.mpp;
+        const dy = (ev.clientY - act.y) * act.mpp;
+        this.setVb([act.vb[0] - dx, act.vb[1] - dy, act.vb[2], act.vb[3]]);
+        return;
+      }
+      const p = this.toPlan(ev);
+      this.clearGhost();
+      if (act.type === "rect") {
+        act.q = rectOf(act.a, snapPoint(m, p, 10 * this.px(), wall, step(ev)));
+        this.ghost.append(R(act.q, { class: "le-new" }));
+        this.ghostLabel(act.q[0] + act.q[2] / 2, act.q[1] + act.q[3] / 2, `${this.m(act.q[2])} × ${this.m(act.q[3])}`);
+      } else if (act.type === "edge" && moved) {
+        const { hit } = act;
+        const q = m.owners[hit.owner].rects[hit.rect];
+        act.delta = snap(hor(hit.side) ? p[1] - act.p[1] : p[0] - act.p[0], step(ev));
+        const c = coord(q, hit.side) + act.delta;
+        const [a, b] = span(q, hit.side);
+        const [x1, y1, x2, y2] = hor(hit.side) ? [a, c, b, c] : [c, a, c, b];
+        this.ghost.append(svg("line", { class: "le-drag", x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S }));
+        const size = (hor(hit.side) ? q[3] : q[2]) + (hit.side === "E" || hit.side === "S" ? act.delta : -act.delta);
+        this.ghostLabel(hor(hit.side) ? (a + b) / 2 : c, hor(hit.side) ? c : (a + b) / 2, this.m(size));
+      } else if (act.type === "op" && moved) {
+        act.delta = snap(hor(act.side) ? p[0] - act.p[0] : p[1] - act.p[1], step(ev));
+        const b = [...act.box];
+        b[hor(act.side) ? 0 : 1] += act.delta;
+        this.ghost.append(R(b, { class: "le-new op" }));
+        this.ghostLabel(b[0] + b[2] / 2, b[1] + b[3] / 2 + (hor(act.side) ? -0.45 : 0), this.cm(act.delta));
+      }
+    });
+    const end = (ev) => {
+      pts.delete(ev.pointerId);
+      const a = act;
+      if (!a) return;
+      if (a.type === "pinch") { if (!pts.size) act = null; return; }
+      act = null;
+      const p = this.toPlan(ev);
+      if (a.type === "press") {
+        const hit = ownerAt(m, p);
+        this.owner = hit >= 0 ? m.owners[hit].key : null;
+        this.edit = null;
+        this.create = null;
+        this.s.rerender();
+      } else if (a.type === "rect") {
+        if (a.q && a.q[2] >= 0.3 && a.q[3] >= 0.3) this.openCreateRect(m, a.q);
+        else this.clearGhost();
+      } else if (a.type === "place") {
+        const hit = edgeAt(m, p, 14 * this.px(), wall);
+        if (hit) this.openCreateOpening(m, hit);
+      } else if (a.type === "edge") {
+        if (Math.abs(a.delta ?? 0) < 1e-6) this.clearGhost();
+        else this.dragSize(m, a.hit, a.delta);
+      } else if (a.type === "op") {
+        if (Math.abs(a.delta ?? 0) < 1e-6) this.openOpening(m, oi, a.id);
+        else this.dragOpening(m, oi, a.id, a.delta);
+      }
+    };
+    root.addEventListener("pointerup", end);
+    root.addEventListener("pointercancel", (ev) => { pts.delete(ev.pointerId); act = null; this.clearGhost(); });
+    root.addEventListener("pointerleave", () => { if (!act && this.tool !== "select" && this.tool !== "room") this.clearGhost(); });
+  }
+
+  hoverOpening(m, p, wall) {
+    this.clearGhost();
+    const hit = edgeAt(m, p, 14 * this.px(), wall);
+    if (!hit) return;
+    const width = DEFAULT_SIZE[this.tool][0];
+    const o = m.owners[hit.owner];
+    const pl = placeOpening(o.rects, hit, width);
+    this.ghost.append(R(this.openingBox(m, { ...hit, gap: pl.gap, ref: "start", width }), { class: "le-new op" }));
+  }
+
+  // A dragged wall: its new size, the wall opposite stays.
+  dragSize(m, hit, delta) {
+    const hor = hit.side === "N" || hit.side === "S";
+    const q = m.owners[hit.owner].rects[hit.rect];
+    const axis = hor ? "y" : "x";
+    const grow = hit.side === "E" || hit.side === "S" ? delta : -delta;
+    const value = Math.round(((axis === "x" ? q[2] : q[3]) + grow) * 1000) / 1000;
+    this.openSize(m, hit.owner, hit.rect, axis, { value, ref: hit.side === "E" || hit.side === "S" ? "start" : "end" });
+    this.autoApply(m);
+  }
+
+  // A dragged opening: its new distance from the corner it is measured from.
+  dragOpening(m, oi, id, delta) {
+    const x = m.owners[oi].openings.find((y) => y.id === id);
+    const ref = x.ref ?? "start";
+    const gap = gapOf({ ...x, ref }, m.owners[oi].rects) + (ref === "end" ? -delta : delta);
+    this.openOpening(m, oi, id, { value: Math.round(gap * 1000) / 1000 });
+    this.autoApply(m);
+  }
+
+  // Without a conflict a drag is saved at once (undo brings it back);
+  // otherwise the sheet shows what would move.
+  autoApply(m) {
+    const res = this.outcome(m);
+    if (!res.bad && !res.conflicts.length) this.apply(m, res);
+    else this.s.rerender();
+  }
+
+  // ── Creating: a room or space, an opening, the north ───────────────────
+  unplaced() {
+    const placed = new Set(this.hl.planRooms().filter((r) => r.layout?.rects?.length).map((r) => r.id));
+    return (this.s.cfg?.rooms ?? []).filter((r) => !placed.has(r.id));
+  }
+
+  openCreateRect(m, q) {
+    const free = this.unplaced();
+    const own = m.owners.filter((o) => o.room);
+    this.edit = null;
+    this.create = { type: "rect", rect: q, text: {}, mode: free.length ? "place" : own.length ? "append" : "space",
+      room: free[0]?.id ?? null, part: own[0]?.room ?? null, name: "" };
+    this.s.rerender();
+  }
+
+  openCreateOpening(m, hit) {
+    const kind = this.tool;
+    const data = this.hl.data;
+    const [width, height] = DEFAULT_SIZE[kind];
+    const o = m.owners[hit.owner];
+    const pl = placeOpening(o.rects, hit, width);
+    const nb = beyond(m, hit);
+    const other = nb >= 0 ? m.owners[nb] : null;
+    const adjacent = !other ? "outside" : other.room ? "room" : "unheated";
+    const rd = o.room ? data.rooms?.[o.room] : null;
+    const wallEl = o.room ? wallOn(data, rd, hit.side, adjacent, other?.room ?? null) : null;
+    const canWall = !!o.room && adjacent === "outside" && !wallEl && !hasLooseWalls(data, rd);
+    this.edit = null;
+    this.create = { type: "opening", kind, owner: hit.owner, rect: hit.rect, side: hit.side, a: hit.a, b: hit.b, width, height,
+      gap: pl.gap, ref: "start", text: {}, construction: usualConstruction(data, kind), adjacent, other: other?.room ?? null,
+      otherName: other?.name ?? null, within: wallEl?.id ?? null, canWall, makeWall: canWall,
+      wallConstruction: usualConstruction(data, "wall"), loose: !!o.room && adjacent === "outside" && !wallEl && !canWall };
+    this.s.rerender();
+  }
+
+  openNorth() {
+    this.edit = null;
+    this.create = { type: "north", value: this.hl.data.house.north ?? 0, text: {} };
+    this.s.rerender();
+  }
+
+  createSheet(m) {
+    const t = this.t;
+    const c = this.create;
+    const redo = () => this.s.rerender();
+    const close = () => { this.create = null; redo(); };
+    const num = (k, label, unit = "m") => h("label", { class: "le-val" }, h("span", { class: "muted small" }, label),
+      h("span", { class: "num" }, h("input", { class: "text le-input", type: "text", inputmode: "decimal", autocomplete: "off",
+        value: c.text[k] ?? this.hl.fmt(c[k] ?? 0, unit === "°" ? 0 : 2), dataset: { k: `le-c-${k}` },
+        oninput: (ev) => { c.text[k] = ev.target.value; clearTimeout(this._typing); this._typing = setTimeout(redo, 500); } }),
+        h("span", { class: "muted" }, unit)));
+    const val = (k) => (c.text[k] === undefined ? c[k] : parse(c.text[k]));
+    const pick = (options, value, onchange) => h("select", { class: "text le-select", onchange: (ev) => { onchange(ev.target.value); redo(); } },
+      options.map(([v, l]) => h("option", { value: v, selected: v === value }, l)));
+    let title;
+    const body = [];
+    let ok = true;
+    if (c.type === "rect") {
+      c.w ??= c.rect[2];
+      c.d ??= c.rect[3];
+      const w = val("w");
+      const d = val("d");
+      if (w && d) c.rect = [c.rect[0], c.rect[1], w, d];
+      ok = !!(w >= 0.3 && d >= 0.3);
+      title = t.le_new_area(this.m(c.rect[2]), this.m(c.rect[3]));
+      const free = this.unplaced();
+      const own = m.owners.filter((o) => o.room);
+      const modes = [["place", free.length], ["append", own.length], ["space", true]].filter(([, on]) => on).map(([k]) => k);
+      body.push(h("div", { class: "le-row" }, num("w", t.le_width), num("d", t.le_depth)),
+        h("div", { class: "segment" }, modes.map((k) => h("button", { class: c.mode === k ? "active" : "", onclick: () => { c.mode = k; redo(); } }, t.le_mode[k]))));
+      if (c.mode === "place") body.push(pick(free.map((r) => [r.id, r.name]), c.room, (v) => { c.room = v; }), h("div", { class: "hint" }, t.le_place_hint));
+      else if (c.mode === "append") body.push(pick(own.map((o) => [o.room, o.name]), c.part, (v) => { c.part = v; }), h("div", { class: "hint" }, t.le_append_hint));
+      else body.push(h("label", { class: "le-val" }, h("span", { class: "muted small" }, t.le_space_name),
+        h("input", { class: "text", type: "text", value: c.name, placeholder: t.le_space_eg, oninput: (ev) => { c.name = ev.target.value; } })));
+    } else if (c.type === "opening") {
+      const o = m.owners[c.owner];
+      const hor = c.side === "N" || c.side === "S";
+      title = `${t.le_kind[c.kind]} · ${o.name ?? t.le_space} · ${t.pl_sides[c.side]}`;
+      const width = val("width");
+      const height = val("height");
+      const gap = val("gap");
+      ok = !!(width >= 0.1 && height >= 0.1 && gap !== null && gap >= 0 && gap + width <= c.b - c.a + 0.005);
+      body.push(h("div", { class: "le-row" }, num("width", t.le_width), num("height", t.le_height)),
+        h("div", { class: "le-row" }, num("gap", t.le_gap),
+          h("div", { class: "segment" }, [["start", t.le_from[hor ? "W" : "N"]], ["end", t.le_from[hor ? "E" : "S"]]].map(([v, l]) =>
+            h("button", { class: c.ref === v ? "active" : "", onclick: () => {
+              // The same place measured from the other corner.
+              const g = val("gap") ?? c.gap;
+              c.gap = Math.round((c.b - c.a - g - (val("width") ?? c.width)) * 1000) / 1000;
+              delete c.text.gap;
+              c.ref = v;
+              redo();
+            } }, l)))));
+      if (o.room) {
+        const cons = (this.hl.data.house.constructions ?? []).filter((x) => x.kind === c.kind);
+        if (!cons.length) {
+          ok = false;
+          body.push(h("div", { class: "st-note bad" }, icon("alert-circle-outline"), t.le_no_construction(t.le_kind[c.kind])));
+        } else body.push(h("label", { class: "le-val" }, h("span", { class: "muted small" }, t.le_construction),
+          pick(cons.map((x) => [x.id, x.name]), c.construction, (v) => { c.construction = v; })));
+        if (c.adjacent === "room") body.push(h("div", { class: "hint" }, t.le_between(c.otherName)));
+        if (c.canWall && c.wallConstruction) {
+          const walls = (this.hl.data.house.constructions ?? []).filter((x) => x.kind === "wall");
+          body.push(h("button", { class: `chip ${c.makeWall ? "on" : ""}`, "aria-pressed": String(c.makeWall), onclick: () => { c.makeWall = !c.makeWall; redo(); } },
+            icon(c.makeWall ? "checkbox-marked-outline" : "checkbox-blank-outline"), t.le_make_wall(this.m(c.b - c.a))));
+          if (c.makeWall) body.push(pick(walls.map((x) => [x.id, x.name]), c.wallConstruction, (v) => { c.wallConstruction = v; }));
+        }
+        if (c.loose) body.push(h("div", { class: "hint" }, t.le_loose_walls));
+      }
+    } else {
+      title = t.le_north_title;
+      const v = val("value");
+      ok = v !== null && v >= -180 && v <= 180;
+      body.push(num("value", t.le_north_angle, "°"), h("div", { class: "hint" }, t.le_north_hint));
+    }
+    return h("div", { class: "le-sheet" },
+      h("div", { class: "le-sh-head" }, h("b", { class: "grow" }, title), h("button", { class: "icon-btn", title: t.le_cancel, onclick: close }, icon("close"))),
+      ...body,
+      h("div", { class: "le-actions" },
+        h("button", { class: "chip act", onclick: close }, t.le_cancel),
+        h("button", { class: "chip act primary", disabled: !ok || this.busy, onclick: () => this.saveCreate(m) }, icon("check"), c.type === "north" ? t.le_apply : t.le_create)));
+  }
+
+  saveCreate(m) {
+    const t = this.t;
+    const c = this.create;
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const val = (k) => (c.text[k] === undefined ? c[k] : parse(c.text[k]));
+    const floors = this.floors();
+    let payload;
+    let back;
+    if (c.type === "rect") {
+      const q = c.rect.map(r3);
+      if (c.mode === "place") {
+        const has = !!this.hl.data.rooms?.[c.room];
+        payload = { rooms: { [c.room]: { layout: { floor: m.floor, rects: [q] }, ...(has ? {} : { area: Math.round(q[2] * q[3] * 100) / 100 }) } } };
+        back = { rooms: { [c.room]: { layout: null } } };
+      } else if (c.mode === "append") {
+        const o = m.owners.find((x) => x.room === c.part);
+        const fixed = [...o.fixed].sort();
+        payload = { rooms: { [c.part]: { layout: { floor: m.floor, rects: [...o.rects, q], fixed } } } };
+        back = { rooms: { [c.part]: { layout: { floor: m.floor, rects: o.rects, fixed } } } };
+      } else {
+        payload = { rooms: {}, floors: floors.map((f) => (f.id === m.floor ? { ...f, spaces: [...(f.spaces ?? []), { name: c.name.trim() || t.le_space, rects: [q] }] } : f)) };
+        back = { rooms: {}, floors };
+      }
+    } else if (c.type === "opening") {
+      const o = m.owners[c.owner];
+      const width = r3(val("width"));
+      const height = r3(val("height"));
+      const at = atFromGap(o.rects, c.side, c.a, c.b, val("gap"), c.ref, width);
+      if (o.room) {
+        const add = [];
+        let within = c.within;
+        if (c.canWall && c.makeWall && c.wallConstruction) {
+          within = newId("e");
+          add.push({ id: within, construction: c.wallConstruction, adjacent: "outside", side: c.side, width: r3(c.b - c.a) });
+        }
+        add.push({ id: newId("e"), construction: c.construction, adjacent: c.adjacent, ...(c.adjacent === "room" ? { room: c.other } : {}),
+          width, height, side: c.side, at, ref: c.ref, ...(within ? { within } : {}) });
+        payload = { rooms: { [o.room]: { add } } };
+        back = { rooms: { [o.room]: { remove: add.map((e) => e.id) } } };
+      } else {
+        payload = { rooms: {}, floors: floors.map((f) => (f.id === m.floor ? { ...f, spaces: f.spaces.map((sp, i) => (i === o.space
+          ? { ...sp, openings: [...(sp.openings ?? []), { kind: c.kind, side: c.side, width, height, at, ref: c.ref }] } : sp)) } : f)) };
+        back = { rooms: {}, floors };
+      }
+    } else {
+      payload = { rooms: {}, north: val("value") };
+      back = { rooms: {}, north: this.hl.data.house.north ?? 0 };
+    }
+    this.send(payload, () => {
+      this.undo.push(back);
+      if (this.undo.length > 20) this.undo.shift();
+      if (c.type === "rect" && c.mode !== "space") this.owner = `r:${c.mode === "place" ? c.room : c.part}`;
+      this.create = null;
+      this.s.panel.toast(t.le_saved);
+    });
+  }
+
+  removeOpening(m, oi, id) {
+    const o = m.owners[oi];
+    let payload;
+    let back;
+    if (o.room) {
+      const els = this.hl.data.rooms?.[o.room]?.elements ?? [];
+      const gone = els.filter((e) => e.id === id || e.within === id);
+      payload = { rooms: { [o.room]: { remove: [id] } } };
+      back = { rooms: { [o.room]: { add: gone } } };
+    } else {
+      const floors = this.floors();
+      const k = Number(id.slice(1));
+      payload = { rooms: {}, floors: floors.map((f) => (f.id === m.floor ? { ...f, spaces: f.spaces.map((sp, i) => (i === o.space
+        ? { ...sp, openings: (sp.openings ?? []).filter((_, j) => j !== k) } : sp)) } : f)) };
+      back = { rooms: {}, floors };
+    }
+    this.send(payload, () => {
+      this.undo.push(back);
+      this.edit = null;
+      this.s.panel.toast(this.t.le_removed);
+    });
   }
 }

@@ -192,6 +192,9 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
     # The plan's "north" turned from true north, degrees clockwise (sun only).
     if (north := _opt(data.get("north"), -180, 180, "north")) is not None and north:
         out["north"] = north
+    # Ground level outside, metres above the lowest floor's floor (3D only).
+    if (terrain := _opt(data.get("terrain"), -1, 15, "terrain")) is not None:
+        out["terrain"] = terrain
     roof = _parse_roof(data.get("roof"))
     if roof:
         out["roof"] = roof
@@ -224,7 +227,11 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
             "layers": parsed_layers,
         }
         # Total solar energy transmittance of a window's glazing (core/solar.py).
-        if kind == "window" and (g := _opt(c.get("g"), 0.05, 1, f"g of {cid}")) is not None:
+        # A balcony or patio door can be marked as glazed (sun, 3D glass).
+        if kind == "door" and isinstance(c.get("glazed"), bool):
+            parsed["glazed"] = c["glazed"]
+        glass = kind == "window" or (kind == "door" and c.get("glazed") is not False)
+        if glass and (g := _opt(c.get("g"), 0.05, 1, f"g of {cid}")) is not None:
             parsed["g"] = g
         out["constructions"].append(parsed)
     return out

@@ -237,6 +237,7 @@ def ws_room(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         vol.Required("type"): "climate_mesh/heat_load/layout",
         vol.Required("rooms"): {str: dict},
         vol.Optional("floors"): list,
+        vol.Optional("north"): vol.Coerce(float),
     }
 )
 @websocket_api.require_admin
@@ -250,7 +251,7 @@ def ws_layout(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         connection.send_error(msg["id"], "unknown_room", ", ".join(unknown))
         return
     try:
-        hub.heat_load.set_layouts(msg["rooms"], msg.get("floors"))
+        hub.heat_load.set_layouts(msg["rooms"], msg.get("floors"), msg.get("north"))
     except HeatLoadError as err:
         _error(connection, msg, err)
         return

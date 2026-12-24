@@ -18,7 +18,24 @@ const M = {
   roof: [0.72, 0.4, 0.27, 1],
   under: [0.36, 0.23, 0.15, 1],
   slab: [0.82, 0.8, 0.76, 1],
+  grass: [0.45, 0.66, 0.33, 1],
+  earth: [0.47, 0.36, 0.25, 1],
 };
+const MEADOW = 4; // m of meadow around the house
+
+// Ground level outside, as a height above the lowest floor's floor: the
+// house's terrain if set; else the top of the lowest floor when its walls
+// lie against the ground (a cellar), else that floor.
+export function terrain(levels, set) {
+  if (typeof set === "number") return (levels[0]?.z ?? 0) + set;
+  let z = levels[0]?.z ?? 0;
+  for (const l of levels) {
+    const buried = l.rooms.some((r) => (r.elements ?? []).some((e) => e.adjacent === "ground" && e.kind === "wall"));
+    if (!buried) break;
+    z = l.z + l.room;
+  }
+  return z;
+}
 
 const lerp = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s);
 
@@ -76,6 +93,7 @@ function build(o) {
   const flows = [];
   const labels = [];
   const all = [];
+  const feet = [];
   shown.forEach((l, li) => {
     const f = l.floor;
     const wall = f.wall ?? 0.3;
@@ -87,10 +105,13 @@ function build(o) {
     const above = !o.only && li < shown.length - 1;
     const H = above ? Math.max(l.wall, l.room) : l.wall;
     // The slab between this floor and the one below: under the whole outline.
-    if (!o.only && li > 0) for (const q of outer) cube(q, l.z - SLAB, SLAB - 0.04, M.slab);
+    if (o.slabs && !o.only && li > 0) for (const q of outer) cube(q, l.z - SLAB, SLAB - 0.04, M.slab);
+    // And over the top floor when no roof covers it.
+    if (o.slabs && !o.only && li === shown.length - 1 && !(o.roof && o.showRoof)) for (const q of outer) cube(q, l.z + H, SLAB - 0.04, M.slab);
+    feet.push({ z: l.z, top: l.z + H, outer });
     const ops = [...l.rooms.flatMap((r) => openings(r, wall)), ...spaces.flatMap((s) => spaceOpenings(s, wall))].map((p) => {
       const hgt = p.el.height ?? (p.el.kind === "door" ? 2 : 1.2);
-      if (p.el.kind === "door") return { b: p.b, kind: "door", s: 0, t: Math.min(H, hgt) };
+      if (p.el.kind === "door") return { b: p.b, kind: p.el.glass ? "window" : "door", s: 0, t: Math.min(H, hgt) };
       const top = Math.min(H - 0.15, 0.9 + hgt);
       return { b: p.b, kind: "window", s: Math.max(0, top - hgt), t: Math.max(top, 0.1) };
     });
@@ -214,6 +235,29 @@ function build(o) {
       }
     }
   }
+  // Meadow at ground level around the house, cut out where the house
+  // stands in it; brown earth on its edge down to the lowest floor.
+  const gz = terrain(levels, o.terrain);
+  const cut = feet.filter((f) => f.z < gz + 0.01 && f.top > gz - 0.3).flatMap((f) => f.outer);
+  if (all.length && (cut.length || !o.only)) {
+    const hb = box(all);
+    const ext = [hb[0] - MEADOW, hb[1] - MEADOW, hb[2] + 2 * MEADOW, hb[3] + 2 * MEADOW];
+    const X = uniq([ext, ...cut].flatMap((q) => [q[0], q[0] + q[2]])).filter((v) => v >= ext[0] && v <= ext[0] + ext[2]);
+    const Y = uniq([ext, ...cut].flatMap((q) => [q[1], q[1] + q[3]])).filter((v) => v >= ext[1] && v <= ext[1] + ext[3]);
+    const z = gz - 0.05; // just under the floor of a room at ground level
+    for (let i = 0; i < X.length - 1; i++) {
+      for (let j = 0; j < Y.length - 1; j++) {
+        if (cut.some((q) => inR((X[i] + X[i + 1]) / 2, (Y[j] + Y[j + 1]) / 2, q))) continue;
+        quad([X[i], z, Y[j]], [X[i + 1], z, Y[j]], [X[i + 1], z, Y[j + 1]], [X[i], z, Y[j + 1]], [0, 1, 0], M.grass);
+      }
+    }
+    const d = Math.max(0.3, gz - (shown[0]?.z ?? 0) + 0.3);
+    const [x0, y0, x1, y1] = [ext[0], ext[1], ext[0] + ext[2], ext[1] + ext[3]];
+    quad([x0, z - d, y0], [x1, z - d, y0], [x1, z, y0], [x0, z, y0], [0, 0, -1], M.earth);
+    quad([x0, z - d, y1], [x1, z - d, y1], [x1, z, y1], [x0, z, y1], [0, 0, 1], M.earth);
+    quad([x0, z - d, y0], [x0, z - d, y1], [x0, z, y1], [x0, z, y0], [-1, 0, 0], M.earth);
+    quad([x1, z - d, y0], [x1, z - d, y1], [x1, z, y1], [x1, z, y0], [1, 0, 0], M.earth);
+  }
   const b = all.length ? box(all) : [0, 0, 10, 10];
   const lo = shown[0]?.z ?? 0;
   const hi = top ? top.z + top.room : 3;
@@ -236,7 +280,7 @@ const PFRAG = "precision mediump float;varying float a;void main(){vec2 d=gl_Poi
 /**
  * Draws into ``host`` (a positioned element). opts: { floors, rooms (with
  * height), roof, mode, particles, only (floor id or null: whole house),
- * showRoof, fmtT }. Returns { update(opts), stop() } or null without WebGL.
+ * showRoof, slabs (ceilings between floors), terrain (m, see terrain()), fmtT }. Returns { update(opts), stop() } or null without WebGL.
  */
 export function create3D(host, opts, cam = { a: 0.7, e: 0.75, d: 1 }) {
   const canvas = document.createElement("canvas");

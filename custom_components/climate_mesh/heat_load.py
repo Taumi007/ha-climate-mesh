@@ -85,19 +85,35 @@ class HeatLoadStore:
         self._save()
 
     def set_layouts(
-        self, rooms: dict[str, dict[str, Any]], floors: list[Any] | None = None
+        self,
+        rooms: dict[str, dict[str, Any]],
+        floors: list[Any] | None = None,
+        north: float | None = None,
     ) -> None:
         """Plan edits in one go: rooms' layouts, their openings' positions
-        (``at``, ``ref``, ``fixed``) and areas, and the floors (spaces).
-        Nothing is saved unless every room still validates."""
+        (``at``, ``ref``, ``fixed``, ``width``, ``height``), openings added
+        (``add``) or removed (``remove``), areas, the floors (spaces) and the
+        plan's north. A room without heat-load data yet starts from its plan
+        area. Nothing is saved unless every room still validates."""
         house = self.house
-        if floors is not None:
-            house = parse_house({**self.house, "floors": floors})
+        if floors is not None or north is not None:
+            changed = dict(self.house)
+            if floors is not None:
+                changed["floors"] = floors
+            if north is not None:
+                changed["north"] = north
+            house = parse_house(changed)
         new_rooms = dict(self.rooms)
         for room_id, patch in rooms.items():
             base = self.rooms.get(room_id)
             if base is None:
-                raise HeatLoadError("unknown_room", room_id)
+                rects = (patch.get("layout") or {}).get("rects") or []
+                area = patch.get("area") or sum(
+                    float(q[2]) * float(q[3]) for q in rects if len(q) == 4
+                )
+                if not area:
+                    raise HeatLoadError("unknown_room", room_id)
+                base = {"area": round(area, 2), "height": 2.5, "elements": []}
             room = copy.deepcopy(base)
             if "layout" in patch:
                 if patch["layout"] is None:
@@ -108,12 +124,23 @@ class HeatLoadStore:
                 el = next((e for e in room["elements"] if e["id"] == el_id), None)
                 if el is None or not isinstance(pin, dict):
                     raise HeatLoadError("invalid", f"element {el_id}")
-                for key in ("at", "ref", "fixed"):
+                for key in ("at", "ref", "fixed", "width", "height"):
                     if key in pin:
                         if pin[key] in (None, False, ""):
                             el.pop(key, None)
                         else:
                             el[key] = pin[key]
+            if remove := set(patch.get("remove") or []):
+                # An opening goes; so does anything set in it.
+                room["elements"] = [
+                    e
+                    for e in room["elements"]
+                    if e["id"] not in remove and e.get("within") not in remove
+                ]
+            for el in patch.get("add") or []:
+                if not isinstance(el, dict):
+                    raise HeatLoadError("invalid", "added element")
+                room["elements"].append(el)
             if patch.get("area") is not None:
                 room["area"] = patch["area"]
             new_rooms[room_id] = parse_room(room, house)

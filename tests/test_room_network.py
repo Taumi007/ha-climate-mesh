@@ -490,6 +490,70 @@ async def test_plan_editor_saves_layouts_together(hass: HomeAssistant, hass_ws_c
     assert msg["error"]["code"] == "unknown_room"
 
 
+async def test_plan_editor_adds_and_removes_openings(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+
+    async def ws(msg: dict) -> dict:
+        await client.send_json_auto_id(msg)
+        return await client.receive_json()
+
+    house = {
+        "constructions": [
+            {"id": "wall", "name": "Wand", "kind": "wall", "u": 1.0},
+            {"id": "win", "name": "Fenster", "kind": "window", "u": 1.3},
+        ],
+        "floors": [{"id": "EG"}],
+    }
+    assert (await ws({"type": "climate_mesh/heat_load/house", "house": house}))["success"]
+    # A room without heat-load data is placed: it starts from its plan area.
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {"bad": {"layout": {"floor": "EG", "rects": [[0, 0, 3, 2]]}}},
+            "north": 25,
+        }
+    )
+    assert msg["success"], msg
+    assert msg["result"]["rooms"]["bad"]["area"] == 6
+    assert msg["result"]["house"]["north"] == 25
+    # A window clicked into the wall, then resized, then removed.
+    add = {"id": "w1", "construction": "win", "width": 1.2, "height": 1.4, "side": "S", "at": 1}
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {
+                "bad": {
+                    "add": [
+                        {"id": "s", "construction": "wall", "side": "S", "width": 3},
+                        {**add, "within": "s"},
+                    ]
+                }
+            },
+        }
+    )
+    assert msg["success"], msg
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {"bad": {"elements": {"w1": {"width": 1.5, "height": 1.2}}}},
+        }
+    )
+    w1 = next(e for e in msg["result"]["rooms"]["bad"]["elements"] if e["id"] == "w1")
+    assert w1["width"] == 1.5 and w1["height"] == 1.2
+    msg = await ws({"type": "climate_mesh/heat_load/layout", "rooms": {"bad": {"remove": ["w1"]}}})
+    assert [e["id"] for e in msg["result"]["rooms"]["bad"]["elements"]] == ["s"]
+    # Unknown constructions are refused, nothing changes.
+    msg = await ws(
+        {
+            "type": "climate_mesh/heat_load/layout",
+            "rooms": {"bad": {"add": [{**add, "construction": "nope"}]}},
+        }
+    )
+    assert msg["error"]["code"] == "unknown_construction"
+
+
 async def test_measurement_needs_a_heater(hass: HomeAssistant, hass_ws_client) -> None:
     _states(hass)
     await _setup(hass)

@@ -313,7 +313,24 @@ main { flex: 1; min-height: 0; position: relative; }
 /* Plan editor (heat-load editor, iPad) */
 .le-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .le-ctl .segment button { flex: none; padding: 0 16px; }
-.le-view .pl-svg { max-height: 62vh; min-height: 280px; touch-action: manipulation; }
+.le-view .pl-svg { max-height: 62vh; min-height: 280px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.le-svg.tool-select { cursor: default; }
+.le-svg.tool-room { cursor: crosshair; }
+.le-svg.tool-window, .le-svg.tool-door { cursor: copy; }
+.le-svg [data-op] { cursor: ew-resize; }
+.le-tools button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.le-zoom { display: flex; align-items: center; gap: 4px; }
+.le-zoom .icon-btn { min-width: 44px; min-height: 44px; }
+.le-compass { display: inline-flex; transition: transform .2s; }
+.le-new { fill: color-mix(in oklab, var(--cm-accent) 22%, transparent); stroke: var(--cm-accent); stroke-width: 3; stroke-dasharray: 10 6; pointer-events: none; }
+.le-new.op { fill: var(--cm-accent); stroke: none; opacity: .75; }
+.le-drag { stroke: var(--cm-accent); stroke-width: 6; stroke-linecap: round; pointer-events: none; }
+.le-ghost { pointer-events: none; }
+.pl-op.on { stroke: var(--cm-accent); stroke-width: 5; }
+.le-lab.outer .bg { fill: var(--cm-card); }
+.le-select { min-height: 44px; }
+.le-actions .le-del { margin-right: auto; }
+@media (max-width: 1100px) { .le-tool-name { display: none; } }
 .le-owner rect { fill: var(--hm-mid); stroke: none; }
 .le-owner.space rect { fill: color-mix(in oklab, var(--cm-card) 94%, var(--cm-text) 6%); }
 .le-owner[role=button] { cursor: pointer; }

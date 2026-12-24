@@ -137,7 +137,7 @@ export function drawSection(o) {
       const hgt = p.el.height ?? (p.el.kind === "door" ? 2 : 1.2);
       const H = l.wall;
       const s0 = p.el.kind === "door" ? 0 : Math.max(0, Math.min(H - 0.15, 0.9 + hgt) - hgt);
-      top.append(band(a, b, l.z + s0, l.z + Math.min(H, s0 + hgt), { class: `pl-op ${p.el.kind}` }));
+      top.append(band(a, b, l.z + s0, l.z + Math.min(H, s0 + hgt), { class: `pl-op ${p.el.glass ? "window" : p.el.kind}` }));
     }
     // Heat: sideways through the walls in the plane, up and down.
     if (o.flow) {

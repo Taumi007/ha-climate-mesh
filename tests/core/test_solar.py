@@ -113,3 +113,33 @@ def test_forecast_takes_off_the_sun() -> None:
     assert [h["power"] for h in out["hours"]] == [700, 0]
     assert [h["sun"] for h in out["hours"]] == [300, 1000]
     assert out["sun_kwh"] == 1.3
+
+
+def test_glazed_doors_let_the_sun_in() -> None:
+    doors = [
+        {"id": "bt", "name": "Balkontür", "kind": "door", "u": 1.6, "g": 0.6},
+        {"id": "hd", "name": "Haustür", "kind": "door", "u": 1.8},
+        {"id": "gd", "name": "Eingang", "kind": "door", "u": 1.8, "glazed": True},
+        {"id": "nd", "name": "Glasbaustein", "kind": "door", "u": 2, "glazed": False},
+    ]
+    house = parse_house({**HOUSE, "constructions": HOUSE["constructions"] + doors, "terrain": 2.4})
+    assert house["terrain"] == 2.4
+    room = parse_room(
+        {
+            "area": 10,
+            "height": 2.5,
+            "elements": [
+                {"id": "w", "construction": "wall", "width": 4, "side": "S"},
+                *(
+                    {"id": d["id"], "construction": d["id"], "width": 1, "height": 2, "within": "w"}
+                    for d in doors
+                ),
+            ],
+        },
+        house,
+    )
+    wins = {w["id"]: w for w in solar.windows(room, house, insulated=False)}
+    # The name tells unless the construction says otherwise; g is kept for glass.
+    assert set(wins) == {"bt", "gd"}
+    assert wins["bt"]["glass"] == pytest.approx(2 * 0.7 * 0.6)
+    assert wins["gd"]["glass"] == pytest.approx(2 * 0.7 * 0.7)

@@ -33,6 +33,7 @@ Pure Python.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -164,6 +165,21 @@ def side(element_side: str, north: float) -> str:
     return min(SIDE_AZIMUTH, key=lambda k: abs((SIDE_AZIMUTH[k] - az + 180.0) % 360.0 - 180.0))
 
 
+GLAZED_NAME = re.compile(
+    r"balkon|terrass|glas|hebe|schiebe|patio|balcony|glass|sliding|french", re.I
+)
+
+
+def glazed(construction: Mapping[str, Any]) -> bool:
+    """A door that is mostly glass (balcony or patio door): it lets the sun in
+    like a window. Set on the construction; without it the name tells."""
+    if construction.get("kind") != "door":
+        return False
+    if (flag := construction.get("glazed")) is not None:
+        return bool(flag)
+    return bool(GLAZED_NAME.search(str(construction.get("name") or "")))
+
+
 def windows(room: Mapping[str, Any], house: Mapping[str, Any], insulated: bool) -> list[dict]:
     """The room's sunlit windows: real side, glass area × g, or why none."""
     constructions = {c["id"]: c for c in house.get("constructions") or ()}
@@ -173,7 +189,9 @@ def windows(room: Mapping[str, Any], house: Mapping[str, Any], insulated: bool) 
     out = []
     for el in elements:
         c = constructions.get(el.get("construction"))
-        if c is None or c.get("kind") != "window" or el.get("adjacent") != "outside":
+        if c is None or el.get("adjacent") != "outside":
+            continue
+        if c.get("kind") != "window" and not glazed(c):
             continue
         # A window in a wall faces where the wall does (as on the plan).
         plan_side = el.get("side") or (walls.get(el.get("within")) or {}).get("side")
