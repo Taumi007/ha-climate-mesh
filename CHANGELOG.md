@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0-beta.8
+
+- **Möbel und Einrichtung im Plan.** Das neue Werkzeug *Möbel* (Taste M) bietet Treppe, Schrank, Einbauschrank, Regal und Kommode, Küchenunter-, Hänge- und Hochschrank, Kühlschrank, Herd und Spüle, Tisch, Stuhl, Schreibtisch, Sofa, Sessel und Bett, Badewanne, Dusche, WC, Waschbecken und Waschmaschine.
+  - *Platzieren*: Möbel wählen, in den Raum klicken. Nahe einer Wand stellt es sich mit dem Rücken an die Wand.
+  - *Bearbeiten*: Mit *Auswählen* verschieben (rastet an den Wänden ein), mit R drehen, mit Entf löschen. „Daneben noch einmal“ stellt z. B. die nächste Küchenzeile daneben. Länge, Tiefe und Höhe lassen sich eintragen.
+  - Die Möbel erscheinen im Raumplan als Symbole und in der 3D-Ansicht als Körper; die Treppe steigt dort bis zum nächsten Stockwerk.
+- **Was Möbel für die Wärme bedeuten:**
+  - *Wärmeverlust*: Steht ein Schrank, eine Küchenzeile, eine Kommode oder ein Kühlschrank mit dem Rücken an einer Außenwand, rechnet die Heizlast dort mit dem höheren Wärmeübergangswiderstand innen (DIN 4108-2 / ISO 13788: frei stehender Schrank 0,5 m²K/W, Einbau- und Hochschrank 1,0). Die Wand verliert dort etwas weniger Wärme.
+  - *Schimmel*: Hinter dem Möbel ist die Wand innen kälter. Die Schimmelprüfung bekommt dafür eine eigene Fläche „hinter dem Schrank“, die im Schimmel-Modus und am Raum erscheint.
+  - *Fußbodenheizung*: Geschlossene Möbel (Schränke, Küchenzeile, Badewanne, Dusche) bedecken den Boden. Das Möbelblatt zeigt, wie viel davon über einer Fußbodenheizung kaum Wärme abgibt. Die Heizfläche des Raums ändert ClimateMesh dabei nicht von selbst.
+
 ## 0.8.0-beta.7
 
 - **Plan-Editor: zeichnen statt tippen.** Werkzeugleiste mit *Auswählen*, *Raum zeichnen*, *Fenster* und *Tür* (Tasten V, R, F, T):

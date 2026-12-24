@@ -6,9 +6,10 @@
 import { h, icon } from "./util.js";
 import { BIG, areaOf, bbox, centreOf, coord, gapOf, hostRect, model, patch, plan, span } from "./layout-edit.js";
 import { openings } from "./plan.js";
+import { GROUPS, KINDS, TOUCH, backOf, inPiece, moved as movedPiece, placeAt, rectAt, rotated, symbol } from "./furniture.js";
 import { DEFAULT_SIZE, FINE, GRID, atFromGap, beyond, edgeAt, hasLooseWalls, newId, ownerAt, placeOpening, rectOf, snap, snapPoint, usualConstruction, wallOn } from "./plan-tools.js";
 
-const TOOLS = [["select", "cursor-default"], ["room", "vector-square-plus"], ["window", "window-closed-variant"], ["door", "door"]];
+const TOOLS = [["select", "cursor-default"], ["room", "vector-square-plus"], ["window", "window-closed-variant"], ["door", "door"], ["furniture", "sofa-outline"]];
 
 const S = 100; // SVG units per metre, as plan.js
 const NS = "http://www.w3.org/2000/svg";
@@ -35,6 +36,12 @@ export class PlanEditor {
     this.tool = "select"; // select | room | window | door
     this.view = null; // {key, vb}: zoomed or panned view box (m)
     this.create = null; // what a tool is about to add (sheet)
+    this.piece = null; // index of the selected piece of furniture on the floor
+    this.furnType = localStorage.getItem("climate_mesh_le_furn") || "wardrobe";
+  }
+
+  furniture(m) {
+    return this.floors().find((f) => f.id === m.floor)?.furniture ?? [];
   }
 
   get t() {
@@ -193,7 +200,8 @@ export class PlanEditor {
     if (this.edit && !m.owners[this.edit.owner]) this.edit = null;
     const oi = this.ownerIndex(m);
     const res = this.edit ? this.outcome(m) : null;
-    const pick = (f) => { this.floorId = f.id; this.owner = null; this.edit = null; s.rerender(); };
+    const pick = (f) => { this.floorId = f.id; this.owner = null; this.edit = null; this.piece = null; s.rerender(); };
+    if (this.piece !== null && !this.furniture(m)[this.piece]) this.piece = null;
     out.push(
       h("div", { class: "hint" }, t.le_tool_hint[this.tool]),
       h("div", { class: "le-ctl" },
@@ -208,13 +216,15 @@ export class PlanEditor {
           h("button", { class: "chip act", title: t.le_north_title, onclick: () => this.openNorth() },
             h("span", { class: "le-compass", style: `transform: rotate(${-(this.hl.data.house.north ?? 0)}deg)` }, icon("navigation-variant")),
             `${t.le_north} ${Math.round(this.hl.data.house.north ?? 0)}°`)),
+        this.tool === "furniture" ? h("select", { class: "text le-select le-furn-type", title: t.fu_pick, onchange: (ev) => { this.furnType = ev.target.value; localStorage.setItem("climate_mesh_le_furn", ev.target.value); } },
+          GROUPS.map((g, i) => h("optgroup", { label: t.fu_groups[i] }, g.map((k) => h("option", { value: k, selected: k === this.furnType }, t.fu_types[k]))))) : null,
         this.owner ? h("button", { class: "chip act", onclick: () => { this.owner = null; this.edit = null; s.rerender(); } }, icon("arrow-expand-all"), t.le_whole) : null,
         this.busy ? h("ha-circular-progress", { indeterminate: true, size: "small" }) : null),
-      h("div", { class: `le-work ${this.edit || this.create ? "editing" : ""}` },
+      h("div", { class: `le-work ${this.edit || this.create || this.piece !== null ? "editing" : ""}` },
         h("div", { class: "le-main" },
           h("div", { class: "pl-view le-view" }, this.drawing(m, oi, res)),
           oi >= 0 ? this.dimList(m, oi) : h("p", { class: "empty" }, t.le_pick)),
-        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : null),
+        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : this.piece !== null ? this.pieceSheet(m) : null),
     );
     this.keys();
     return out;
@@ -300,6 +310,12 @@ export class PlanEditor {
         labels.push({ x: d.axis === "x" ? (d.a + d.b) / 2 : d.at, y: d.axis === "x" ? d.at : (d.a + d.b) / 2, text: this.m(d.b - d.a), cls: "dim outer" });
       }
     }
+    // Furniture over the rooms.
+    this.furniture(m).forEach((p, i) => {
+      const sy = symbol(p, { "data-furn": i });
+      if (i === this.piece) sy.classList.add("on");
+      g.append(sy);
+    });
     // What a tool is about to add, drawn on top (updated while dragging).
     this.ghost = svg("g", { class: "le-ghost" });
     if (this.create?.type === "rect") this.ghost.append(R(this.create.rect, { class: "le-new" }));
@@ -546,6 +562,7 @@ export class PlanEditor {
   // ── Tools ──────────────────────────────────────────────────────────────
   setTool(k) {
     this.tool = k;
+    this.piece = null;
     this.create = null;
     this.edit = null;
     this.s.rerender();
@@ -557,15 +574,20 @@ export class PlanEditor {
       if (!this.root?.isConnected) return;
       const typing = ev.composedPath().some((el) => ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
       if (ev.key === "Escape") {
-        if (this.edit || this.create) { this.edit = null; this.create = null; } else this.tool = "select";
+        if (this.edit || this.create || this.piece !== null) { this.edit = null; this.create = null; this.piece = null; } else this.tool = "select";
         this.s.rerender();
         return;
       }
       if (typing || ev.altKey) return;
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); this.revert(); return; }
       if (ev.ctrlKey || ev.metaKey) return;
-      const tools = { v: "select", r: "room", f: "window", w: "window", t: "door", d: "door" };
-      if (tools[ev.key]) this.setTool(tools[ev.key]);
+      const tools = { v: "select", r: "room", f: "window", w: "window", t: "door", d: "door", m: "furniture" };
+      if (this.piece !== null && (ev.key === "r" || ev.key === "Delete" || ev.key === "Backspace")) {
+        ev.preventDefault();
+        const m = this.current();
+        if (ev.key === "r") { const pc = this.furniture(m)[this.piece]; this.savePiece(m, rotated(pc, rectAt(m, [pc.x + pc.w / 2, pc.y + pc.d / 2]))); }
+        else this.removePiece(m);
+      } else if (tools[ev.key]) this.setTool(tools[ev.key]);
       else if (ev.key === "+") this.zoom(1 / 1.3);
       else if (ev.key === "-") this.zoom(1.3);
       else if ((ev.key === "Delete" || ev.key === "Backspace") && this.edit?.type === "opening") {
@@ -654,17 +676,22 @@ export class PlanEditor {
       const start = { x: ev.clientX, y: ev.clientY, p, vb: vbNow(), mpp: this.px() };
       if (ev.button === 1) act = { type: "pan", ...start };
       else if (this.tool === "room") act = { type: "rect", ...start, a: snapPoint(m, p, tol, wall, step(ev)) };
+      else if (this.tool === "furniture") act = { type: "furn-new", ...start };
       else if (this.tool !== "select") act = { type: "place", ...start };
       else {
         const opEl = ev.target.closest?.("[data-op]");
+        const pieces = this.furniture(m);
+        let fi = -1;
+        if (!opEl) for (let i = pieces.length - 1; i >= 0; i--) if (inPiece(pieces[i], p)) { fi = i; break; }
         const hit = oi >= 0 && !opEl ? edgeAt(m, p, tol, wall, oi) : null;
         if (opEl && +opEl.dataset.owner === oi) {
           const x = m.owners[oi].openings.find((y) => y.id === opEl.dataset.op);
           act = { type: "op", ...start, id: opEl.dataset.op, side: x?.side, box: [opEl.x.baseVal.value / S, opEl.y.baseVal.value / S, opEl.width.baseVal.value / S, opEl.height.baseVal.value / S] };
-        } else if (hit) act = { type: "edge", ...start, hit };
+        } else if (fi >= 0) act = { type: "furn", ...start, i: fi };
+        else if (hit) act = { type: "edge", ...start, hit };
         else act = { type: "press", ...start };
       }
-      if (act.type === "op" || act.type === "edge") ev.preventDefault();
+      if (act.type === "op" || act.type === "edge" || act.type === "furn") ev.preventDefault();
     });
     root.addEventListener("pointermove", (ev) => {
       if (pts.has(ev.pointerId)) pts.set(ev.pointerId, [ev.clientX, ev.clientY]);
@@ -704,6 +731,15 @@ export class PlanEditor {
         this.ghost.append(svg("line", { class: "le-drag", x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S }));
         const size = (hor(hit.side) ? q[3] : q[2]) + (hit.side === "E" || hit.side === "S" ? act.delta : -act.delta);
         this.ghostLabel(hor(hit.side) ? (a + b) / 2 : c, hor(hit.side) ? c : (a + b) / 2, this.m(size));
+      } else if (act.type === "furn" && moved) {
+        const piece = this.furniture(m)[act.i];
+        const dx = p[0] - act.p[0];
+        const dy = p[1] - act.p[1];
+        const q = rectAt(m, [piece.x + piece.w / 2 + dx, piece.y + piece.d / 2 + dy]);
+        act.to = movedPiece(piece, dx, dy, q, step(ev));
+        const sy = symbol(act.to);
+        sy.classList.add("on");
+        this.ghost.append(sy);
       } else if (act.type === "op" && moved) {
         act.delta = snap(hor(act.side) ? p[0] - act.p[0] : p[1] - act.p[1], step(ev));
         const b = [...act.box];
@@ -722,12 +758,20 @@ export class PlanEditor {
       if (a.type === "press") {
         const hit = ownerAt(m, p);
         this.owner = hit >= 0 ? m.owners[hit].key : null;
+        this.piece = null;
         this.edit = null;
         this.create = null;
         this.s.rerender();
       } else if (a.type === "rect") {
         if (a.q && a.q[2] >= 0.3 && a.q[3] >= 0.3) this.openCreateRect(m, a.q);
         else this.clearGhost();
+      } else if (a.type === "furn") {
+        if (a.to) this.savePiece(m, a.to, a.i);
+        else { this.piece = a.i; this.edit = null; this.create = null; this.s.rerender(); }
+      } else if (a.type === "furn-new") {
+        const piece = placeAt(this.furnType, p, rectAt(m, p));
+        const list = this.furniture(m);
+        this.savePiece(m, piece, list.length);
       } else if (a.type === "place") {
         const hit = edgeAt(m, p, 14 * this.px(), wall);
         if (hit) this.openCreateOpening(m, hit);
@@ -983,5 +1027,77 @@ export class PlanEditor {
       this.edit = null;
       this.s.panel.toast(this.t.le_removed);
     });
+  }
+
+  // ── Furniture ──────────────────────────────────────────────────────────
+  saveFurniture(m, list, select, toast) {
+    const floors = this.floors();
+    const payload = { rooms: {}, floors: floors.map((f) => (f.id === m.floor ? { ...f, furniture: list } : f)) };
+    this.send(payload, () => {
+      this.undo.push({ rooms: {}, floors });
+      if (this.undo.length > 20) this.undo.shift();
+      this.piece = select;
+      this.s.panel.toast(toast ?? this.t.le_saved);
+    });
+  }
+
+  // ``i`` the piece's index (one past the end: a new one).
+  savePiece(m, piece, i = this.piece) {
+    const list = [...this.furniture(m)];
+    list[i] = piece;
+    this.saveFurniture(m, list, i);
+  }
+
+  removePiece(m) {
+    const list = this.furniture(m).filter((_, j) => j !== this.piece);
+    this.saveFurniture(m, list, null, this.t.le_removed);
+  }
+
+  pieceSheet(m) {
+    const t = this.t;
+    const p = this.furniture(m)[this.piece];
+    const k = KINDS[p.type];
+    const close = () => { this.piece = null; this.s.rerender(); };
+    const field = (key, label, value) => h("label", { class: "le-val" }, h("span", { class: "muted small" }, label),
+      h("span", { class: "num" }, h("input", { class: "text le-input", type: "text", inputmode: "decimal", autocomplete: "off",
+        value: this.hl.fmt(value, 2), dataset: { k: `le-f-${key}` },
+        onchange: (ev) => {
+          const v = parse(ev.target.value);
+          if (v === null || v < (key === "h" ? 0.02 : 0.1) || v > 20) return;
+          const next = { ...p };
+          if (key === "h") next.h = v;
+          else if (key === "len") { if (p.rot % 180 === 0) next.w = v; else next.d = v; }
+          else if (p.rot % 180 === 0) next.d = v;
+          else next.w = v;
+          this.savePiece(m, next);
+        } }), h("span", { class: "muted" }, "m")));
+    const [len, dep] = p.rot % 180 === 0 ? [p.w, p.d] : [p.d, p.w];
+    // What it does to the heat: against a wall, over the floor.
+    const q = rectAt(m, [p.x + p.w / 2, p.y + p.d / 2]);
+    const back = backOf(p);
+    const gap = q ? { N: p.y - q[1], S: q[1] + q[3] - p.y - p.d, W: p.x - q[0], E: q[0] + q[2] - p.x - p.w }[back] : 99;
+    const notes = [];
+    if (k.rsi >= 0.5 && gap <= TOUCH) notes.push(t.fu_wall_note(this.hl.fmt(k.rsi, 2)));
+    const cover = { wardrobe: 1, built_in: 1, sideboard: 1, kitchen_base: 1, kitchen_tall: 1, fridge: 1, stove: 1, sink: 1, bath: 1, shower: 1, washer: 1, sofa: 0.3, bed: 0.5 }[p.type] ?? 0;
+    if (cover) notes.push(t.fu_floor_note(this.hl.fmt(p.w * p.d * cover, 1)));
+    return h("div", { class: "le-sheet" },
+      h("div", { class: "le-sh-head" }, icon(k.icon), h("b", { class: "grow" }, t.fu_types[p.type]), h("button", { class: "icon-btn", title: t.le_close, onclick: close }, icon("close"))),
+      h("select", { class: "text le-select", onchange: (ev) => {
+        const kind = KINDS[ev.target.value];
+        const [w, d] = p.rot % 180 === 0 ? [kind.w, kind.d] : [kind.d, kind.w];
+        const { h: _h, ...rest } = p;
+        this.savePiece(m, { ...rest, type: ev.target.value, w, d, x: p.x + (p.w - w) / 2, y: p.y + (p.d - d) / 2 });
+      } }, GROUPS.map((g, i) => h("optgroup", { label: t.fu_groups[i] }, g.map((x) => h("option", { value: x, selected: x === p.type }, t.fu_types[x]))))),
+      h("div", { class: "le-row" }, field("len", t.fu_length, len), field("dep", t.le_depth, dep)),
+      p.type === "stairs" ? null : h("div", { class: "le-row" }, field("h", t.le_height, p.h ?? k.h)),
+      h("div", { class: "hint" }, t.fu_facing(t.pl_sides[{ 0: "S", 90: "W", 180: "N", 270: "E" }[p.rot]])),
+      ...notes.map((n) => h("div", { class: "hint" }, icon("information-outline"), " ", n)),
+      h("div", { class: "le-actions" },
+        h("button", { class: "chip act le-del", onclick: () => this.removePiece(m) }, icon("delete-outline"), t.le_remove),
+        h("button", { class: "chip act", onclick: () => this.savePiece(m, rotated(p, q)) }, icon("rotate-right"), t.fu_rotate),
+        h("button", { class: "chip act", onclick: () => {
+          const copy = movedPiece(p, p.rot % 180 === 0 ? p.w : 0, p.rot % 180 === 0 ? 0 : p.d, null, 0.01);
+          this.savePiece(m, copy, this.furniture(m).length);
+        } }, icon("content-copy"), t.fu_copy)));
   }
 }

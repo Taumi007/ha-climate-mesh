@@ -124,3 +124,63 @@ def test_edge_under_a_cold_roof() -> None:
     out = mould.assess(room, house, 20.0, 55.0, -5.0, {})
     ids = {s["id"] for s in out["surfaces"]}
     assert "edge_N" in ids
+
+
+def test_furniture_against_an_outer_wall() -> None:
+    """A wardrobe on the north wall: the wall loses a little less, but behind
+    it the surface is colder; kitchen units cover the floor."""
+    from custom_components.climate_mesh.core.heat_load import calculate
+
+    plain = _house()
+    floor = {
+        "id": "eg",
+        "furniture": [
+            # Back to the north wall (front faces south), 5 cm off it.
+            {"type": "wardrobe", "x": 0.5, "y": 0.05, "w": 2, "d": 0.6, "rot": 0},
+            # In the middle of the room: no wall.
+            {"type": "table", "x": 1.5, "y": 1.2, "w": 1.6, "d": 0.9},
+            {"type": "kitchen_base", "x": 3.4, "y": 1.0, "w": 0.6, "d": 0.6, "rot": 90},
+        ],
+    }
+    house = parse_house({**{k: plain[k] for k in ("constructions", "bridge")}, "floors": [floor]})
+    data = {
+        "area": 12,
+        "height": 2.5,
+        "elements": [WALL_N, WALL_E],
+        "layout": {"floor": "eg", "rects": [[0, 0, 4, 3]]},
+    }
+    room = parse_room(data, house)
+    bare = parse_room({k: v for k, v in data.items() if k != "layout"}, house)
+    with_f = calculate(room, house, 20, -10, {})
+    without = calculate(bare, house, 20, -10, {})
+    north = next(e for e in with_f.elements if e.id == "n")
+    assert [p["type"] for p in north.covered] == ["wardrobe"]
+    assert north.covered[0]["area"] == pytest.approx(2 * 2.1)
+    assert north.loss < next(e for e in without.elements if e.id == "n").loss
+    # The kitchen unit faces west: its back is to the east wall.
+    east = next(e for e in with_f.elements if e.id == "e")
+    assert [p["type"] for p in east.covered] == ["kitchen_base"]
+    assert with_f.floor_covered == pytest.approx(2 * 0.6 + 0.6 * 0.6)
+
+    out = mould.assess(room, house, 20.0, 55.0, -10.0, {})
+    flat = next(s for s in out["surfaces"] if s["id"] == "n")
+    behind = next(s for s in out["surfaces"] if s["kind"] == "behind_wardrobe")
+    assert behind["side"] == "N" and behind["temperature"] < flat["temperature"]
+    assert behind["humidity"] > flat["humidity"]
+
+
+def test_furniture_is_validated() -> None:
+    from custom_components.climate_mesh.core.heat_load import HeatLoadError
+
+    plain = _house()
+    base = {k: plain[k] for k in ("constructions", "bridge")}
+    house = parse_house(
+        {**base, "floors": [{"id": "eg", "furniture": [{"type": "sofa", "x": 1, "y": 2}]}]}
+    )
+    # Missing sizes take the kind's default.
+    assert house["floors"][0]["furniture"] == [
+        {"type": "sofa", "x": 1.0, "y": 2.0, "w": 2.2, "d": 0.9, "rot": 0}
+    ]
+    for bad in ({"type": "piano", "x": 0, "y": 0}, {"type": "sofa", "x": 0, "y": 0, "rot": 45}):
+        with pytest.raises(HeatLoadError):
+            parse_house({**base, "floors": [{"id": "eg", "furniture": [bad]}]})

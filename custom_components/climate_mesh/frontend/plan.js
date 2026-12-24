@@ -4,6 +4,7 @@
 // rooms. Everything comes from ClimateMesh's heat-load data, so the
 // drawing follows every change of the elements. Pure drawing, no state.
 import { svg } from "./util.js";
+import { symbol } from "./furniture.js";
 
 const S = 100; // SVG units per metre
 const AXIS = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
@@ -393,6 +394,11 @@ export function drawFloor(opts) {
       const vert = [vertical.up ? `↑ ${fmtW(vertical.up)}` : "", vertical.down ? `↓ ${fmtW(vertical.down)}` : ""].filter(Boolean).join("  ");
       if (vert && big[3] > 1.1) labels.push(text(cx, cy + 0.44, Math.min(17, size), vert, { class: "pl-t sub" }));
     }
+  }
+  // Furniture over the rooms, under the labels.
+  for (const p of floor.furniture ?? []) {
+    if (focusRoom && !focusRoom.layout.rects.some((q) => p.x + p.w / 2 >= q[0] && p.x + p.w / 2 <= q[0] + q[2] && p.y + p.d / 2 >= q[1] && p.y + p.d / 2 <= q[1] + q[3])) continue;
+    layer.append(symbol(p));
   }
   // Arrows: out through the walls and between the rooms of this floor.
   const flows = flow ? heatFlows(floor, rooms, focusRoom ? focus : null) : [];

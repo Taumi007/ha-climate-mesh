@@ -23,6 +23,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import furniture
+
 AIR_HEAT = 0.34  # Wh/(m³·K): heat capacity of air per hour
 
 KINDS = ("wall", "window", "door", "ceiling", "floor", "roof")
@@ -274,6 +276,12 @@ def _parse_floors(value: Any) -> list[dict[str, Any]]:
             "wall": _num(f.get("wall"), 0, 1, f"wall of {fid}", 0.3),
             "spaces": [_parse_space(sp, fid) for sp in spaces if isinstance(sp, Mapping)],
         }
+        try:
+            pieces = furniture.parse(f.get("furniture"), fid)
+        except furniture.FurnitureError as err:
+            raise HeatLoadError("bad_layout", str(err)) from err
+        if pieces:
+            floor["furniture"] = pieces
         # Height of the walls in the 3D view when it differs from the rooms'
         # (knee walls under a roof); the rooms' own height otherwise.
         height = _opt(f.get("height"), 0.3, 8, f"height of {fid}")
@@ -510,6 +518,8 @@ class ElementResult:
     u: float  # incl. thermal-bridge surcharge
     temperature: float  # behind the element
     loss: float  # W
+    # Furniture against it: {type, name, area, rsi, u} (core/furniture.py).
+    covered: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -525,6 +535,7 @@ class HeatLoadResult:
     h_ventilation: float = 0.0
     h_rooms: dict[str, float] = field(default_factory=dict)  # per neighbour room
     h_other: float = 0.0  # ground and fixed temperatures
+    floor_covered: float = 0.0  # m² of floor under closed furniture
 
     @property
     def total(self) -> float:
@@ -542,6 +553,7 @@ class HeatLoadResult:
             "h_ventilation": round(self.h_ventilation, 2),
             "h_rooms": {k: round(v, 2) for k, v in self.h_rooms.items()},
             "h_other": round(self.h_other, 2),
+            "floor_covered": self.floor_covered,
             "elements": [
                 {
                     "id": e.id,
@@ -553,6 +565,7 @@ class HeatLoadResult:
                     "u": round(e.u, 3),
                     "temperature": round(e.temperature, 1),
                     "loss": round(e.loss),
+                    **({"covered": e.covered} if e.covered else {}),
                 }
                 for e in self.elements
             ],
@@ -595,15 +608,35 @@ def calculate(
         transmission=0.0,
         ventilation=h_vent * (inside - outdoor),
         h_ventilation=h_vent,
+        floor_covered=furniture.floor_cover(room, house),
     )
+    # Furniture against walls that are colder behind (core/furniture.py).
+    walls = {
+        el["id"]: (side, max(0.0, gross_area(el, room["height"]) - openings.get(el["id"], 0.0)))
+        for el in room["elements"]
+        if constructions[el["construction"]]["kind"] == "wall"
+        and el["adjacent"] in ("outside", "ground", "unheated")
+        and (side := el.get("side"))
+    }
+    covers = furniture.covers(room, house, walls) if walls else {}
     for el in room["elements"]:
         c = constructions[el["construction"]]
         adjacent = el["adjacent"]
         exterior = adjacent in ("outside", "ground")
         u = u_value(c, exterior=exterior)
-        if adjacent in ("outside", "ground", "unheated"):
-            u += house["bridge"]
+        bridge = house["bridge"] if adjacent in ("outside", "ground", "unheated") else 0.0
         area = max(0.0, gross_area(el, room["height"]) - openings.get(el["id"], 0.0))
+        covered = []
+        if (pieces := covers.get(el["id"])) and area > 0:
+            # Behind furniture the wall loses less: blend into one U.
+            covered = [
+                {**p, "u": round(furniture.covered_u(u, p["rsi"]) + bridge, 3)} for p in pieces
+            ]
+            free = area - sum(p["area"] for p in pieces)
+            u = (
+                free * u + sum(p["area"] * furniture.covered_u(u, p["rsi"]) for p in pieces)
+            ) / area
+        u += bridge
         if adjacent == "outside":
             temp = outdoor
             result.h_outside += u * area
@@ -636,6 +669,7 @@ def calculate(
                 u=u,
                 temperature=temp,
                 loss=loss,
+                covered=covered,
             )
         )
     return result

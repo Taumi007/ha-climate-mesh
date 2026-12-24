@@ -309,6 +309,12 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-room.on rect { stroke: var(--cm-accent) !important; stroke-width: 5; }
 .pl-op { stroke: color-mix(in oklab, var(--cm-card) 45%, var(--cm-text) 55%); stroke-width: 2; }
 .pl-op.window { fill: #4b9ccc; }
+.pl-furn { pointer-events: none; }
+.pl-furn rect, .pl-furn circle, .pl-furn ellipse { fill: color-mix(in oklab, var(--cm-card) 72%, transparent); stroke: color-mix(in oklab, var(--cm-text) 55%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.pl-furn line { stroke: color-mix(in oklab, var(--cm-text) 45%, transparent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.pl-furn.kitchen_wall rect { fill: none; }
+.pl-furn.on rect, .pl-furn.on circle, .pl-furn.on ellipse { stroke: var(--primary-color); stroke-width: 2.5; }
+.le-furn-type { max-width: 200px; }
 .pl-op.door { fill: #b57a45; }
 /* Plan editor (heat-load editor, iPad) */
 .le-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -388,7 +394,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .le-changes li.le-big { color: var(--cm-warn); font-weight: 600; }
 .le-areas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .le-areas .chip { min-height: 44px; }
-.le-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.le-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .le-actions .chip { min-height: 48px; padding: 0 20px; }
 .le-actions .chip.warn { background: color-mix(in oklab, var(--cm-bad) 14%, var(--cm-card)); color: var(--cm-bad); border-color: var(--cm-bad); }
 .pl-t { fill: var(--cm-text); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--hm-mid); stroke-width: 5px; stroke-linejoin: round; }

@@ -142,6 +142,23 @@ def assess(
         surfaces.append(
             _surface(el.id, el.name, el.kind, side, False, factor, el.temperature, inside, abs_h)
         )
+        # Behind a cupboard against the wall: still air, colder surface.
+        for i, piece in enumerate(el.covered):
+            if piece["rsi"] > RSI_MOULD:
+                f_behind = 1.0 - piece["u"] * piece["rsi"]
+                surfaces.append(
+                    _surface(
+                        f"{el.id}_behind{i}",
+                        piece.get("name") or "",
+                        f"behind_{piece['type']}",
+                        side,
+                        False,
+                        f_behind,
+                        el.temperature,
+                        inside,
+                        abs_h,
+                    )
+                )
         if el.adjacent in _COLD and el.kind == "wall" and side:
             prev = cold_walls.get(side)
             if prev is None or el.u > prev[0]:
@@ -192,7 +209,7 @@ def reason(result: Mapping[str, Any] | None) -> str:
     if not result:
         return "no cold surface in the room's envelope"
     w = result["worst"]
-    where = w["name"] or w["kind"] + (f" {w['side']}" if w.get("side") else "")
+    where = w["name"] or w["kind"].replace("_", " ") + (f" {w['side']}" if w.get("side") else "")
     text = f"{where}: {w['temperature']} °C at the surface, {w['humidity']} % there"
     return {
         OK: f"no risk; coldest spot {text}",

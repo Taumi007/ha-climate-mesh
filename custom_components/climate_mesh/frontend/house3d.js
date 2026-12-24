@@ -4,6 +4,7 @@
 // fingers zoom. Everything comes from the heat-load data.
 import { box, heatFlows, LOSS_SPAN, openings, spaceOpenings, TEMP_SPAN } from "./plan.js";
 import { dots, paths } from "./particles.js";
+import { boxes, COLORS, steps } from "./furniture.js";
 
 export const SLAB = 0.25; // m between two floors
 const COLD = [0.137, 0.439, 0.804];
@@ -172,6 +173,15 @@ function build(o) {
       cube(b, l.z + p.s, p.t - p.s, p.kind === "window" ? M.glass : M.door);
     }
     for (const s of spaces) for (const q of s.rects) cube(q, l.z - 0.04, 0.04, M.space);
+    // Furniture as boxes; stairs climb to the floor above.
+    if (o.furniture !== false) {
+      for (const p of f.furniture ?? []) {
+        if (p.type === "stairs") {
+          const rise = p.h ?? (li < shown.length - 1 || o.only ? l.room + SLAB : l.room);
+          for (const [q, z0, hh] of steps(p, rise)) cube(q, l.z + z0, hh, COLORS.wood);
+        } else for (const [q, z0, hh, col] of boxes(p)) cube(q, l.z + z0, Math.min(hh, H - z0), col);
+      }
+    }
     for (const r of l.rooms) {
       const c = rgbFor(o.mode, r);
       for (const q of r.layout.rects) {
