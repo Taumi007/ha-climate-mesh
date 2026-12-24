@@ -277,6 +277,13 @@ export class RoomSheet {
       const duty = num(floor.attributes.duty);
       energy.push(this.row("heating-coil", t.floor_heating, fmt(num(floor.state), 0, " W"), e.floor_power,
         [duty !== null ? `${t.floor_duty} ${fmt(duty, 0)} %` : null, floor.attributes.blocked].filter(Boolean).join(" · ") || null));
+      // Floor and ceiling in one room: one line each.
+      for (const c of floor.attributes.circuits ?? []) {
+        const d = c.duty === null || c.duty === undefined ? null : c.duty * 100;
+        energy.push(this.row(c.kind === "ceiling" ? "border-top-variant" : "border-bottom-variant",
+          c.kind === "ceiling" ? t.surface_ceiling : t.surface_floor, fmt(num(c.power), 0, " W"), e.floor_power,
+          d !== null ? `${t.floor_duty} ${fmt(d, 0)} %` : null));
+      }
     }
     const sun = state(this.hass, e.solar_gain);
     if (sun && num(sun.state) !== null) {

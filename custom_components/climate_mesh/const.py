@@ -211,6 +211,8 @@ CONF_ST_RETURN: Final = "return_temperature"
 
 # Surface heating/cooling: an underfloor or ceiling circuit (core/floor_heating.py).
 SECTION_FLOOR: Final = "floor_heating"
+# A second surface circuit in the same room (a ceiling over a heated floor).
+SECTION_FLOOR2: Final = "floor_heating_2"
 CONF_FLOOR_KIND: Final = "kind"  # floor | ceiling
 CONF_FLOOR_SURFACE: Final = "surface"  # m² laid
 CONF_FLOOR_COVERING: Final = "covering"

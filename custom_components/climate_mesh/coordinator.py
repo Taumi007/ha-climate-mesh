@@ -224,6 +224,7 @@ from .const import (
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_FLOOR,
+    SECTION_FLOOR2,
     SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
@@ -338,6 +339,16 @@ class MasterMode:
 
 
 @dataclass(slots=True)
+@dataclass
+class _Surface:
+    """One surface heating circuit of a room (floor or ceiling)."""
+
+    key: str  # control key: "floor" or "floor2"
+    conf: Mapping[str, Any]
+    circuit: fh.Circuit
+    lag: dict[str, float] = field(default_factory=dict)
+
+
 class RoomTargets:
     """What the user asked for via the master thermostat and hygrostat."""
 
@@ -466,6 +477,9 @@ class RoomSnapshot:
     floor_power: float | None = None
     floor_duty: float | None = None
     floor_control: dict[str, Any] | None = None
+    # Every surface circuit of the room (a floor and a ceiling can share one):
+    # [{kind, power, duty, control}]; floor_* above add up / show the first.
+    surfaces: list[dict[str, Any]] = field(default_factory=list)
     # Outdoor air would cool the room (windows shut): the reason, else None
     free_cooling: str | None = None
     # Blinds and awnings (core/shading.py): mode and reason
@@ -2574,20 +2588,24 @@ class RoomController:
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
         self.heater_conf: Mapping[str, Any] = data.get(SECTION_HEATER, {})
         self.fuel_conf: Mapping[str, Any] = data.get(SECTION_FUEL_HEATER, {})
-        self.floor_conf: Mapping[str, Any] = data.get(SECTION_FLOOR) or {}
-        surface = self.floor_conf.get(CONF_FLOOR_SURFACE)
-        self.floor: fh.Circuit | None = (
-            fh.Circuit(
-                kind=self.floor_conf.get(CONF_FLOOR_KIND) or fh.FLOOR,
-                area=float(surface),
-                covering=self.floor_conf.get(CONF_FLOOR_COVERING),
-                screed_mm=self.floor_conf.get(CONF_FLOOR_SCREED),
-                max_surface=self.floor_conf.get(CONF_FLOOR_MAX_SURFACE),
+        # Surface heating: a first circuit and an optional second one (a
+        # floor and a ceiling in the same room).
+        self.surfaces: list[_Surface] = []
+        for n, sec in enumerate((SECTION_FLOOR, SECTION_FLOOR2)):
+            conf: Mapping[str, Any] = data.get(sec) or {}
+            if not (area := conf.get(CONF_FLOOR_SURFACE)):
+                continue
+            default = fh.CEILING if n else fh.FLOOR
+            circuit = fh.Circuit(
+                kind=conf.get(CONF_FLOOR_KIND) or default,
+                area=float(area),
+                covering=conf.get(CONF_FLOOR_COVERING),
+                screed_mm=conf.get(CONF_FLOOR_SCREED),
+                max_surface=conf.get(CONF_FLOOR_MAX_SURFACE),
             )
-            if surface
-            else None
-        )
-        self._floor_lag: dict[str, float] = {}
+            self.surfaces.append(_Surface("floor" if n == 0 else "floor2", conf, circuit))
+        self.floor: fh.Circuit | None = self.surfaces[0].circuit if self.surfaces else None
+        self.floor_conf: Mapping[str, Any] = self.surfaces[0].conf if self.surfaces else {}
         # Last time someone was seen, for the fan's after-run (timestamp).
         self.last_occupied: float | None = None
         # Fan timer (action, button, panel): the fans run until then (timestamp).
@@ -2641,8 +2659,14 @@ class RoomController:
             ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
             ("heater", self.heater_conf.get(CONF_HEATER), None),
             ("heater_plug", self.heater_conf.get(CONF_HEATER_PLUG), switch_calls),
-            ("floor", self.floor and self.floor_conf.get(CONF_FLOOR_ACTUATOR), switch_calls),
-            ("floor_duty", self.floor and self.floor_conf.get(CONF_FLOOR_DUTY), number_calls),
+            *(
+                item
+                for sf in self.surfaces
+                for item in (
+                    (sf.key, sf.conf.get(CONF_FLOOR_ACTUATOR), switch_calls),
+                    (f"{sf.key}_duty", sf.conf.get(CONF_FLOOR_DUTY), number_calls),
+                )
+            ),
         ):
             if builder is None and entity_id:
                 builder = climate_calls if entity_id.startswith("climate.") else switch_calls
@@ -3104,11 +3128,14 @@ class RoomController:
         if rated and snap.fuel_heater_power is not None:
             snap.fuel_heater_load = min(max(snap.fuel_heater_power / float(rated), 0.0), 1.0)
 
-    def _floor_temperatures(self, now: datetime) -> tuple[float | None, float | None]:
-        """Flow and return of the surface circuit: its own sensors, else the house's."""
+    def _floor_temperatures(
+        self, now: datetime, conf: Mapping[str, Any] | None = None
+    ) -> tuple[float | None, float | None]:
+        """Flow and return of a surface circuit: its own sensors, else the house's."""
         hass, hub = self.hub.hass, self.hub.snapshot
-        flow = _float(hass, self.floor_conf.get(CONF_FLOOR_FLOW), now)
-        ret = _float(hass, self.floor_conf.get(CONF_FLOOR_RETURN), now)
+        conf = self.floor_conf if conf is None else conf
+        flow = _float(hass, conf.get(CONF_FLOOR_FLOW), now)
+        ret = _float(hass, conf.get(CONF_FLOOR_RETURN), now)
         if flow is None:
             flow = hub.flow_temperature
             if ret is None:
@@ -3116,24 +3143,44 @@ class RoomController:
         return flow, ret
 
     def _floor_heating(self, snap: RoomSnapshot, now: datetime) -> None:
-        """Heat (or cold) the surface gives now, through the screed's lag."""
-        circuit = self.floor
-        if circuit is None:
-            return
-        hass = self.hub.hass
+        """Heat (or cold) the surfaces give now, through each one's lag."""
+        snap.surfaces = []
+        powers: list[float] = []
+        for sf in self.surfaces:
+            power, duty = self._surface_power(sf, snap, now)
+            snap.surfaces.append(
+                {
+                    "key": sf.key,
+                    "kind": sf.circuit.kind,
+                    "area": sf.circuit.area,
+                    "power": power,
+                    "duty": duty,
+                }
+            )
+            if power is not None:
+                powers.append(power)
+            if snap.floor_duty is None:
+                snap.floor_duty = duty
+        if powers:
+            snap.floor_power = round(sum(powers))
+
+    def _surface_power(
+        self, sf: _Surface, snap: RoomSnapshot, now: datetime
+    ) -> tuple[float | None, float | None]:
+        """Power (W) and valve share of one surface circuit."""
+        hass, conf, circuit = self.hub.hass, sf.conf, sf.circuit
         duty: float | None = None
         # What the valve really gets comes first: in shadow mode the ESP's
         # own controller may drive it while our duty number stays put.
-        if measured := self.floor_conf.get(CONF_FLOOR_DUTY_STATE):
+        if measured := conf.get(CONF_FLOOR_DUTY_STATE):
             duty = _valve_share(hass, measured, now)
-        elif duty_id := self.floor_conf.get(CONF_FLOOR_DUTY):
+        elif duty_id := conf.get(CONF_FLOOR_DUTY):
             duty = _valve_share(hass, duty_id, now)
-        elif actuator := self.floor_conf.get(CONF_FLOOR_ACTUATOR):
+        elif actuator := conf.get(CONF_FLOOR_ACTUATOR):
             duty = _valve_share(hass, actuator, now)
-        snap.floor_duty = duty
-        flow, ret = self._floor_temperatures(now)
+        flow, ret = self._floor_temperatures(now, conf)
         if duty is None or flow is None or snap.temperature is None:
-            return
+            return None, duty
         if self.hub.snapshot.heating_pump_on is False:
             target = 0.0
         elif flow >= snap.temperature:
@@ -3141,30 +3188,49 @@ class RoomController:
         else:
             target = -duty * circuit.full_cool(flow, ret, snap.temperature)
         ts = now.timestamp()
-        if not self._floor_lag:
-            self._floor_lag = {"t": ts, "out": target}  # start settled
-        snap.floor_power = round(fh.lag(self._floor_lag, ts, target, circuit.tau_h))
+        if not sf.lag:
+            sf.lag.update({"t": ts, "out": target})  # start settled
+        return float(round(fh.lag(sf.lag, ts, target, circuit.tau_h))), duty
 
-    def floor_state(self) -> dict[str, Any]:
-        """PI and SlowPWM state of the surface circuit (kept with the learning)."""
+    def floor_state(self, key: str = "floor") -> dict[str, Any]:
+        """PI and SlowPWM state of a surface circuit (kept with the learning)."""
+        room = self.room_id if key == "floor" else f"{self.room_id}#{key}"
         return self.hub.learning.house.setdefault("floor_pid", {}).setdefault(
-            self.room_id, hpid.new_state()
+            room, hpid.new_state()
         )
 
     def _plan_floor(
         self, demand: Demand, master_off: bool, window: bool
     ) -> dict[str, tuple[Desired, str]]:
-        """Duty of the surface circuit: slow PI plus feed-forward, then SlowPWM or %."""
-        circuit = self.floor
-        keys = [k for k in ("floor", "floor_duty") if k in self.controls]
-        if circuit is None or not keys:
+        """Duty of every surface circuit of the room."""
+        plan: dict[str, tuple[Desired, str]] = {}
+        # Two circuits share the loss: each feeds forward its part of it.
+        share = 1.0 / len(self.surfaces) if self.surfaces else 1.0
+        for i, sf in enumerate(self.surfaces):
+            plan.update(self._plan_surface(sf, i, share, demand, master_off, window))
+        return plan
+
+    def _plan_surface(
+        self,
+        sf: _Surface,
+        index: int,
+        share: float,
+        demand: Demand,
+        master_off: bool,
+        window: bool,
+    ) -> dict[str, tuple[Desired, str]]:
+        """Duty of one surface circuit: slow PI plus feed-forward, then SlowPWM or %."""
+        circuit, conf, key = sf.circuit, sf.conf, sf.key
+        duty_key = f"{key}_duty"
+        keys = [k for k in (key, duty_key) if k in self.controls]
+        if not keys:
             return {}
         snap, targets = self.snapshot, self.targets
         now = dt_util.utcnow()
         ts = now.timestamp()
-        state = self.floor_state()
-        flow, ret = self._floor_temperatures(now)
-        cooling = demand is Demand.COOL and bool(self.floor_conf.get(CONF_FLOOR_COOLING))
+        state = self.floor_state(key)
+        flow, ret = self._floor_temperatures(now, conf)
+        cooling = demand is Demand.COOL and bool(conf.get(CONF_FLOOR_COOLING))
         mode = "cool" if cooling else "heat"
         if state.get("mode") != mode:
             hpid.reset_pid(state)  # heating and cooling do not share an integral
@@ -3206,7 +3272,8 @@ class RoomController:
         else:
             setpoint = snap.heat_setpoint or targets.effective_heat_setpoint
             full = circuit.full_heat(flow, ret, snap.temperature) if flow is not None else None
-            ff = fh.feed_forward(snap.heat_loss, full)
+            loss = None if snap.heat_loss is None else snap.heat_loss * share
+            ff = fh.feed_forward(loss, full)
             # The PI may go negative: a room above its setpoint takes back
             # part of the feed-forward instead of heating on at the full loss.
             pid = hpid.pid_step(
@@ -3224,13 +3291,15 @@ class RoomController:
                 f"heating {duty:.0%} (loss {ff:.0%} + PI {pid:.0%}), "
                 f"{setpoint - snap.temperature:+.1f} K to {setpoint:g} °C"
             )
+        if len(self.surfaces) > 1:
+            reason = f"{'ceiling' if circuit.kind == fh.CEILING else 'floor'}: {reason}"
         plan: dict[str, tuple[Desired, str]] = {}
-        if "floor_duty" in keys:
-            plan["floor_duty"] = ({"state": fh.percent(duty)}, f"{reason}; ESP times the valve")
+        if duty_key in keys:
+            plan[duty_key] = ({"state": fh.percent(duty)}, f"{reason}; ESP times the valve")
             how = "percent"
         else:
-            period = float(self.floor_conf.get(CONF_FLOOR_PERIOD) or fh.PERIOD)
-            min_cycle = float(self.floor_conf.get(CONF_FLOOR_MIN_CYCLE) or fh.MIN_CYCLE)
+            period = float(conf.get(CONF_FLOOR_PERIOD) or fh.PERIOD)
+            min_cycle = float(conf.get(CONF_FLOOR_MIN_CYCLE) or fh.MIN_CYCLE)
             on = hpid.slow_pwm(
                 state.setdefault("mod", {}),
                 now=ts,
@@ -3238,11 +3307,11 @@ class RoomController:
                 period=period,
                 min_cycle=min_cycle,
             )
-            self.controls["floor"].min_cycle_s = min_cycle * 60
-            plan["floor"] = ({"state": STATE_ON if on else STATE_OFF}, f"{reason}; SlowPWM")
+            self.controls[key].min_cycle_s = min_cycle * 60
+            plan[key] = ({"state": STATE_ON if on else STATE_OFF}, f"{reason}; SlowPWM")
             how = "pwm"
         self.hub.learning.stepped()
-        snap.floor_control = {
+        control = {
             "mode": mode,
             "output": how,
             "duty": round(duty, 3),
@@ -3251,6 +3320,10 @@ class RoomController:
             "flow": flow,
             "return": ret,
         }
+        if index == 0:
+            snap.floor_control = control
+        if index < len(snap.surfaces):
+            snap.surfaces[index]["control"] = control
         return plan
 
     def _humidifier_droplets(self, now: datetime) -> bool:

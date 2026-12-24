@@ -1043,6 +1043,57 @@ async def test_floor_heating_measures_the_valve_state_in_shadow_mode(
     assert float(power.state) > 0
 
 
+async def test_floor_and_ceiling_heating_in_one_room(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Two surface circuits: both give heat, each gets its own duty."""
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    for name in ("floor", "ceiling"):
+        hass.states.async_set(f"number.bedroom_{name}_duty", "0", {"min": 0, "max": 100})
+        hass.states.async_set(f"sensor.bedroom_{name}_valve", "50", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.floor_flow", "33", {"unit_of_measurement": "°C"})
+    entry = await _setup(
+        hass,
+        extra={
+            "floor_heating": {
+                "kind": "floor",
+                "surface": 14,
+                "duty_entity": "number.bedroom_floor_duty",
+                "duty_state": "sensor.bedroom_floor_valve",
+                "flow_temperature": "sensor.floor_flow",
+            },
+            "floor_heating_2": {
+                "kind": "ceiling",
+                "surface": 14,
+                "duty_entity": "number.bedroom_ceiling_duty",
+                "duty_state": "sensor.bedroom_ceiling_valve",
+                "flow_temperature": "sensor.floor_flow",
+            },
+        },
+    )
+    room = next(iter(entry.runtime_data.rooms.values()))
+    room.targets.heat_setpoint = 23.0
+    room.targets.cool_setpoint = max(room.targets.cool_setpoint, 25.0)
+    room.targets_changed()
+    await hass.async_block_till_done()
+    select = hass.states.get("select.schlafzimmer_control").attributes
+    assert select["floor_duty"]["plan"]["state"] > 0
+    assert select["floor2_duty"]["plan"]["state"] > 0
+    assert "ceiling" in select["floor2_duty"]["reason"]
+    freezer.tick(timedelta(hours=2))
+    for name in ("floor", "ceiling"):
+        hass.states.async_set(f"sensor.bedroom_{name}_valve", "50", {"unit_of_measurement": "%"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    power = hass.states.get("sensor.schlafzimmer_surface_heating")
+    circuits = power.attributes["circuits"]
+    assert [c["kind"] for c in circuits] == ["floor", "ceiling"]
+    assert all(c["power"] > 0 for c in circuits)
+    assert float(power.state) == pytest.approx(sum(c["power"] for c in circuits), abs=1)
+
+
 async def test_central_heat_pump_prices_the_water_and_fills_the_buffer(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

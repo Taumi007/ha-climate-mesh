@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0-beta.6
+
+- **Fußboden- und Deckenheizung im selben Raum:** Ein Raum hat jetzt einen zweiten Abschnitt „Zweite Fußboden-/Deckenheizung“ mit denselben Feldern (Art, Fläche, Belag, Estrich, Ventil, Vor- und Rücklauf …). ClimateMesh zählt die Wärme beider Kreise zusammen, rechnet jeden mit seiner eigenen Trägheit (Decke etwa 1 h, Estrich etwa 3 h) und teilt im aktiven Modus den Wärmeverlust zwischen ihnen auf; jeder Kreis bekommt seinen eigenen Tastgrad. Im Raumblatt steht jeder Kreis in einer eigenen Zeile.
+- **3D-Ansicht:** Zwischen den Stockwerken liegt jetzt eine Decke, und die Wände reichen bis zum Stockwerk darüber. Das obere Stockwerk schwebt nicht mehr.
+
 ## 0.8.0-beta.5
 
 - **Sonne voraus (Fußboden- und Deckenheizung):** Ein Estrich heizt nach dem Absenken noch stundenlang nach. An einem sonnigen Morgen wird es deshalb warm, obwohl der Regler über den Außenfühler längst abschaltet; per Uhrzeit vorher abzusenken lässt den Boden an trüben Tagen auskühlen. Jetzt liest ClimateMesh jede Stunde die Vorhersage: Kommt innerhalb der Trägheit (Standard 3 h) eine Sonnenphase von mindestens 2 h, in der die Sonne durch die Fenster eines Raums mehr bringt, als er verliert, und holt sie die Abkühlung bis dahin wieder herein, geht der Heizkreis vorher auf das Absenk-Preset (Standard `setback`). Zurück auf das vorige Preset geht es um die Trägheit vor dem Ende der Sonnenphase (der Boden braucht so lange für den Abend), sofort wenn die Vorhersage die Sonne nicht mehr zeigt und wenn ein Raum 0,7 K unter den Sollwert fällt. Begonnen wird nur, wenn kein Raum mehr als 0,3 K zu kalt ist. Braucht die Fenster der sonnigen Räume im Grundriss und eine Wetter-Entität. Standardmäßig aus (nur Vorschlag im Panel unter Daten → Hydraulik); einschalten unter Einstellungen → Fernwärme „Vor Sonne automatisch absenken“. Der Heizungsregler darf auch der Heizkreis einer Wärmepumpe sein (z. B. Hoval).

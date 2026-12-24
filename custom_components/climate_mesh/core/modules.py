@@ -51,7 +51,7 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
         rad = room.get("radiator") or {}
         if rad.get("climate") or rad.get("valve") or rad.get("nominal_power"):
             found.add("radiators")
-        if (room.get("floor_heating") or {}).get("surface"):
+        if any((room.get(k) or {}).get("surface") for k in ("floor_heating", "floor_heating_2")):
             found.add("surface_heating")
         if (room.get("heat_pump") or {}).get("climate"):
             found.add("split_ac")

@@ -532,6 +532,39 @@
                 "min_cycle": "Standard 5 min."
               }
             },
+            "floor_heating_2": {
+              "name": "Zweite Fußboden-/Deckenheizung",
+              "description": "Ein zweiter Kreis im selben Raum, z. B. eine Deckenheizung über der Fußbodenheizung. Gleiche Felder; ClimateMesh zählt beide zusammen und teilt den Wärmeverlust zwischen ihnen auf.",
+              "data": {
+                "kind": "Art",
+                "surface": "Beheizte Fläche",
+                "covering": "Bodenbelag",
+                "screed": "Estrichdicke",
+                "actuator": "Stellantrieb (Schalter)",
+                "duty_entity": "Tastgrad für den ESP (Number, %)",
+                "duty_state": "Ventilstatus (gemessen)",
+                "flow_temperature": "Vorlauftemperatur des Kreises",
+                "return_temperature": "Rücklauftemperatur des Kreises",
+                "cooling": "Kühlt im Sommer",
+                "max_surface": "Höchste Oberflächentemperatur",
+                "pwm_period": "PWM-Periode",
+                "min_cycle": "Kürzeste Ein-/Auszeit"
+              },
+              "data_description": {
+                "surface": "Fläche, in der die Rohre liegen, m².",
+                "covering": "Fliesen geben bei gleicher Wassertemperatur mehr Wärme ab als Parkett oder Teppich.",
+                "screed": "Dickerer Estrich speichert mehr und reagiert langsamer (65 mm: etwa 3 h).",
+                "actuator": "Thermischer Stellantrieb; ClimateMesh schaltet ihn für den Anteil des Tastgrads jeder Periode ein.",
+                "duty_entity": "Eine Number-Entität eines ESP (0–100 %). Der ESP fährt das Ventil mit eigenem Slow-PWM; siehe docs/esphome-floor-heating.yaml.",
+                "duty_state": "Was das Ventil wirklich bekommt: ein Sensor in % oder der Ein/Aus-Zustand des Relais, z. B. wenn der eigene Regler des ESP es im Schattenmodus steuert. Leer: der Tastgrad oder der Stellantrieb.",
+                "flow_temperature": "Leer: die Vorlauftemperatur des Heizkreises im Haus.",
+                "return_temperature": "Leer: der Rücklauf des Hauses oder Vorlauf − 5 K.",
+                "cooling": "Nur wenn der Erzeuger kaltes Wasser liefert. Stoppt, wenn der Vorlauf dem Taupunkt im Raum nahekommt.",
+                "max_surface": "Standard 29 °C (Aufenthaltsräume); 33 °C im Bad.",
+                "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
+                "min_cycle": "Standard 5 min."
+              }
+            },
             "air": {
               "name": "Luft",
               "data": {
@@ -719,6 +752,39 @@
             "floor_heating": {
               "name": "Fußboden-/Deckenheizung",
               "description": "Ein Flächenheizkreis (heizt oder kühlt). Sein Ventil schaltet entweder ClimateMesh per SlowPWM (Stellantrieb), oder ClimateMesh gibt einem ESP eine Prozentzahl, und der ESP übernimmt die zeitliche Regelung selbst (Tastgrad-Entität).",
+              "data": {
+                "kind": "Art",
+                "surface": "Beheizte Fläche",
+                "covering": "Bodenbelag",
+                "screed": "Estrichdicke",
+                "actuator": "Stellantrieb (Schalter)",
+                "duty_entity": "Tastgrad für den ESP (Number, %)",
+                "duty_state": "Ventilstatus (gemessen)",
+                "flow_temperature": "Vorlauftemperatur des Kreises",
+                "return_temperature": "Rücklauftemperatur des Kreises",
+                "cooling": "Kühlt im Sommer",
+                "max_surface": "Höchste Oberflächentemperatur",
+                "pwm_period": "PWM-Periode",
+                "min_cycle": "Kürzeste Ein-/Auszeit"
+              },
+              "data_description": {
+                "surface": "Fläche, in der die Rohre liegen, m².",
+                "covering": "Fliesen geben bei gleicher Wassertemperatur mehr Wärme ab als Parkett oder Teppich.",
+                "screed": "Dickerer Estrich speichert mehr und reagiert langsamer (65 mm: etwa 3 h).",
+                "actuator": "Thermischer Stellantrieb; ClimateMesh schaltet ihn für den Anteil des Tastgrads jeder Periode ein.",
+                "duty_entity": "Eine Number-Entität eines ESP (0–100 %). Der ESP fährt das Ventil mit eigenem Slow-PWM; siehe docs/esphome-floor-heating.yaml.",
+                "duty_state": "Was das Ventil wirklich bekommt: ein Sensor in % oder der Ein/Aus-Zustand des Relais, z. B. wenn der eigene Regler des ESP es im Schattenmodus steuert. Leer: der Tastgrad oder der Stellantrieb.",
+                "flow_temperature": "Leer: die Vorlauftemperatur des Heizkreises im Haus.",
+                "return_temperature": "Leer: der Rücklauf des Hauses oder Vorlauf − 5 K.",
+                "cooling": "Nur wenn der Erzeuger kaltes Wasser liefert. Stoppt, wenn der Vorlauf dem Taupunkt im Raum nahekommt.",
+                "max_surface": "Standard 29 °C (Aufenthaltsräume); 33 °C im Bad.",
+                "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
+                "min_cycle": "Standard 5 min."
+              }
+            },
+            "floor_heating_2": {
+              "name": "Zweite Fußboden-/Deckenheizung",
+              "description": "Ein zweiter Kreis im selben Raum, z. B. eine Deckenheizung über der Fußbodenheizung. Gleiche Felder; ClimateMesh zählt beide zusammen und teilt den Wärmeverlust zwischen ihnen auf.",
               "data": {
                 "kind": "Art",
                 "surface": "Beheizte Fläche",

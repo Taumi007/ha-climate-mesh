@@ -200,6 +200,7 @@ from .const import (
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_FLOOR,
+    SECTION_FLOOR2,
     SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
@@ -593,6 +594,33 @@ def _with_modules(entry: ConfigEntry) -> dict[str, Any]:
 # --- Rooms ----------------------------------------------------------------------
 
 
+def _surface_schema(floor: Mapping[str, Any], kind: str) -> vol.Schema:
+    """Fields of one surface heating circuit."""
+    return vol.Schema(
+        {
+            vol.Optional(CONF_FLOOR_KIND, default=floor.get(CONF_FLOOR_KIND, kind)): _choice(
+                FLOOR_KINDS, "floor_kind"
+            ),
+            _opt(CONF_FLOOR_SURFACE, floor): _number(1, 500, 0.5, "m²"),
+            _opt(CONF_FLOOR_COVERING, floor): _choice(FLOOR_COVERINGS, "floor_covering"),
+            _opt(CONF_FLOOR_SCREED, floor): _number(20, 150, 5, "mm"),
+            _opt(CONF_FLOOR_ACTUATOR, floor): _entity(["switch", "input_boolean"]),
+            _opt(CONF_FLOOR_DUTY, floor): _entity(["number", "input_number"]),
+            _opt(CONF_FLOOR_DUTY_STATE, floor): _entity(
+                ["sensor", "binary_sensor", "switch", "input_number"]
+            ),
+            _opt(CONF_FLOOR_FLOW, floor): _sensor("temperature"),
+            _opt(CONF_FLOOR_RETURN, floor): _sensor("temperature"),
+            vol.Optional(
+                CONF_FLOOR_COOLING, default=floor.get(CONF_FLOOR_COOLING, False)
+            ): selector.BooleanSelector(),
+            _opt(CONF_FLOOR_MAX_SURFACE, floor): _number(24, 35, 0.5, "°C"),
+            _opt(CONF_FLOOR_PERIOD, floor): _number(10, 120, 5, "min"),
+            _opt(CONF_FLOOR_MIN_CYCLE, floor): _number(1, 30, 1, "min"),
+        }
+    )
+
+
 def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema:
     sensors = current.get(SECTION_SENSORS, {})
     openings = current.get(SECTION_OPENINGS, {})
@@ -761,30 +789,10 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
         {"collapsed": True},
     )
     fields[vol.Optional(SECTION_FLOOR, default={})] = section(
-        vol.Schema(
-            {
-                vol.Optional(
-                    CONF_FLOOR_KIND, default=floor.get(CONF_FLOOR_KIND, FLOOR_KINDS[0])
-                ): _choice(FLOOR_KINDS, "floor_kind"),
-                _opt(CONF_FLOOR_SURFACE, floor): _number(1, 500, 0.5, "m²"),
-                _opt(CONF_FLOOR_COVERING, floor): _choice(FLOOR_COVERINGS, "floor_covering"),
-                _opt(CONF_FLOOR_SCREED, floor): _number(20, 150, 5, "mm"),
-                _opt(CONF_FLOOR_ACTUATOR, floor): _entity(["switch", "input_boolean"]),
-                _opt(CONF_FLOOR_DUTY, floor): _entity(["number", "input_number"]),
-                _opt(CONF_FLOOR_DUTY_STATE, floor): _entity(
-                    ["sensor", "binary_sensor", "switch", "input_number"]
-                ),
-                _opt(CONF_FLOOR_FLOW, floor): _sensor("temperature"),
-                _opt(CONF_FLOOR_RETURN, floor): _sensor("temperature"),
-                vol.Optional(
-                    CONF_FLOOR_COOLING, default=floor.get(CONF_FLOOR_COOLING, False)
-                ): selector.BooleanSelector(),
-                _opt(CONF_FLOOR_MAX_SURFACE, floor): _number(24, 35, 0.5, "°C"),
-                _opt(CONF_FLOOR_PERIOD, floor): _number(10, 120, 5, "min"),
-                _opt(CONF_FLOOR_MIN_CYCLE, floor): _number(1, 30, 1, "min"),
-            }
-        ),
-        {"collapsed": True},
+        _surface_schema(floor, FLOOR_KINDS[0]), {"collapsed": True}
+    )
+    fields[vol.Optional(SECTION_FLOOR2, default={})] = section(
+        _surface_schema(current.get(SECTION_FLOOR2, {}), FLOOR_KINDS[1]), {"collapsed": True}
     )
     fields[vol.Required(SECTION_AIR)] = section(
         vol.Schema(
@@ -951,13 +959,14 @@ def validate_room(data: Mapping[str, Any]) -> dict[str, str]:
         errors[SECTION_RADIATOR] = "invalid_radiators"
     elif more and not rad.get(CONF_RAD_NOMINAL_POWER):
         errors[SECTION_RADIATOR] = "nominal_power_required"
-    floor = data.get(SECTION_FLOOR) or {}
-    if (floor.get(CONF_FLOOR_ACTUATOR) or floor.get(CONF_FLOOR_DUTY)) and not floor.get(
-        CONF_FLOOR_SURFACE
-    ):
-        errors[SECTION_FLOOR] = "floor_surface_required"
-    if floor.get(CONF_FLOOR_ACTUATOR) and floor.get(CONF_FLOOR_DUTY):
-        errors[SECTION_FLOOR] = "floor_one_actuator"
+    for sec in (SECTION_FLOOR, SECTION_FLOOR2):
+        floor = data.get(sec) or {}
+        if (floor.get(CONF_FLOOR_ACTUATOR) or floor.get(CONF_FLOOR_DUTY)) and not floor.get(
+            CONF_FLOOR_SURFACE
+        ):
+            errors[sec] = "floor_surface_required"
+        if floor.get(CONF_FLOOR_ACTUATOR) and floor.get(CONF_FLOOR_DUTY):
+            errors[sec] = "floor_one_actuator"
     return errors
 
 

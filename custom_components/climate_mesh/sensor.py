@@ -263,6 +263,8 @@ ROOM_SENSORS: tuple[RoomSensorDescription, ...] = (
         attrs_fn=lambda s: {
             "duty": None if s.floor_duty is None else round(s.floor_duty * 100),
             **(s.floor_control or {}),
+            # Floor and ceiling in one room: each circuit on its own.
+            **({"circuits": s.surfaces} if len(s.surfaces) > 1 else {}),
         },
         exists_fn=lambda r: r.floor is not None,
     ),

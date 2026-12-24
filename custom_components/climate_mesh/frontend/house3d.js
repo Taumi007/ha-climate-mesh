@@ -17,6 +17,7 @@ const M = {
   door: [0.54, 0.38, 0.22, 1],
   roof: [0.72, 0.4, 0.27, 1],
   under: [0.36, 0.23, 0.15, 1],
+  slab: [0.82, 0.8, 0.76, 1],
 };
 
 const lerp = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s);
@@ -75,14 +76,18 @@ function build(o) {
   const flows = [];
   const labels = [];
   const all = [];
-  for (const l of shown) {
+  shown.forEach((l, li) => {
     const f = l.floor;
     const wall = f.wall ?? 0.3;
     const spaces = f.spaces ?? [];
     const inner = [...l.rooms.flatMap((r) => r.layout.rects), ...spaces.flatMap((s) => s.rects)];
     all.push(...inner);
     const outer = inner.map((q) => [q[0] - wall, q[1] - wall, q[2] + 2 * wall, q[3] + 2 * wall]);
-    const H = l.wall;
+    // With a floor above, the walls reach its slab (no gap under the ceiling).
+    const above = !o.only && li < shown.length - 1;
+    const H = above ? Math.max(l.wall, l.room) : l.wall;
+    // The slab between this floor and the one below: under the whole outline.
+    if (!o.only && li > 0) for (const q of outer) cube(q, l.z - SLAB, SLAB - 0.04, M.slab);
     const ops = [...l.rooms.flatMap((r) => openings(r, wall)), ...spaces.flatMap((s) => spaceOpenings(s, wall))].map((p) => {
       const hgt = p.el.height ?? (p.el.kind === "door" ? 2 : 1.2);
       if (p.el.kind === "door") return { b: p.b, kind: "door", s: 0, t: Math.min(H, hgt) };
@@ -169,7 +174,7 @@ function build(o) {
         flows.push(fl);
       }
     }
-  }
+  });
   const top = shown.at(-1);
   const roof = o.roof;
   if (roof && o.showRoof && !o.only && top) {
