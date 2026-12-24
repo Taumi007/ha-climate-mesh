@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.5
+
+- **Sonne voraus (Fußboden- und Deckenheizung):** Ein Estrich heizt nach dem Absenken noch stundenlang nach. An einem sonnigen Morgen wird es deshalb warm, obwohl der Regler über den Außenfühler längst abschaltet; per Uhrzeit vorher abzusenken lässt den Boden an trüben Tagen auskühlen. Jetzt liest ClimateMesh jede Stunde die Vorhersage: Kommt innerhalb der Trägheit (Standard 3 h) eine Sonnenphase von mindestens 2 h, in der die Sonne durch die Fenster eines Raums mehr bringt, als er verliert, und holt sie die Abkühlung bis dahin wieder herein, geht der Heizkreis vorher auf das Absenk-Preset (Standard `setback`). Zurück auf das vorige Preset geht es um die Trägheit vor dem Ende der Sonnenphase (der Boden braucht so lange für den Abend), sofort wenn die Vorhersage die Sonne nicht mehr zeigt und wenn ein Raum 0,7 K unter den Sollwert fällt. Begonnen wird nur, wenn kein Raum mehr als 0,3 K zu kalt ist. Braucht die Fenster der sonnigen Räume im Grundriss und eine Wetter-Entität. Standardmäßig aus (nur Vorschlag im Panel unter Daten → Hydraulik); einschalten unter Einstellungen → Fernwärme „Vor Sonne automatisch absenken“. Der Heizungsregler darf auch der Heizkreis einer Wärmepumpe sein (z. B. Hoval).
+
 ## 0.8.0-beta.4
 
 - **Bericht: Split-Wärme in den Nachbarräumen:** Heizt ein Split durch offene Türen Nachbarräume mit, zählte der Bericht *Nach Raum* seine ganze Wärme (und seinen Strom) im eigenen Raum; ein Bad, das fast nur vom Split im Gang warm wird, stand mit 0 kWh da. Jetzt wird die Wärme nach der Reichweite verteilt, mit der auch der Raum seine „Wärme vom Nachbarn“ anzeigt: der eigene Raum zählt 1, jeder Nachbarraum seinen Reichweite-Anteil (z. B. 0,5 → bei 1,5 kW bleiben 1 kW im Gang, 0,5 kW im Bad). Gilt ab jetzt; bereits gebuchte Tage bleiben, wie sie sind.

@@ -606,6 +606,52 @@ async def test_summer_mode_automatic(hass: HomeAssistant) -> None:
     assert hub.learning.house["heat_curve"]["summer_by_us"] is True
 
 
+async def test_sun_ahead_sets_the_circuit_back_and_restores_it(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass, **{"sensor.outdoor_temperature": "5", "sensor.bedroom_temperature": "22.0"})
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    entry = await _setup(
+        hass, district={"heating_controller": "climate.ecl", "sun_ahead_auto": True}
+    )
+    hub = entry.runtime_data
+    calls = async_mock_service(hass, "climate", "set_preset_mode")
+    rid = next(iter(hub.rooms))
+    # No weather entity in this test: the forecast pass leaves the series alone.
+    hub.sun_net[rid] = (-400.0, 900.0, 1200.0, 1200.0, 900.0, -300.0)
+    hub.async_evaluate()
+    hub.async_evaluate()  # no second call right after the first
+    await hass.async_block_till_done()
+    assert [c.data for c in calls] == [{"entity_id": "climate.ecl", "preset_mode": "setback"}]
+    state = hub.learning.house["heat_curve"]
+    assert state["coast_by_us"] is True and state["coast_prev"] == "scheduled"
+    assert hub.snapshot.heat_curve["coast"]["coast"] is True
+
+    # The forecast turns grey: back to the preset it had.
+    hass.states.async_set("climate.ecl", "heat", {**ECL, "preset_mode": "setback"})
+    hub.sun_net[rid] = (-400.0,) * 6
+    state["coast_call_at"] -= 3600
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert calls[-1].data == {"entity_id": "climate.ecl", "preset_mode": "scheduled"}
+    assert state["coast_by_us"] is False
+
+
+async def test_sun_ahead_is_only_a_suggestion_by_default(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass, **{"sensor.outdoor_temperature": "5", "sensor.bedroom_temperature": "22.0"})
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    entry = await _setup(hass, district={"heating_controller": "climate.ecl"})
+    hub = entry.runtime_data
+    calls = async_mock_service(hass, "climate", "set_preset_mode")
+    hub.sun_net[next(iter(hub.rooms))] = (-400.0, 900.0, 1200.0, 1200.0, 900.0, -300.0)
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert hub.snapshot.heat_curve["coast"]["coast"] is True
+    assert not calls
+
+
 async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
     from pytest_homeassistant_custom_component.common import async_mock_service
 

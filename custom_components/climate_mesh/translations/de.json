@@ -43,7 +43,10 @@
               "summer_limit": "Heizgrenze (Sommerbetrieb)",
               "summer_auto": "Sommerbetrieb automatisch schalten",
               "comfort_entity": "Komfort-Sollwert des Reglers",
-              "curve_shift_auto": "Heizkurve automatisch parallel verschieben"
+              "curve_shift_auto": "Heizkurve automatisch parallel verschieben",
+              "sun_ahead_auto": "Vor Sonne automatisch absenken",
+              "sun_ahead_lead": "Trägheit des Bodens (Sonne voraus)",
+              "sun_ahead_preset": "Preset zum Absenken (Sonne voraus)"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -53,7 +56,10 @@
               "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
               "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
               "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
-              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
+              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik).",
+              "sun_ahead_auto": "Eine Fußboden- oder Deckenheizung heizt noch stundenlang nach. Zeigt die Vorhersage innerhalb dieser Trägheit eine Sonnenphase, die einen Raum stärker wärmt, als er verliert, geht der Heizkreis vorher auf das Absenk-Preset und rechtzeitig für den Abend zurück – sofort, wenn sich die Vorhersage ändert oder ein Raum 0,7 K zu kalt wird. Braucht die Fenster der sonnigen Räume im Grundriss. Aus: nur Vorschlag (Panel, Daten → Hydraulik).",
+              "sun_ahead_lead": "Wie lange der Boden nach dem Absenken weiterheizt: etwa 3 h bei 65 mm Nassestrich, 1 h bei einer Decke.",
+              "sun_ahead_preset": "Das Preset des Reglers zum Absenken, z. B. setback."
             }
           },
           "central_heat_pump": {
@@ -223,7 +229,10 @@
               "summer_limit": "Heizgrenze (Sommerbetrieb)",
               "summer_auto": "Sommerbetrieb automatisch schalten",
               "comfort_entity": "Komfort-Sollwert des Reglers",
-              "curve_shift_auto": "Heizkurve automatisch parallel verschieben"
+              "curve_shift_auto": "Heizkurve automatisch parallel verschieben",
+              "sun_ahead_auto": "Vor Sonne automatisch absenken",
+              "sun_ahead_lead": "Trägheit des Bodens (Sonne voraus)",
+              "sun_ahead_preset": "Preset zum Absenken (Sonne voraus)"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -233,7 +242,10 @@
               "summer_limit": "Liegt das Tagesmittel draußen darüber, kann der Heizkreis auf Frostschutz (Warmwasser läuft weiter); 2 K darunter wieder an.",
               "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
               "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
-              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik)."
+              "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik).",
+              "sun_ahead_auto": "Eine Fußboden- oder Deckenheizung heizt noch stundenlang nach. Zeigt die Vorhersage innerhalb dieser Trägheit eine Sonnenphase, die einen Raum stärker wärmt, als er verliert, geht der Heizkreis vorher auf das Absenk-Preset und rechtzeitig für den Abend zurück – sofort, wenn sich die Vorhersage ändert oder ein Raum 0,7 K zu kalt wird. Braucht die Fenster der sonnigen Räume im Grundriss. Aus: nur Vorschlag (Panel, Daten → Hydraulik).",
+              "sun_ahead_lead": "Wie lange der Boden nach dem Absenken weiterheizt: etwa 3 h bei 65 mm Nassestrich, 1 h bei einer Decke.",
+              "sun_ahead_preset": "Das Preset des Reglers zum Absenken, z. B. setback."
             }
           },
           "central_heat_pump": {

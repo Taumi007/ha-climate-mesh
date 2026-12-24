@@ -824,6 +824,12 @@ export class SettingsView {
       body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),
         h("div", { class: "muted small" }, t.hc_summer_hint(fmt(hc.summer_limit, 1, " °C"), hc.outdoor_slow === null || hc.outdoor_slow === undefined ? "–" : fmt(hc.outdoor_slow, 1, " °C"), hc.summer_automatic)));
+      const sa = hc.coast;
+      if (sa) {
+        body.push(h("h4", { class: "hy-sub" }, t.sa_title),
+          h("div", { class: "hy-verdict" }, h("span", { class: `pill ${sa.coast ? "warn" : "ok"}` }, t.sa_state(sa.coast, sa.active)), h("span", {}, sa.reason)),
+          h("div", { class: "muted small" }, t.sa_hint(fmt(sa.lead, 1, " h"), sa.preset, sa.automatic)));
+      }
     }
     return this.card("water-thermometer", t.hy_title, body);
   }

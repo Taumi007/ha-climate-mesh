@@ -40,6 +40,9 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_DH_COAST_AUTO,
+    CONF_DH_COAST_LEAD,
+    CONF_DH_COAST_PRESET,
     CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
@@ -220,6 +223,8 @@ from .core import heater_pid, presence
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
+from .core.solar_coast import DEFAULT_LEAD as DEFAULT_COAST_LEAD
+from .core.solar_coast import DEFAULT_PRESET as DEFAULT_COAST_PRESET
 from .core.ventilation import PURPOSES as VENT_PURPOSES
 
 
@@ -373,6 +378,17 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         vol.Optional(
                             CONF_DH_SUMMER_AUTO, default=dh.get(CONF_DH_SUMMER_AUTO, False)
                         ): selector.BooleanSelector(),
+                        vol.Optional(
+                            CONF_DH_COAST_AUTO, default=dh.get(CONF_DH_COAST_AUTO, False)
+                        ): selector.BooleanSelector(),
+                        vol.Optional(
+                            CONF_DH_COAST_LEAD,
+                            default=dh.get(CONF_DH_COAST_LEAD, DEFAULT_COAST_LEAD),
+                        ): _number(1, 8, 0.5, "h"),
+                        vol.Optional(
+                            CONF_DH_COAST_PRESET,
+                            default=dh.get(CONF_DH_COAST_PRESET, DEFAULT_COAST_PRESET),
+                        ): selector.TextSelector(),
                     }
                 ),
                 {"collapsed": False},

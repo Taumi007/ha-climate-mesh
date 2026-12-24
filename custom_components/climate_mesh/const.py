@@ -41,6 +41,9 @@ CONF_DH_COMFORT_ENTITY: Final = "comfort_entity"
 CONF_DH_SHIFT_AUTO: Final = "curve_shift_auto"
 CONF_DH_SUMMER_LIMIT: Final = "summer_limit"
 CONF_DH_SUMMER_AUTO: Final = "summer_auto"
+CONF_DH_COAST_AUTO: Final = "sun_ahead_auto"  # set back ahead of a sunny spell
+CONF_DH_COAST_LEAD: Final = "sun_ahead_lead"  # h, the floor's inertia
+CONF_DH_COAST_PRESET: Final = "sun_ahead_preset"
 
 CONF_GRID_POWER: Final = "grid_power"  # + import / - export
 CONF_PV_POWER: Final = "pv_power"

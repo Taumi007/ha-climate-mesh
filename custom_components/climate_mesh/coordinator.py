@@ -66,6 +66,9 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_DH_COAST_AUTO,
+    CONF_DH_COAST_LEAD,
+    CONF_DH_COAST_PRESET,
     CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
@@ -268,6 +271,7 @@ from .core import presence as pres
 from .core import rc_model as rc
 from .core import shading as shade
 from .core import solar as sun_model
+from .core import solar_coast as coast
 from .core import solar_thermal as sol
 from .core import sun_control as sunc
 from .core import thermostat_offset as tof
@@ -881,6 +885,7 @@ class ClimateMeshHub:
         self.forecast_error: str | None = None
         # Sun through each room's windows per forecast hour: [(hour start ts, W)]
         self.sun_series: dict[str, list[tuple[float, float]]] = {}
+        self.sun_net: dict[str, tuple[float, ...]] = {}
         self.configuration: tuple = ()
         self.device_id: str | None = None
         self._listeners: list[Callable[[], None]] = []
@@ -1106,6 +1111,16 @@ class ClimateMeshHub:
             ]
             loads.append(fc.RoomLoad(rid, ua, setpoint, gains, sun))
             room.snapshot.forecast_source = source
+            # Sun minus loss per hour, for setting the circuit back ahead of the sun.
+            self.sun_net[rid] = (
+                tuple(
+                    (sun[i] if i < len(sun) else 0.0)
+                    - max(ua * (setpoint - h.outdoor) - gains, 0.0)
+                    for i, h in enumerate(hours)
+                )
+                if sun
+                else ()
+            )
         out = fc.demand(hours, loads)
         out["updated"] = self.forecast_fetched.isoformat() if self.forecast_fetched else None
         out["error"] = self.forecast_error
@@ -1304,7 +1319,68 @@ class ClimateMeshHub:
                     {"preset_mode": summer.preset},
                 )
             )
+        self._coast_pass(state, t, preset, summer_by_us=bool(state.get("summer_by_us")))
         self._curve_issues(advice, summer, auto)
+
+    def _coast_pass(
+        self, state: dict[str, Any], t: float, preset: str | None, *, summer_by_us: bool
+    ) -> None:
+        """Set the circuit back ahead of a sunny spell (core/solar_coast.py)."""
+        snap = self.snapshot
+        lead = float(self.district.get(CONF_DH_COAST_LEAD) or coast.DEFAULT_LEAD)
+        target = str(self.district.get(CONF_DH_COAST_PRESET) or coast.DEFAULT_PRESET)
+        auto = bool(self.district.get(CONF_DH_COAST_AUTO))
+        by_us = bool(state.get("coast_by_us"))
+        last_call = state.get("coast_call_at") or 0.0
+        if by_us and preset not in (None, target) and t - last_call >= coast.CALL_EVERY:
+            by_us = state["coast_by_us"] = False  # someone chose another preset
+        rooms = [
+            coast.Room(
+                r.name,
+                r.snapshot.temperature,
+                r.snapshot.heat_setpoint or r.targets.effective_heat_setpoint,
+                self.sun_net.get(rid, ()),
+            )
+            for rid, r in self.rooms.items()
+            if not r.snapshot.window_open
+        ]
+        advice = coast.plan(rooms, lead=lead, active=by_us)
+        snap.heat_curve["coast"] = {
+            "coast": advice.coast,
+            "reason": advice.reason,
+            "rooms": list(advice.rooms),
+            "start": advice.start,
+            "end": advice.end,
+            "lead": lead,
+            "preset": target,
+            "active": by_us,
+            "automatic": auto,
+        }
+        if not auto or summer_by_us or preset == hc.SUMMER_PRESET or preset is None:
+            return
+        if t - last_call < coast.CALL_EVERY:
+            return
+        new = None
+        if advice.coast and not by_us and preset != target:
+            state["coast_prev"] = preset
+            state["coast_by_us"] = True
+            new = target
+        elif not advice.coast and by_us:
+            state["coast_by_us"] = False
+            new = state.get("coast_prev") or hc.WINTER_PRESET
+        if new is None:
+            return
+        state["coast_call_at"] = t
+        self.learning.stepped()
+        _LOGGER.info("ClimateMesh sets the heating circuit to %s: %s", new, advice.reason)
+        self.hass.async_create_task(
+            self._controller_call(
+                "climate",
+                "set_preset_mode",
+                self.district[CONF_DH_CONTROLLER],
+                {"preset_mode": new},
+            )
+        )
 
     def _shift_pass(
         self, curve_state: dict[str, Any], attrs: Mapping[str, Any], t: float, preset: str | None
