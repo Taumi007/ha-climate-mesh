@@ -692,3 +692,37 @@ async def test_heat_demand_forecast(hass: HomeAssistant) -> None:
     assert out["rooms"]["bad"] > 0 and "gang" not in out["rooms"]  # gang: no envelope
     assert out["sources"]["bad"] == "calculated"
     assert out["hours"][0]["power"] > out["hours"][-1]["power"]  # warming up
+
+
+async def test_plan_image_under_a_floor(hass: HomeAssistant, hass_ws_client) -> None:
+    _states(hass)
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+
+    async def ws(msg: dict) -> dict:
+        await client.send_json_auto_id(msg)
+        return await client.receive_json()
+
+    msg = await ws({"type": "climate_mesh/plan_image/get", "floor": "EG"})
+    assert msg["success"] and msg["result"] == {"image": None}
+    image = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+    assert (await ws({"type": "climate_mesh/plan_image/set", "floor": "EG", "image": image}))[
+        "success"
+    ]
+    msg = await ws({"type": "climate_mesh/plan_image/get", "floor": "EG"})
+    assert msg["result"]["image"] == image
+    # Only images.
+    bad = await ws({"type": "climate_mesh/plan_image/set", "floor": "EG", "image": "<svg/>"})
+    assert not bad["success"]
+    # Its place and scale go with the floor.
+    house = {
+        "constructions": [{"id": "wall", "name": "Wand", "kind": "wall", "u": 1.0}],
+        "floors": [{"id": "EG", "underlay": {"x": -0.4, "y": -0.4, "w": 8.8, "opacity": 0.5}}],
+    }
+    msg = await ws({"type": "climate_mesh/heat_load/house", "house": house})
+    assert msg["result"]["house"]["floors"][0]["underlay"]["w"] == 8.8
+    assert (await ws({"type": "climate_mesh/plan_image/set", "floor": "EG", "image": None}))[
+        "success"
+    ]
+    msg = await ws({"type": "climate_mesh/plan_image/get", "floor": "EG"})
+    assert msg["result"]["image"] is None

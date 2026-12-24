@@ -298,6 +298,7 @@ from .core.schedule import LowTariff, electricity_price, in_window, schedule_sta
 from .heat_load import HeatLoadStore
 from .learning import LearningStore
 from .measurement import MeasurementStore
+from .plan_images import PlanImages
 from .presets import COMFORT, MANUAL, PresetStore
 from .schedules import ScheduleStore
 
@@ -913,6 +914,7 @@ class ClimateMeshHub:
         self.schedules = ScheduleStore(hass, entry.entry_id)
         self._unsubs.append(self.schedules.add_listener(self.async_evaluate))
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
+        self.plan_images = PlanImages(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
         self.measurement = MeasurementStore(hass, entry.entry_id)
         # Readings of the heat balance over the last hour (core/balance.py).

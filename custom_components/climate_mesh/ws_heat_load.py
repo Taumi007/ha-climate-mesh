@@ -37,6 +37,7 @@ from .core.heat_load import (
 )
 from .core.heat_share import share_heat
 from .measurement import MeasurementError
+from .plan_images import PlanImageError
 
 
 @callback
@@ -53,6 +54,8 @@ def async_register_heat_load_commands(hass: HomeAssistant) -> None:
         ws_measure_stop,
         ws_measure_dismiss,
         ws_heater_tune,
+        ws_plan_image_get,
+        ws_plan_image_set,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -464,3 +467,40 @@ def ws_heater_tune(
         hub.learning.stepped()
 
     _room_command(hass, connection, msg, act)
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/plan_image/get", vol.Required("floor"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_plan_image_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """The building plan under a floor of the plan editor (or none)."""
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    connection.send_result(msg["id"], {"image": await hub.plan_images.get(msg["floor"])})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/plan_image/set",
+        vol.Required("floor"): str,
+        vol.Required("image"): vol.Any(None, str),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_plan_image_set(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Store (a data URL) or remove the building plan of a floor."""
+    if (hub := _hub(hass, connection, msg)) is None:
+        return
+    try:
+        await hub.plan_images.set(msg["floor"], msg["image"])
+    except PlanImageError as err:
+        connection.send_error(msg["id"], str(err), "not a PNG, JPEG or WebP image, or too large")
+        return
+    connection.send_result(msg["id"], {"ok": True})

@@ -38,6 +38,8 @@ export class PlanEditor {
     this.create = null; // what a tool is about to add (sheet)
     this.piece = null; // index of the selected piece of furniture on the floor
     this.furnType = localStorage.getItem("climate_mesh_le_furn") || "wardrobe";
+    this.images = {}; // floor id -> {url, ratio} | null (building plans, loaded on demand)
+    this.under = null; // building plan sheet: {mode: null | "move" | "calib", pts, text}
   }
 
   furniture(m) {
@@ -213,6 +215,8 @@ export class PlanEditor {
           h("button", { class: "icon-btn", title: t.le_zoom_in, onclick: () => this.zoom(1 / 1.3) }, icon("magnify-plus-outline")),
           h("button", { class: "icon-btn", title: t.le_zoom_out, onclick: () => this.zoom(1.3) }, icon("magnify-minus-outline")),
           h("button", { class: "icon-btn", title: t.le_zoom_fit, disabled: !this.view, onclick: () => { this.view = null; s.rerender(); } }, icon("fit-to-screen-outline")),
+          h("button", { class: `chip act ${this.under ? "on" : ""}`, title: t.le_under_title, onclick: () => { this.under = this.under ? null : { mode: null, pts: [], text: {} }; this.edit = null; this.create = null; this.piece = null; s.rerender(); } },
+            icon("image-outline"), t.le_under),
           h("button", { class: "chip act", title: t.le_north_title, onclick: () => this.openNorth() },
             h("span", { class: "le-compass", style: `transform: rotate(${-(this.hl.data.house.north ?? 0)}deg)` }, icon("navigation-variant")),
             `${t.le_north} ${Math.round(this.hl.data.house.north ?? 0)}°`)),
@@ -220,11 +224,11 @@ export class PlanEditor {
           GROUPS.map((g, i) => h("optgroup", { label: t.fu_groups[i] }, g.map((k) => h("option", { value: k, selected: k === this.furnType }, t.fu_types[k]))))) : null,
         this.owner ? h("button", { class: "chip act", onclick: () => { this.owner = null; this.edit = null; s.rerender(); } }, icon("arrow-expand-all"), t.le_whole) : null,
         this.busy ? h("ha-circular-progress", { indeterminate: true, size: "small" }) : null),
-      h("div", { class: `le-work ${this.edit || this.create || this.piece !== null ? "editing" : ""}` },
+      h("div", { class: `le-work ${this.edit || this.create || this.piece !== null || this.under ? "editing" : ""}` },
         h("div", { class: "le-main" },
           h("div", { class: "pl-view le-view" }, this.drawing(m, oi, res)),
           oi >= 0 ? this.dimList(m, oi) : h("p", { class: "empty" }, t.le_pick)),
-        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : this.piece !== null ? this.pieceSheet(m) : null),
+        this.edit ? this.sheet(m, res) : this.create ? this.createSheet(m) : this.piece !== null ? this.pieceSheet(m) : this.under ? this.underSheet(m) : null),
     );
     this.keys();
     return out;
@@ -310,6 +314,14 @@ export class PlanEditor {
         labels.push({ x: d.axis === "x" ? (d.a + d.b) / 2 : d.at, y: d.axis === "x" ? d.at : (d.a + d.b) / 2, text: this.m(d.b - d.a), cls: "dim outer" });
       }
     }
+    // The building plan over the rooms, see-through (traced on top).
+    this.underEl = null;
+    const img = this.image(m.floor);
+    if (floor.underlay && img) {
+      const u = floor.underlay;
+      this.underEl = svg("image", { href: img.url, x: u.x * S, y: u.y * S, width: u.w * S, height: u.w * img.ratio * S, opacity: u.opacity, preserveAspectRatio: "none", class: "le-under" });
+      g.append(this.underEl);
+    }
     // Furniture over the rooms.
     this.furniture(m).forEach((p, i) => {
       const sy = symbol(p, { "data-furn": i });
@@ -320,6 +332,11 @@ export class PlanEditor {
     this.ghost = svg("g", { class: "le-ghost" });
     if (this.create?.type === "rect") this.ghost.append(R(this.create.rect, { class: "le-new" }));
     if (this.create?.type === "opening") this.ghost.append(R(this.openingBox(m, this.create), { class: "le-new op" }));
+    for (const pt of this.under?.pts ?? []) g.append(svg("circle", { cx: pt[0] * S, cy: pt[1] * S, r: 9, class: "le-calib" }));
+    if (this.under?.pts?.length === 2) {
+      const [a, z] = this.under.pts;
+      g.append(svg("line", { x1: a[0] * S, y1: a[1] * S, x2: z[0] * S, y2: z[1] * S, class: "le-calib" }));
+    }
     g.append(this.ghost);
     // Nudge labels that would cover each other (screen pixels).
     const mpp = this.mpp ?? 0.012;
@@ -574,7 +591,7 @@ export class PlanEditor {
       if (!this.root?.isConnected) return;
       const typing = ev.composedPath().some((el) => ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
       if (ev.key === "Escape") {
-        if (this.edit || this.create || this.piece !== null) { this.edit = null; this.create = null; this.piece = null; } else this.tool = "select";
+        if (this.under?.mode) { this.under.mode = null; this.under.pts = []; } else if (this.edit || this.create || this.piece !== null || this.under) { this.edit = null; this.create = null; this.piece = null; this.under = null; } else this.tool = "select";
         this.s.rerender();
         return;
       }
@@ -675,6 +692,8 @@ export class PlanEditor {
       const tol = 10 * this.px();
       const start = { x: ev.clientX, y: ev.clientY, p, vb: vbNow(), mpp: this.px() };
       if (ev.button === 1) act = { type: "pan", ...start };
+      else if (this.under?.mode === "move") act = { type: "umove", ...start, u: { ...this.floors().find((f) => f.id === m.floor).underlay } };
+      else if (this.under?.mode === "calib") act = { type: "calib", ...start };
       else if (this.tool === "room") act = { type: "rect", ...start, a: snapPoint(m, p, tol, wall, step(ev)) };
       else if (this.tool === "furniture") act = { type: "furn-new", ...start };
       else if (this.tool !== "select") act = { type: "place", ...start };
@@ -731,6 +750,10 @@ export class PlanEditor {
         this.ghost.append(svg("line", { class: "le-drag", x1: x1 * S, y1: y1 * S, x2: x2 * S, y2: y2 * S }));
         const size = (hor(hit.side) ? q[3] : q[2]) + (hit.side === "E" || hit.side === "S" ? act.delta : -act.delta);
         this.ghostLabel(hor(hit.side) ? (a + b) / 2 : c, hor(hit.side) ? c : (a + b) / 2, this.m(size));
+      } else if (act.type === "umove" && moved && this.underEl) {
+        act.to = { ...act.u, x: Math.round((act.u.x + p[0] - act.p[0]) * 1000) / 1000, y: Math.round((act.u.y + p[1] - act.p[1]) * 1000) / 1000 };
+        this.underEl.setAttribute("x", act.to.x * S);
+        this.underEl.setAttribute("y", act.to.y * S);
       } else if (act.type === "furn" && moved) {
         const piece = this.furniture(m)[act.i];
         const dx = p[0] - act.p[0];
@@ -765,6 +788,12 @@ export class PlanEditor {
       } else if (a.type === "rect") {
         if (a.q && a.q[2] >= 0.3 && a.q[3] >= 0.3) this.openCreateRect(m, a.q);
         else this.clearGhost();
+      } else if (a.type === "umove") {
+        if (a.to) this.saveUnderlay(m, a.to);
+      } else if (a.type === "calib") {
+        const u = this.under;
+        u.pts = u.pts.length >= 2 ? [p] : [...u.pts, p];
+        this.s.rerender();
       } else if (a.type === "furn") {
         if (a.to) this.savePiece(m, a.to, a.i);
         else { this.piece = a.i; this.edit = null; this.create = null; this.s.rerender(); }
@@ -1099,5 +1128,128 @@ export class PlanEditor {
           const copy = movedPiece(p, p.rot % 180 === 0 ? p.w : 0, p.rot % 180 === 0 ? 0 : p.d, null, 0.01);
           this.savePiece(m, copy, this.furniture(m).length);
         } }, icon("content-copy"), t.fu_copy)));
+  }
+
+  // ── Building plan under the drawing ───────────────────────────────────
+  // The floor's image ({url, ratio}), fetched once; null while loading or none.
+  image(floor) {
+    if (floor in this.images) return this.images[floor];
+    this.images[floor] = null;
+    this.s.hass.callWS({ type: "climate_mesh/plan_image/get", floor }).then(({ image }) => {
+      if (!image) return;
+      const img = new Image();
+      img.onload = () => { this.images[floor] = { url: image, ratio: img.naturalHeight / img.naturalWidth }; this.s.rerender(); };
+      img.src = image;
+    }).catch(() => {});
+    return null;
+  }
+
+  saveUnderlay(m, underlay) {
+    const floors = this.floors();
+    const payload = { rooms: {}, floors: floors.map((f) => {
+      if (f.id !== m.floor) return f;
+      const { underlay: _u, ...rest } = f;
+      return underlay ? { ...rest, underlay } : rest;
+    }) };
+    this.send(payload, () => {
+      this.undo.push({ rooms: {}, floors });
+      if (this.undo.length > 20) this.undo.shift();
+    });
+  }
+
+  // A picked file shrunk to a JPEG data URL that the storage takes (< 2.8 MB).
+  async shrink(file) {
+    const url = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    for (const [max, q] of [[3000, 0.85], [2400, 0.8], [1800, 0.75], [1400, 0.7]]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL("image/jpeg", q);
+      if (out.length < 2_800_000) return { url: out, ratio: c.height / c.width };
+    }
+    throw new Error("too large");
+  }
+
+  async upload(m, file) {
+    const t = this.t;
+    try {
+      this.busy = true;
+      this.s.rerender();
+      const { url, ratio } = await this.shrink(file);
+      await this.s.hass.callWS({ type: "climate_mesh/plan_image/set", floor: m.floor, image: url });
+      this.images[m.floor] = { url, ratio };
+      this.busy = false;
+      // First placed over the floor's outline (outer walls).
+      const floor = this.floors().find((f) => f.id === m.floor);
+      const rects = m.owners.flatMap((o) => o.rects);
+      const wall = floor.wall ?? 0.3;
+      const b = rects.length ? bbox(rects) : [0, 0, 10, 10];
+      this.saveUnderlay(m, floor.underlay ?? { x: b[0] - wall, y: b[1] - wall, w: b[2] + 2 * wall, opacity: 0.5 });
+      this.under = { mode: "calib", pts: [], text: {} };
+    } catch (err) {
+      this.busy = false;
+      this.s.panel.toast(t.le_under_failed);
+      this.s.rerender();
+    }
+  }
+
+  underSheet(m) {
+    const t = this.t;
+    const u = this.under;
+    const floor = this.floors().find((f) => f.id === m.floor);
+    const ul = floor.underlay;
+    const img = this.images[m.floor];
+    const redo = () => this.s.rerender();
+    const close = () => { this.under = null; redo(); };
+    const body = [];
+    const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", class: "le-file",
+      onchange: (ev) => { const f = ev.target.files?.[0]; if (f) this.upload(m, f); } });
+    if (!ul || !img) {
+      body.push(h("div", { class: "hint" }, t.le_under_hint), file);
+    } else {
+      body.push(
+        h("label", { class: "le-val" }, h("span", { class: "muted small" }, t.le_under_opacity),
+          h("input", { type: "range", min: 0.1, max: 1, step: 0.05, value: ul.opacity,
+            oninput: (ev) => { if (this.underEl) this.underEl.setAttribute("opacity", ev.target.value); },
+            onchange: (ev) => this.saveUnderlay(m, { ...ul, opacity: Number(ev.target.value) }) })),
+        h("div", { class: "segment" }, [["move", t.le_under_move], ["calib", t.le_under_calib]].map(([k, label]) =>
+          h("button", { class: u.mode === k ? "active" : "", onclick: () => { u.mode = u.mode === k ? null : k; u.pts = []; redo(); } }, label))),
+        h("div", { class: "hint" }, u.mode === "move" ? t.le_under_move_hint : u.mode === "calib" ? t.le_under_calib_hint : t.le_under_size(this.m(ul.w), this.m(ul.w * img.ratio))));
+      if (u.mode === "calib" && u.pts.length === 2) {
+        const [a, z] = u.pts;
+        const now = Math.hypot(z[0] - a[0], z[1] - a[1]);
+        body.push(h("label", { class: "le-val" }, h("span", { class: "muted small" }, t.le_under_real(this.m(now))),
+          h("span", { class: "num" }, h("input", { class: "text le-input", type: "text", inputmode: "decimal", autocomplete: "off", value: u.text.real ?? "", dataset: { k: "le-u-real" },
+            oninput: (ev) => { u.text.real = ev.target.value; } }), h("span", { class: "muted" }, "m"))),
+          h("button", { class: "chip act primary", disabled: !(now > 0.01), onclick: () => {
+            const r = parse(u.text.real ?? "");
+            if (!(r > 0.05)) return;
+            // Scale about the first point, which stays where it is.
+            const k = r / now;
+            const r3 = (v) => Math.round(v * 1000) / 1000;
+            this.saveUnderlay(m, { ...ul, x: r3(a[0] - (a[0] - ul.x) * k), y: r3(a[1] - (a[1] - ul.y) * k), w: r3(ul.w * k) });
+            u.mode = "move";
+            u.pts = [];
+            u.text = {};
+          } }, icon("check"), t.le_apply));
+      }
+      body.push(h("div", { class: "le-actions" },
+        h("button", { class: "chip act le-del", onclick: async () => {
+          await this.s.hass.callWS({ type: "climate_mesh/plan_image/set", floor: m.floor, image: null });
+          this.images[m.floor] = null;
+          this.under = null;
+          this.saveUnderlay(m, null);
+        } }, icon("delete-outline"), t.le_remove),
+        h("label", { class: "chip act le-file-btn" }, icon("image-plus"), t.le_under_other, file)));
+    }
+    return h("div", { class: "le-sheet" },
+      h("div", { class: "le-sh-head" }, h("b", { class: "grow" }, t.le_under_title), h("button", { class: "icon-btn", title: t.le_close, onclick: close }, icon("close"))),
+      ...body);
   }
 }

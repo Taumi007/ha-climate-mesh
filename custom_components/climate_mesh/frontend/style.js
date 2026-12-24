@@ -315,6 +315,11 @@ main { flex: 1; min-height: 0; position: relative; }
 .pl-furn.kitchen_wall rect { fill: none; }
 .pl-furn.on rect, .pl-furn.on circle, .pl-furn.on ellipse { stroke: var(--primary-color); stroke-width: 2.5; }
 .le-furn-type { max-width: 200px; }
+.le-under { pointer-events: none; }
+.le-calib { fill: var(--accent-color, #ff9800); stroke: var(--accent-color, #ff9800); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.le-file { max-width: 100%; }
+.le-file-btn { position: relative; overflow: hidden; cursor: pointer; }
+.le-file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .pl-op.door { fill: #b57a45; }
 /* Plan editor (heat-load editor, iPad) */
 .le-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

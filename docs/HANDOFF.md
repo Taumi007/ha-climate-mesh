@@ -550,6 +550,23 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
   zugeklappten Geräten; (3) Energie und Anlagen mit Modulen; (4) Lüftung.
   Dabei `settings.js` und `heat-load.js` in kleinere Module teilen.
 
+## Plan-Editor, Möbel, Bauplan (0.8.0-beta.7 – beta.9)
+
+- `frontend/plan-editor.js` mit Werkzeugen (Auswählen, Raum, Fenster, Tür,
+  Möbel), Hilfsfunktionen in `plan-tools.js` (rein). Gespeichert wird über
+  `climate_mesh/heat_load/layout` (`rooms` mit `layout`/`elements`/`add`/
+  `remove`, `floors`, `north`); ohne Konflikt sofort, Strg+Z macht es rückgängig.
+- Möbel: `house.floors[].furniture`, geprüft in `core/furniture.py`. Möbel an
+  einer Außenwand erhöhen dort Rsi (Heizlast mischt das U, `core/mould.py`
+  prüft eine Fläche „hinter dem Möbel“). `floor_covered` steht im Ergebnis;
+  die Heizfläche der Fußbodenheizung bleibt unverändert, das ist Absicht.
+- Bauplan als Vorlage: Bild in `plan_images.py` (eigene `.storage`-Datei,
+  WS `climate_mesh/plan_image/get|set`), Lage und Maßstab als
+  `floors[].underlay` {x, y, w, opacity}.
+- 3D: Wiese auf Geländehöhe (`house.terrain`, sonst aus Wänden an Erdreich),
+  Schalter „Decken“; Türen mit `glazed` (oder passendem Namen) sind Glas
+  und zählen für die Sonne (`core/solar.glazed`).
+
 ## Fahrplan (Rest)
 
 Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.

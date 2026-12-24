@@ -282,6 +282,15 @@ def _parse_floors(value: Any) -> list[dict[str, Any]]:
             raise HeatLoadError("bad_layout", str(err)) from err
         if pieces:
             floor["furniture"] = pieces
+        # A building plan under the editor's drawing (plan_images.py):
+        # north-west corner, width in metres, opacity.
+        if isinstance(u := f.get("underlay"), Mapping):
+            floor["underlay"] = {
+                "x": _num(u.get("x"), -COORD, COORD, f"plan image of {fid}", 0),
+                "y": _num(u.get("y"), -COORD, COORD, f"plan image of {fid}", 0),
+                "w": _num(u.get("w"), 0.5, 500, f"plan image width of {fid}", 20),
+                "opacity": _num(u.get("opacity"), 0.05, 1, f"plan image of {fid}", 0.5),
+            }
         # Height of the walls in the 3D view when it differs from the rooms'
         # (knee walls under a roof); the rooms' own height otherwise.
         height = _opt(f.get("height"), 0.3, 8, f"height of {fid}")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0-beta.9
+
+- **Bauplan als Vorlage im Plan-Editor:** Unter *Bauplan* lädst du ein Bild des Plans hoch (PNG, JPEG oder WebP; ein PDF vorher als Bild speichern). Es liegt halb durchsichtig über der Zeichnung, damit du Räume, Fenster und Möbel nachzeichnen kannst.
+  - *Maßstab*: Zwei Punkte mit bekanntem Abstand antippen, zum Beispiel die Enden einer bemaßten Wand, und das echte Maß eintragen. Der erste Punkt bleibt dabei liegen.
+  - *Verschieben*: Den Plan ziehen, bis er auf den Wänden liegt. Die Deckkraft ist einstellbar.
+  - Jede Etage hat ihren eigenen Plan. Das Bild wird im Browser verkleinert und nur in Home Assistant gespeichert, in einer eigenen Datei neben den Heizlastdaten.
+
 ## 0.8.0-beta.8
 
 - **Möbel und Einrichtung im Plan.** Das neue Werkzeug *Möbel* (Taste M) bietet Treppe, Schrank, Einbauschrank, Regal und Kommode, Küchenunter-, Hänge- und Hochschrank, Kühlschrank, Herd und Spüle, Tisch, Stuhl, Schreibtisch, Sofa, Sessel und Bett, Badewanne, Dusche, WC, Waschbecken und Waschmaschine.
