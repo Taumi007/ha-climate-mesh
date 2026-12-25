@@ -600,12 +600,16 @@
               "data": {
                 "covers": "Blinds and shutters",
                 "awnings": "Awnings",
-                "shade_position": "Position while shading"
+                "shade_position": "Position while shading",
+                "curtain": "Curtains",
+                "curtain_drawn": "Curtains drawn"
               },
               "data_description": {
                 "covers": "100 % = open.",
                 "awnings": "100 % = out. They come in at 30 km/h wind (wind sensor under Outdoor).",
-                "shade_position": "How far blinds stay open while shading. Default 20 %."
+                "shade_position": "How far blinds stay open while shading. Default 20 %.",
+                "curtain": "Sheer curtains always take a quarter of the sun; light or dark ones only while drawn.",
+                "curtain_drawn": "On or closed means drawn. Without it, only sheer curtains count."
               }
             },
             "schedule": {
@@ -850,12 +854,16 @@
               "data": {
                 "covers": "Blinds and shutters",
                 "awnings": "Awnings",
-                "shade_position": "Position while shading"
+                "shade_position": "Position while shading",
+                "curtain": "Curtains",
+                "curtain_drawn": "Curtains drawn"
               },
               "data_description": {
                 "covers": "100 % = open.",
                 "awnings": "100 % = out. They come in at 30 km/h wind (wind sensor under Outdoor).",
-                "shade_position": "How far blinds stay open while shading. Default 20 %."
+                "shade_position": "How far blinds stay open while shading. Default 20 %.",
+                "curtain": "Sheer curtains always take a quarter of the sun; light or dark ones only while drawn.",
+                "curtain_drawn": "On or closed means drawn. Without it, only sheer curtains count."
               }
             },
             "schedule": {
@@ -1094,6 +1102,9 @@
       "heat_balance": {
         "name": "Heat balance"
       },
+      "return_index": {
+        "name": "Return temperature (day)"
+      },
       "heating_curve": {
         "name": "Fitting heating curve"
       },
@@ -1272,6 +1283,14 @@
         "weekly": "Weekly",
         "monthly": "Monthly",
         "both": "Weekly and monthly"
+      }
+    },
+    "curtain": {
+      "options": {
+        "none": "None",
+        "sheer": "Sheer (always)",
+        "light": "Light, drawn: half",
+        "dark": "Dark, drawn: 70 % off"
       }
     }
   },

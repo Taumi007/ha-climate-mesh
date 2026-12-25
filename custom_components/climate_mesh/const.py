@@ -235,6 +235,8 @@ SECTION_SHADING: Final = "shading"
 CONF_COVERS: Final = "covers"  # blinds and shutters (100 = open)
 CONF_AWNINGS: Final = "awnings"  # awnings (100 = out)
 CONF_SHADE_POSITION: Final = "shade_position"  # % open while shading
+CONF_CURTAIN: Final = "curtain"  # none, sheer, light, dark (core/solar.CURTAINS)
+CONF_CURTAIN_DRAWN: Final = "curtain_drawn"  # entity: on/closed = drawn
 
 SECTION_SCHEDULE: Final = "schedule"
 CONF_QUIET_START: Final = "quiet_start"

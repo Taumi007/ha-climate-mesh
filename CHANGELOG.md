@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0-beta.11
+
+- **Rücklaufkennzahl der Fernwärme:** Der neue Sensor *Rücklauf-Kennzahl (Tag)* gibt Mittelwerte für Rücklauf, Vorlauf und Spreizung, solange die Heizungspumpe läuft. Mit einem Wärmezähler wird nach der bezogenen Leistung gewichtet, sonst nach Zeit.
+  - Bewertet wird der letzte volle Tag: *gut* bei höchstens 40 °C Rücklauf oder mindestens 15 K Spreizung; *geht so* bei bis zu 50 °C und mindestens 8 K; sonst *zu warm*.
+  - Bei *zu warm* steht die wahrscheinliche Ursache dabei. Eine kleine Spreizung heißt, das Wasser läuft zu schnell durch: Pumpenstufe, fehlender Abgleich, Bypass. Ein warmer Rücklauf bei normaler Spreizung heißt, die Heizkurve ist zu hoch.
+  - Im Panel steht die Kennzahl unter *Hydraulik*, mit dem heutigen Stand und den letzten 14 Tagen.
+- **Vorhänge** als Beschattung je Raum (unter *Beschattung*): Stores nehmen immer ein Viertel der Sonne. Helle Vorhänge halbieren sie, dunkle nehmen 70 %, aber nur wenn eine Entität sie als zugezogen meldet. Das zählt im Sonnengewinn, im Lernen und in der Prognose.
+
 ## 0.8.0-beta.10
 
 - **Treppe aus Abschnitten.** Eine Treppe besteht jetzt aus Läufen und Podesten, die du frei kombinierst. Für jeden Abschnitt stellst du ein:

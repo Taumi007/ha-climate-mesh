@@ -576,11 +576,13 @@ Ziel: modular, je nachdem welche Anlagen ein Haus hat.
 
 ## Fahrplan (Rest)
 
-Siehe `docs/DESIGN.md` → Fahrplan. Erledigt: Phase 5 Lernen (inkl.
-Tado-Offset), 10 Grundriss (Raumplan-Tab, 3D, Schnitt, Plan-Editor).
-Offen: 6 Fernwärme ECL310 (über die vorhandene ECL-Integration, s. o.),
-7 Luftreiniger nach Feinstaub außen, 8 Free Cooling/Markise/
-Wetterprognose, 9 PID + Autotune für Heizlüfter (mit SigmaDelta/SlowPWM).
+Siehe `docs/DESIGN.md` → Fahrplan: alle Phasen 1–13 sind als Beta umgesetzt
+(ECL310-Heizkurve mit Automatik, Free Cooling und Markise, Heizlüfter-PID mit
+Autotune, Fußboden-/Deckenheizung, zentrale Wärmepumpe, Puffer, Solarthermie,
+Luftreiniger nach Feinstaub außen). Seit 0.8.0-beta.11 auch Rücklaufkennzahl
+der Fernwärme (`core/return_index.py`, Sensor `return_index`, Tagesmittel
+leistungsgewichtet) und Vorhänge (`shading.curtain`/`curtain_drawn`,
+`core/solar.curtain_factor`). Offen: Differenzdruck (braucht einen Sensor).
 
 Lüftung (0.7.0-beta.12): `core/ventilation.py` (`plan_fan`,
 `plan_radon_suction`, `plan_dehumidifier`). Raumfelder im Abschnitt `air`:

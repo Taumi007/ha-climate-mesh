@@ -102,7 +102,7 @@ arbeitet mit ±5 % Band.
 | 3 | Zeitpläne mit bevorzugten Quellen; PV-Bonus; Sommer-Niedertarif; Lüftungserinnerung als Benachrichtigung | **Beta** |
 | 4 | Raum-Netz: Kanten (Tür, offen, Treppe), Reichweite der Splits über offene Türen, Durchzug, vertikale Kopplung EG↔OG | **Beta** (Decke als Wärmekopplung folgt mit dem RC-Modell in Phase 5) |
 | 5 | Lernen: RC-Modell je Raum (UA, C) aus Auskühlkurven; Personenwärme (Belegung aus CO₂/Präsenzmelder); COP-Kurve und Abtauerkennung aus Shelly-Messung; Bivalenzpunkt; Tado-Offset für Gang EG, Klo EG, Bad OG | **Beta** RC-Modell je Raum mit Personenwärme (nur Anzeige), COP-Kurve (gelerntes η der Splits), Abtauerkennung (beta.19); Bivalenzpunkt (Anzeige) und Tado-Offset ins Ventil nur ohne Funk-Raumthermostat (0.7.0-beta.22); gelernter Luftaustausch je Verbindung in W/K aus dem Rest der Raumbilanz (0.7.0-beta.26) |
-| 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | **Beta** Steigungsvorschlag, Sommerbetrieb (0.7.0-beta.17); Parallelverschiebung über die Komforttemperatur aus den Ventilöffnungen, ohne unterdimensionierte Heizkörper (0.7.0-beta.22) |
+| 6 | Fernwärme: ECL310 per Modbus – Heizkurvenüberwachung mit Repair-Vorschlägen, optional automatisch; Sommerbetrieb (nur Warmwasser); Rücklaufkennzahl | **Beta** Rücklaufkennzahl (0.8.0-beta.11); Steigungsvorschlag, Sommerbetrieb (0.7.0-beta.17); Parallelverschiebung über die Komforttemperatur aus den Ventilöffnungen, ohne unterdimensionierte Heizkörper (0.7.0-beta.22) |
 | 7 | Lüftung & Luft: Einzellüfter (Zu-/Abluft, Paare), Radon im Keller (keine reine Abluft!), Luftreiniger bei Feinstaub außen, Differenzdruck | **Beta** Lüftungssteuerung mit Zuluft-Paaren und Radon (0.7.0-beta.16/17); Differenzdruck offen |
 | 8 | Free Cooling, Markise/Rollläden als Solar-Stellglied, Wetterprognose (Vorheizen, Gebäudemasse als PV-Speicher) | **Beta** Wärmebedarf der nächsten 24 h aus der stündlichen Vorhersage (Anzeige); Vorheizen mit gelernter Aufheizgeschwindigkeit (0.7.0-beta.18); freie Kühlung über Lüfter und Beschattung mit Jalousien/Markisen (0.7.0-beta.19); Gebäudemasse als PV-Speicher über den PV-Bonus |
 | 9 | Heizlüfter mit PID + Autotune (Relais-Methode), Co-Heating-Test zur Wärmebedarfsmessung | **Beta** Co-Heating-Messung (Heizlüfter mit Hysterese); PID mit SlowPWM/SigmaDelta und Relais-Autotune (0.7.0-beta.20) |
@@ -154,7 +154,7 @@ arbeitet mit ±5 % Band.
   Zeit schließt; ohne gelernte Kapazität nur bis 0,3 K. Heizkörper bleiben
   ihrem Thermostat überlassen, Boost hat Vorrang. Vorheizen rechnet zur
   gelernten Aufheizrate den Sonnenüberschuss vor dem Umschaltzeitpunkt dazu
-  und startet an sonnigen Morgen später. Offen: Vorhänge. Ursprüngliche
+  und startet an sonnigen Morgen später. Vorhänge seit 0.8.0-beta.11. Ursprüngliche
   Notizen:
   * Solarer Gewinn je Fenster: Fläche × g-Wert × Strahlung auf die
     Fassadenrichtung (aus Sonnenstand und Globalstrahlung der Prognose,

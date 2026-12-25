@@ -221,6 +221,21 @@ def gain(wins: list[dict], irradiance: Mapping[str, float], shade: float = 1.0) 
     return total * shade
 
 
+# What curtains let through: sheer ones always hang, the others only count
+# while drawn (an entity says so; without one they count as open).
+CURTAINS = {"sheer": 0.75, "light": 0.5, "dark": 0.3}
+
+
+def curtain_factor(kind: str | None, drawn: bool | None) -> float:
+    """Share of the sun the curtains let in (1: none or open)."""
+    f = CURTAINS.get(kind or "")
+    if f is None:
+        return 1.0
+    if kind == "sheer" or drawn:
+        return f
+    return 1.0
+
+
 def shade_factor(openness: float | None) -> float:
     """What shutters or awnings let through: 1 open, ``SHADE_CLOSED`` closed."""
     if openness is None:

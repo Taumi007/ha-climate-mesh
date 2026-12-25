@@ -66,6 +66,8 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_CURTAIN,
+    CONF_CURTAIN_DRAWN,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -270,6 +272,7 @@ from .core import ledger as ldg
 from .core import preheat as ph
 from .core import presence as pres
 from .core import rc_model as rc
+from .core import return_index as rix
 from .core import shading as shade
 from .core import solar as sun_model
 from .core import solar_coast as coast
@@ -835,6 +838,7 @@ class HubSnapshot:
     central_hp: dict[str, Any] | None = None
     buffer: dict[str, Any] | None = None
     solar_thermal: dict[str, Any] | None = None
+    return_index: dict[str, Any] | None = None  # district heating return (day)
     outdoor_temperature: float | None = None
     outdoor_humidity: float | None = None
     outdoor_pm25: float | None = None
@@ -1065,7 +1069,7 @@ class ClimateMeshHub:
             wins = sun_model.windows(data, store.house, store.insulated) if data else []
             lux = _float(self.hass, room.sensors.get(CONF_ILLUMINANCE), now)
             klx = sun_model.daylight_klx(lux, sun_up)
-            shade = sun_model.shade_factor(room.shade_openness())
+            shade = room.sun_factor()
             calculated = (
                 sun_model.gain(wins, irradiance, shade)
                 if wins and self.snapshot.solar_radiation is not None
@@ -1120,7 +1124,7 @@ class ClimateMeshHub:
             data = store.rooms.get(rid)
             wins = sun_model.windows(data, store.house, store.insulated) if data else []
             share = (ratios.get(rid) or {}).get("ratio") or 1.0
-            share *= sun_model.shade_factor(room.shade_openness())
+            share *= room.sun_factor()
             sun = [round(sun_model.gain(wins, f, share)) for f in suns] if wins else []
             self.sun_series[rid] = [
                 (h.time.timestamp(), float(w)) for h, w in zip(hours, sun, strict=False)
@@ -1720,6 +1724,21 @@ class ClimateMeshHub:
                 pump_on=snap.heating_pump_on is not False,
                 outdoor=snap.outdoor_temperature,
             )
+            # Return temperature figure of the day (core/return_index.py).
+            state = self.learning.house.setdefault("return_index", rix.new_state())
+            day = dt_util.as_local(now).date().isoformat()
+            rix.record(
+                state,
+                t,
+                day,
+                pump_on=snap.heating_pump_on,
+                flow=snap.flow_temperature,
+                ret=snap.return_temperature,
+                power=snap.district_heating_power,
+                outdoor=snap.outdoor_temperature,
+            )
+            snap.return_index = rix.summary(state, day)
+            self.learning.stepped()
 
     @callback
     def async_stop(self) -> None:
@@ -3348,6 +3367,17 @@ class RoomController:
         store = self.hub.heat_load
         data = store.rooms.get(self.room_id)
         return bool(data) and any("side" in w for w in sun_model.windows(data, store.house, False))
+
+    def sun_factor(self) -> float:
+        """Share of the sun the shutters, awnings and curtains let in."""
+        conf = self.shading_conf
+        drawn = None
+        if conf.get(CONF_CURTAIN_DRAWN):
+            state = self.hub.hass.states.get(conf[CONF_CURTAIN_DRAWN])
+            drawn = state is not None and state.state in (STATE_ON, "closed", "closing")
+        return sun_model.shade_factor(self.shade_openness()) * sun_model.curtain_factor(
+            conf.get(CONF_CURTAIN), drawn
+        )
 
     def shade_openness(self) -> float | None:
         """How much sun the shutters and awnings let in (1 open … 0 closed), or None.

@@ -40,6 +40,8 @@ from .const import (
     CONF_CO2,
     CONF_CONTACT,
     CONF_COVERS,
+    CONF_CURTAIN,
+    CONF_CURTAIN_DRAWN,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -224,6 +226,7 @@ from .core import heater_pid, presence
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
+from .core.solar import CURTAINS
 from .core.solar_coast import DEFAULT_LEAD as DEFAULT_COAST_LEAD
 from .core.solar_coast import DEFAULT_PRESET as DEFAULT_COAST_PRESET
 from .core.ventilation import PURPOSES as VENT_PURPOSES
@@ -822,6 +825,10 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_COVERS, shading): _entity("cover", multiple=True),
                 _opt(CONF_AWNINGS, shading): _entity("cover", multiple=True),
                 _opt(CONF_SHADE_POSITION, shading): _number(0, 100, 5, "%"),
+                _opt(CONF_CURTAIN, shading): _choice(["none", *CURTAINS], "curtain"),
+                _opt(CONF_CURTAIN_DRAWN, shading): _entity(
+                    ["binary_sensor", "input_boolean", "switch", "cover"]
+                ),
             }
         ),
         {"collapsed": True},

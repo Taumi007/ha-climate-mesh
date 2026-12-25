@@ -529,6 +529,11 @@ const DE = {
   fu_wall_note: (rsi) => `An einer Außenwand: Dahinter steht die Luft, die Wand ist innen kälter. Die Schimmelprüfung rechnet dort mit Rsi ${rsi} m²K/W; die Wand verliert etwas weniger Wärme.`,
   fu_floor_note: (a) => `Bedeckt ${a} m² Boden – über einer Fußbodenheizung gibt dieser Teil kaum Wärme ab.`,
   le_tools: { select: "Auswählen", room: "Raum zeichnen", window: "Fenster", door: "Tür", furniture: "Möbel" },
+  ri_title: "Rücklauf der Fernwärme",
+  ri_rating: { good: "gut", fair: "geht so", high: "zu warm" },
+  ri_hint: (day, spread, hours, power) => `Mittel vom ${day} über ${hours} Pumpenlaufzeit${power ? ", gewichtet mit der bezogenen Leistung" : ""}; Spreizung ${spread}. Je kälter der Rücklauf, desto besser für das Netz – viele Versorger verlangen im Winter höchstens 40–50 °C.`,
+  ri_today: (ret, spread) => `Heute bisher: ${ret}, Spreizung ${spread}.`,
+  ri_history: (list) => `Letzte Tage: ${list}`,
   le_idle: "Raum, Fenster, Tür oder Möbelstück antippen, um es hier zu bearbeiten.",
   le_tool_hint: {
     select: "Klick auf einen Raum wählt ihn; dann eine Wand ziehen oder eine Maßzahl antippen und eintragen, was das Maßband sagt. Fenster und Türen lassen sich entlang der Wand ziehen. Leere Fläche ziehen verschiebt die Ansicht, Mausrad oder zwei Finger zoomen. Shift: 1 cm statt 5 cm. Tasten: V Auswählen, R Raum, F Fenster, T Tür, M Möbel, Entf löscht, Strg+Z rückgängig, Esc bricht ab.",
@@ -1610,6 +1615,11 @@ const EN = {
   fu_wall_note: (rsi) => `Against an outer wall: the air behind it stands still, so the wall is colder inside. The mould check uses Rsi ${rsi} m²K/W there; the wall loses a little less heat.`,
   fu_floor_note: (a) => `Covers ${a} m² of floor – over floor heating this part gives off hardly any heat.`,
   le_tools: { select: "Select", room: "Draw room", window: "Window", door: "Door", furniture: "Furniture" },
+  ri_title: "District heating return",
+  ri_rating: { good: "good", fair: "fair", high: "too warm" },
+  ri_hint: (day, spread, hours, power) => `Mean of ${day} over ${hours} of pump time${power ? ", weighted by the heat drawn" : ""}; spread ${spread}. The colder the return, the better for the network – many utilities ask for at most 40–50 °C in winter.`,
+  ri_today: (ret, spread) => `Today so far: ${ret}, spread ${spread}.`,
+  ri_history: (list) => `Last days: ${list}`,
   le_idle: "Tap a room, window, door or piece of furniture to edit it here.",
   le_tool_hint: {
     select: "Click a room to select it; then drag a wall or tap a dimension and enter what the tape measure says. Windows and doors can be dragged along their wall. Dragging empty space pans, the mouse wheel or two fingers zoom. Shift: 1 cm instead of 5 cm. Keys: V select, R room, F window, T door, M furniture, Del deletes, Ctrl+Z undo, Esc cancels.",

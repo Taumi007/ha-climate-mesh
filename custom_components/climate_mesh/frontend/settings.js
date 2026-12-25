@@ -80,8 +80,8 @@ const PARTS = [
     fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_abs_start", "ventilation_after_run", "ventilation_interval", "ventilation_interval_run"],
     present: (d) => !!d.ventilation?.length },
   { key: "radon_fan", icon: "fan-alert", sec: "air", fields: ["radon_fan"], present: (d) => !!d.radon_fan },
-  { key: "shading", icon: "blinds", sec: "shading", fields: ["covers", "awnings", "shade_position"],
-    present: (d) => !!(d.covers?.length || d.awnings?.length) },
+  { key: "shading", icon: "blinds", sec: "shading", fields: ["covers", "awnings", "shade_position", "curtain", "curtain_drawn"],
+    present: (d) => !!(d.covers?.length || d.awnings?.length || (d.curtain && d.curtain !== "none")) },
 ];
 // Parts that can move to another room as a whole (climate_mesh/config/move_device).
 const RAD_TYPES = ["10", "11", "20", "21", "22", "33", "sections", "towel"];
@@ -802,6 +802,16 @@ export class SettingsView {
       legend.push(h("span", { class: "fc-key dot" }), t.hy_measured);
       body.push(h("h4", { class: "hy-sub" }, t.hy_curve), h("div", { class: "hint" }, t.hy_curve_hint(fmt(a.spread, 0, " K"))), chart,
         h("div", { class: "muted small fc-legend" }, ...legend));
+    }
+    // Return temperature of the day (core/return_index.py).
+    const ri = this.hass.states[this.panel.desc?.hub?.return_index]?.attributes;
+    if (ri?.rating) {
+      const rcls = { good: "ok", fair: "warn", high: "bad" }[ri.rating] ?? "";
+      body.push(h("h4", { class: "hy-sub" }, t.ri_title),
+        h("div", { class: "hy-verdict" }, h("span", { class: `pill ${rcls}` }, `${fmt(ri.return, 1, " °C")} · ${t.ri_rating[ri.rating]}`), h("span", {}, ri.reason)),
+        h("div", { class: "muted small" }, t.ri_hint(ri.day, fmt(ri.spread, 1, " K"), fmt(ri.hours, 1, " h"), ri.weighted === "power")),
+        ri.today ? h("div", { class: "muted small" }, t.ri_today(fmt(ri.today.return, 1, " °C"), fmt(ri.today.spread, 1, " K"))) : null,
+        (ri.history?.length ?? 0) > 1 ? h("div", { class: "muted small" }, t.ri_history(ri.history.map((d) => `${d.day.slice(5)} ${fmt(d.return, 0, "°")}`).join(" · "))) : null);
     }
     if (hc) {
       const cls = hc.suggested !== null && hc.suggested !== undefined ? "warn" : hc.candidate !== null && hc.candidate !== undefined ? "ok" : "";

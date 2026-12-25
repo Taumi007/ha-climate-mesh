@@ -143,3 +143,13 @@ def test_glazed_doors_let_the_sun_in() -> None:
     assert set(wins) == {"bt", "gd"}
     assert wins["bt"]["glass"] == pytest.approx(2 * 0.7 * 0.6)
     assert wins["gd"]["glass"] == pytest.approx(2 * 0.7 * 0.7)
+
+
+def test_curtains_take_their_share() -> None:
+    from custom_components.climate_mesh.core.solar import curtain_factor
+
+    assert curtain_factor(None, None) == 1.0
+    assert curtain_factor("sheer", None) == 0.75
+    assert curtain_factor("dark", False) == 1.0
+    assert curtain_factor("dark", True) == 0.3
+    assert curtain_factor("light", True) == 0.5

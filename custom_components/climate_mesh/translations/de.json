@@ -600,12 +600,16 @@
               "data": {
                 "covers": "Jalousien und Rollläden",
                 "awnings": "Markisen",
-                "shade_position": "Position beim Beschatten"
+                "shade_position": "Position beim Beschatten",
+                "curtain": "Vorhänge",
+                "curtain_drawn": "Vorhänge zugezogen"
               },
               "data_description": {
                 "covers": "100 % = offen.",
                 "awnings": "100 % = ausgefahren. Bei 30 km/h Wind fahren sie ein (Windsensor unter Außen).",
-                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %."
+                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %.",
+                "curtain": "Stores nehmen immer ein Viertel der Sonne; helle oder dunkle Vorhänge nur, wenn sie zugezogen sind.",
+                "curtain_drawn": "Ein oder geschlossen heißt zugezogen. Ohne Entität zählen nur Stores."
               }
             },
             "schedule": {
@@ -850,12 +854,16 @@
               "data": {
                 "covers": "Jalousien und Rollläden",
                 "awnings": "Markisen",
-                "shade_position": "Position beim Beschatten"
+                "shade_position": "Position beim Beschatten",
+                "curtain": "Vorhänge",
+                "curtain_drawn": "Vorhänge zugezogen"
               },
               "data_description": {
                 "covers": "100 % = offen.",
                 "awnings": "100 % = ausgefahren. Bei 30 km/h Wind fahren sie ein (Windsensor unter Außen).",
-                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %."
+                "shade_position": "Wie weit Jalousien beim Beschatten offen bleiben. Standard 20 %.",
+                "curtain": "Stores nehmen immer ein Viertel der Sonne; helle oder dunkle Vorhänge nur, wenn sie zugezogen sind.",
+                "curtain_drawn": "Ein oder geschlossen heißt zugezogen. Ohne Entität zählen nur Stores."
               }
             },
             "schedule": {
@@ -1094,6 +1102,9 @@
       "heat_balance": {
         "name": "Wärmebilanz"
       },
+      "return_index": {
+        "name": "Rücklauf-Kennzahl (Tag)"
+      },
       "heating_curve": {
         "name": "Passende Heizkurve"
       },
@@ -1272,6 +1283,14 @@
         "weekly": "Wöchentlich",
         "monthly": "Monatlich",
         "both": "Wöchentlich und monatlich"
+      }
+    },
+    "curtain": {
+      "options": {
+        "none": "Keine",
+        "sheer": "Stores (immer)",
+        "light": "Hell, zugezogen: halb",
+        "dark": "Dunkel, zugezogen: 70 % weniger"
       }
     }
   },

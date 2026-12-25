@@ -31,6 +31,8 @@ from .config_flow import (
 from .const import (
     CONF_AWNINGS,
     CONF_COVERS,
+    CONF_CURTAIN,
+    CONF_CURTAIN_DRAWN,
     CONF_FUEL_CLIMATE,
     CONF_FUEL_RATE,
     CONF_FUEL_RATED,
@@ -153,7 +155,11 @@ MOVABLE: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
         (CONF_FUEL_CLIMATE, CONF_FUEL_RATE, CONF_FUEL_RATED),
         (CONF_FUEL_CLIMATE, CONF_FUEL_RATE),
     ),
-    "shading": (SECTION_SHADING, (CONF_COVERS, CONF_AWNINGS, CONF_SHADE_POSITION), ()),
+    "shading": (
+        SECTION_SHADING,
+        (CONF_COVERS, CONF_AWNINGS, CONF_SHADE_POSITION, CONF_CURTAIN, CONF_CURTAIN_DRAWN),
+        (),
+    ),
 }
 
 
