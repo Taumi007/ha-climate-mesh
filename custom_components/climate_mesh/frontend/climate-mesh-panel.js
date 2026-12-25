@@ -1,5 +1,6 @@
 // ClimateMesh panel: rooms by floor, the room network, and a sheet per room.
 import { texts } from "./i18n.js";
+import { adviceCount, adviceItems, renderAdvice } from "./advice.js";
 import { DataView } from "./data.js";
 import { formatter, powerText, roomInfo } from "./model.js";
 import { FloorPlanView } from "./floorplan.js";
@@ -167,12 +168,16 @@ class ClimateMeshPanel extends HTMLElement {
         icon(ico, "ico tico"), h("span", { class: "tl" }, label)));
     // Tabs on the left, the gear (settings of the building) on the right.
     this.gear = h("button", { class: `icon-btn gear ${this.view === "settings" ? "active" : ""}`, title: t.settings, onclick: () => this.setView("settings") }, icon("cog-outline"));
+    // Recommendations next to it, with how many need doing.
+    this.tabs.advice = h("button", { class: `icon-btn adv-btn ${this.view === "advice" ? "active" : ""}`, title: t.adv_tab, onclick: () => this.setView("advice") },
+      icon("lightbulb-on-outline"), h("span", { class: "tbadge", hidden: true }));
     const header = h("header", {},
       h("button", { class: "icon-btn menu-btn", title: "Menu", onclick: () => fireEvent(this, "hass-toggle-menu") }, icon("menu")),
       h("div", { class: "brand" }, icon("home-thermometer-outline"), h("span", { class: "name" }, "ClimateMesh")),
       h("nav", { class: "tabs" }, tab("rooms", t.rooms, "view-grid-outline"), tab("plans", t.plans_tab, "calendar-clock"), tab("network", t.network, "transit-connection-variant"), tab("floorplan", t.fp_tab, "floor-plan"), tab("data", t.data_tab, "chart-box-outline")),
       h("span", { class: "grow" }),
       (this.outdoorEl = h("button", { class: "outdoor", title: t.outdoor, onclick: () => moreInfo(this, this.desc?.outdoor?.temperature) })),
+      this.tabs.advice,
       this.gear);
     this.main = h("main", {}, h("p", { class: "empty" }, t.loading));
     this.scrim = h("div", { class: "scrim", onclick: () => this.select(null) });
@@ -242,7 +247,10 @@ class ClimateMeshPanel extends HTMLElement {
 
   update() {
     if (!this.shell) return;
-    if (this.desc) this.renderOutdoor();
+    if (this.desc) {
+      this.renderOutdoor();
+      this.renderBadge();
+    }
     if (this.view === "settings" || this.view === "data") {
       // These views redraw themselves; state changes must not reset forms.
       const sv = this.view === "data" ? this.dataView : this.settings;
@@ -275,6 +283,7 @@ class ClimateMeshPanel extends HTMLElement {
       const width = Math.max(280, (this.main.clientWidth || 360) - 32);
       view.append(this.legend(), renderNet(this, width));
     } else if (this.view === "plans") view.append(...this.plansView());
+    else if (this.view === "advice") view.append(h("div", { class: "adv-view" }, ...renderAdvice(this)));
     else view.append(...this.roomsView());
     this.main.replaceChildren(view);
     view.scrollTop = scroll;
@@ -303,6 +312,34 @@ class ClimateMeshPanel extends HTMLElement {
           h("button", { class: mode === k ? "active" : "", onclick: () => { this.plansMode = k; this.update(); } }, icon(ic), l))),
       h("div", { class: "plans-body" }, ...(mode === "presets" ? this.presets : this.schedules).render()),
     ];
+  }
+
+  // The data tab at a page, e.g. from a recommendation.
+  openData(cat) {
+    if (!this.leaveView("data")) return;
+    this.select(null);
+    this.setView("data");
+    this.dataView.go(cat);
+  }
+
+  // Recommendations to do, on the rooms view (phones have no room for
+  // the header button).
+  adviceChip() {
+    const items = adviceItems(this);
+    const n = items.filter((i) => i.urgency >= 2).length;
+    if (!n) return null;
+    const urgent = items.some((i) => i.urgency >= 3);
+    return h("button", { class: `chip ${urgent ? "bad" : "warn"}`, onclick: () => this.setView("advice") },
+      icon("lightbulb-on-outline"), this.t.adv_count(n));
+  }
+
+  // How many recommendations need doing, on the tab.
+  renderBadge() {
+    const badge = this.tabs.advice?.querySelector(".tbadge");
+    if (!badge) return;
+    const n = adviceCount(this);
+    badge.hidden = !n;
+    badge.textContent = n > 9 ? "9+" : String(n);
   }
 
   // Open the schedules tab, e.g. from the room sheet's plan line.
@@ -338,7 +375,8 @@ class ClimateMeshPanel extends HTMLElement {
       cooling ? h("span", { class: "chip cool" }, icon("snowflake"), `${cooling} ${t.cooling}`) : null,
       windows ? h("span", { class: "chip warn" }, icon("window-open-variant"), `${windows} ${t.window_open}`) : null,
       h("span", { class: "chip" }, icon("robot-outline"), `${active}/${all.length} ${t.active}`),
-      this.balanceBadge()));
+      this.balanceBadge(),
+      this.adviceChip()));
     // The heat balance in full only after a tap on its badge.
     const balance = this.balanceOpen ? this.balanceCard() : null;
     if (balance) out.push(balance);

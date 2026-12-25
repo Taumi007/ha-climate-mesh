@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0-beta.12
+
+- **Empfehlungen:** Eine neue Ansicht sammelt, was ClimateMesh gefunden hat, das Dringendste zuerst. Jeder Punkt hat einen Grund und steht dort, seit er zum ersten Mal auftrat.
+  - Was gesammelt wird: Störungen im Heizkreis und in den Räumen, Schimmelgefahr und Tauwasser, Radon und CO₂, der Vorschlag zur Heizkurve, Vorlauf höher oder niedriger als nötig, der Rücklauf, zu kleine Heizkörper und der hydraulische Abgleich.
+  - Dringend sind: Störungen, die Wärme kosten (kalter Heizkörper, keine Raumtemperatur, kein Vorlauf, vertauschte Fühler), Schimmelgefahr nach 6 Stunden, Tauwasser nach 2 Stunden und Radon über 300 Bq/m³. Diese Punkte erscheinen zusätzlich als Home-Assistant-Reparatur und verschwinden dort von selbst, sobald sie erledigt sind.
+  - Am Desktop öffnet die Glühbirne im Kopf die Ansicht, mit der Zahl offener Punkte. Am Handy führt ein Chip in der Raumübersicht dorthin. Von jedem Punkt geht es direkt zum Raum oder zur Hydraulik.
+  - Neuer Sensor *Empfehlungen*: Er zeigt die Anzahl, alle Punkte stehen als Attribut dabei.
+
 ## 0.8.0-beta.11
 
 - **Rücklaufkennzahl der Fernwärme:** Der neue Sensor *Rücklauf-Kennzahl (Tag)* gibt Mittelwerte für Rücklauf, Vorlauf und Spreizung, solange die Heizungspumpe läuft. Mit einem Wärmezähler wird nach der bezogenen Leistung gewichtet, sonst nach Zeit.

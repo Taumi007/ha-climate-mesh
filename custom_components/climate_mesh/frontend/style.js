@@ -189,6 +189,25 @@ main { flex: 1; min-height: 0; position: relative; }
 .hy-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
 .hy-tags .pill { height: 18px; font-size: 11px; padding: 0 6px; }
 .hy-sub { margin: 16px 0 4px; font-weight: 500; }
+.adv-btn { position: relative; }
+:host([narrow]) .adv-btn { display: none; }
+.summary .chip.bad { color: var(--cm-bad); }
+.tbadge { position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--cm-warn); color: #fff; font-size: 11px; line-height: 16px; text-align: center; box-sizing: border-box; }
+.tbadge[hidden] { display: none; }
+.adv-view { max-width: 820px; margin: 0 auto; padding: 0 0 24px; }
+.adv-head { display: flex; align-items: center; gap: 8px; }
+.adv-list { display: flex; flex-direction: column; gap: 8px; }
+.adv-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 12px; background: var(--cm-card); border-left: 4px solid var(--cm-div); }
+.adv-item.bad { border-left-color: var(--cm-bad); }
+.adv-item.warn { border-left-color: var(--cm-warn); }
+.adv-item > .grow { flex: 1 1 240px; min-width: 0; }
+.adv-item .adv-ico { color: var(--cm-sub); margin-top: 2px; }
+.adv-item.bad .adv-ico { color: var(--cm-bad); }
+.adv-item.warn .adv-ico { color: var(--cm-warn); }
+.adv-item .chip { min-height: 44px; }
+.adv-title { font-weight: 500; }
+.adv-reason { margin: 2px 0; overflow-wrap: anywhere; }
+.adv-ok { display: flex; align-items: center; gap: 8px; padding: 16px; border-radius: 12px; background: var(--cm-card); color: var(--cm-ok); }
 .fc-rooms { width: auto; min-width: 50%; margin-top: 8px; }
 .fc-rooms th { text-align: left; }
 .fc-rooms th.n, .fc-rooms td.n { text-align: right; }
@@ -596,7 +615,7 @@ button.pcell:hover, button.rname:hover, button.phead:hover { background: var(--c
   font-size: 16px; font-weight: 500; white-space: nowrap; }
 .outdoor:hover { background: var(--cm-hover); }
 .outdoor[hidden] { display: none; }
-.gear.active { color: var(--cm-accent); background: var(--cm-sel); }
+.gear.active, .adv-btn.active { color: var(--cm-accent); background: var(--cm-sel); }
 .viewbtn { display: none; align-items: center; gap: 2px; margin-left: auto; min-height: 44px; padding: 0 8px 0 12px; border: 0; border-radius: 22px; background: var(--cm-raised); font-weight: 500; }
 .vmenu { display: none; position: absolute; z-index: 30; top: calc(var(--header-height, 56px) - 4px); right: 52px; min-width: 180px; padding: 6px;
   border: 1px solid var(--cm-div); border-radius: 12px; background: var(--cm-card); box-shadow: 0 8px 24px rgba(0,0,0,.25); flex-direction: column; }

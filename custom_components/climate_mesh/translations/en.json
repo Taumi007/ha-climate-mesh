@@ -1105,6 +1105,9 @@
       "return_index": {
         "name": "Return temperature (day)"
       },
+      "advice": {
+        "name": "Recommendations"
+      },
       "heating_curve": {
         "name": "Fitting heating curve"
       },
@@ -1331,6 +1334,26 @@
     "summer_off": {
       "title": "Heating circuit: heating needed again",
       "description": "{reason}. Set the heating circuit of the controller back to {preset}, or turn on the automatic summer mode in the ClimateMesh options."
+    },
+    "advice_fault": {
+      "title": "Heating circuit: {reason}",
+      "description": "ClimateMesh found a fault of the radiator circuit: {reason}. The notice goes away by itself once the fault is gone. Details under Recommendations in the ClimateMesh panel."
+    },
+    "advice_room_fault": {
+      "title": "{room}: fault",
+      "description": "{reason}. The notice goes away by itself once the fault is gone. Details under Recommendations in the ClimateMesh panel."
+    },
+    "advice_mould_risk": {
+      "title": "{room}: mould risk for hours",
+      "description": "{reason}. Air the room, heat it a little more or lower the humidity (dehumidifier). The notice goes away by itself once the surface stays dry enough."
+    },
+    "advice_mould_condensation": {
+      "title": "{room}: water condenses on a surface",
+      "description": "{reason}. Air the room now and wipe the surface dry. The notice goes away by itself once it stays dry."
+    },
+    "advice_radon": {
+      "title": "{room}: radon level very high",
+      "description": "{reason}. The notice goes away by itself once the level is back down."
     }
   }
 }

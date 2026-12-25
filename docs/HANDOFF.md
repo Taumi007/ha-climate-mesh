@@ -584,6 +584,11 @@ der Fernwärme (`core/return_index.py`, Sensor `return_index`, Tagesmittel
 leistungsgewichtet) und Vorhänge (`shading.curtain`/`curtain_drawn`,
 `core/solar.curtain_factor`). Offen: Differenzdruck (braucht einen Sensor).
 
+Seit 0.8.0-beta.12: Empfehlungen (`core/advice.py`, `_advice_pass` im Hub,
+Sensor `advice`, Panel `frontend/advice.js`). Dringende Punkte (Urgency 3)
+werden zu Reparaturen `advice_<key>` (nicht persistent, vom Hub gelöscht,
+sobald weg); Übersetzungen `issues.advice_<code>` in allen drei JSONs.
+
 Lüftung (0.7.0-beta.12): `core/ventilation.py` (`plan_fan`,
 `plan_radon_suction`, `plan_dehumidifier`). Raumfelder im Abschnitt `air`:
 `ventilation` (Abluft), `ventilation_supply` (Zuluft, läuft immer mit, fehlt

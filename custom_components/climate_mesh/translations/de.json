@@ -1105,6 +1105,9 @@
       "return_index": {
         "name": "Rücklauf-Kennzahl (Tag)"
       },
+      "advice": {
+        "name": "Empfehlungen"
+      },
       "heating_curve": {
         "name": "Passende Heizkurve"
       },
@@ -1331,6 +1334,26 @@
     "summer_off": {
       "title": "Heizkreis: wieder heizen",
       "description": "{reason}. Den Heizkreis am Regler wieder auf {preset} stellen oder in den ClimateMesh-Optionen den automatischen Sommerbetrieb einschalten."
+    },
+    "advice_fault": {
+      "title": "Heizkreis: {reason}",
+      "description": "ClimateMesh hat einen Fehler im Heizkreis gefunden: {reason}. Die Meldung verschwindet von selbst, sobald der Fehler behoben ist. Details unter Empfehlungen im ClimateMesh-Panel."
+    },
+    "advice_room_fault": {
+      "title": "{room}: Störung",
+      "description": "{reason}. Die Meldung verschwindet von selbst, sobald die Störung behoben ist. Details unter Empfehlungen im ClimateMesh-Panel."
+    },
+    "advice_mould_risk": {
+      "title": "{room}: seit Stunden Schimmelgefahr",
+      "description": "{reason}. Lüften, etwas mehr heizen oder die Feuchte senken (Entfeuchter). Die Meldung verschwindet von selbst, sobald die Oberfläche trocken genug bleibt."
+    },
+    "advice_mould_condensation": {
+      "title": "{room}: Wasser schlägt sich nieder",
+      "description": "{reason}. Jetzt lüften und die Fläche trocken wischen. Die Meldung verschwindet von selbst, sobald sie trocken bleibt."
+    },
+    "advice_radon": {
+      "title": "{room}: Radon sehr hoch",
+      "description": "{reason}. Die Meldung verschwindet von selbst, sobald der Wert wieder unten ist."
     }
   }
 }

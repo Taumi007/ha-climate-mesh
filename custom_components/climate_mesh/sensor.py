@@ -471,6 +471,16 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
         attrs_fn=lambda s: s.return_index or {},
         exists_fn=lambda hub: hub.radiator_temperatures_known,
     ),
+    HubSensorDescription(
+        key="advice",
+        icon="mdi:lightbulb-on-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: len(s.advice),
+        attrs_fn=lambda s: {
+            "urgent": sum(1 for i in s.advice if i["urgency"] >= 3),
+            "items": s.advice,
+        },
+    ),
     _price_sensor("electricity_price", "mdi:transmission-tower-import"),
     _price_sensor("feed_in_tariff", "mdi:transmission-tower-export"),
     _price_sensor("district_heat_price", "mdi:radiator"),

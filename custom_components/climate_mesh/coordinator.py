@@ -255,6 +255,7 @@ from .control import (
     switch_calls,
 )
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
+from .core import advice as adv
 from .core import assist as ast
 from .core import balance as bal
 from .core import bivalence as biv
@@ -869,6 +870,8 @@ class HubSnapshot:
     heat_curve: dict[str, Any] | None = None
     # Anyone home? From the people's phones (core/presence.py); None: not set up
     presence: dict[str, Any] | None = None
+    # Recommendations, most urgent first (core/advice.py).
+    advice: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ClimateMeshHub:
@@ -923,6 +926,7 @@ class ClimateMeshHub:
         self.measurement = MeasurementStore(hass, entry.entry_id)
         # Readings of the heat balance over the last hour (core/balance.py).
         self._balance_history: list = []
+        self._advice_issue_ids: set[str] = set()
         self.learning = LearningStore(hass, entry.entry_id)
 
     @callback
@@ -1739,6 +1743,66 @@ class ClimateMeshHub:
             )
             snap.return_index = rix.summary(state, day)
             self.learning.stepped()
+
+    def _advice_pass(self, now: datetime) -> None:
+        """Collect the recommendations; urgent ones become repair notices."""
+        snap = self.snapshot
+        rooms = []
+        for rid, room in self.rooms.items():
+            rs = room.snapshot
+            aq = rs.air_quality
+            rooms.append(
+                {
+                    "id": rid,
+                    "faults": rs.faults,
+                    "mould": (rs.mould or {}).get("level"),
+                    "mould_reason": mould.reason(rs.mould) if rs.mould else None,
+                    "air": {k: int(v) for k, v in aq.by_pollutant.items()} if aq else {},
+                    "radon_value": _float(self.hass, room.sensors.get(CONF_RADON), now),
+                }
+            )
+        hub = {
+            "faults": snap.faults,
+            "heat_curve": snap.heat_curve,
+            "return_index": snap.return_index,
+            "hydraulics": snap.hydraulics,
+        }
+        state = self.learning.house.setdefault("advice", adv.new_state())
+        before = dict(state.get("since") or {})
+        items = adv.collect(state, now.timestamp(), hub, rooms)
+        if state.get("since") != before:
+            self.learning.stepped()
+        for item in items:
+            room = self.rooms.get(item["room"]) if item["room"] else None
+            item["room_name"] = room.name if room else None
+        snap.advice = items
+        self._advice_issues(items)
+
+    def _advice_issues(self, items: list[dict[str, Any]]) -> None:
+        """One repair notice per urgent recommendation, gone once it is."""
+        wanted: dict[str, dict[str, Any]] = {}
+        for item in adv.urgent(items):
+            issue_id = "advice_" + item["key"].replace(":", "_")
+            wanted[issue_id] = item
+        for issue_id in self._advice_issue_ids - wanted.keys():
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for issue_id, item in wanted.items():
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.ERROR
+                if item["code"] in ("mould_condensation", "fault")
+                else ir.IssueSeverity.WARNING,
+                translation_key="advice_" + item["code"],
+                translation_placeholders={
+                    "room": item.get("room_name") or "",
+                    "reason": item["reason"],
+                },
+            )
+        self._advice_issue_ids = set(wanted)
 
     @callback
     def async_stop(self) -> None:
@@ -2578,6 +2642,7 @@ class ClimateMeshHub:
         self._balance_pass()
         self._generation_pass(now)
         self._ledger_pass(now)
+        self._advice_pass(now)
 
         for room in self.rooms.values():
             room.advise_radiator()
