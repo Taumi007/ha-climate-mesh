@@ -62,7 +62,11 @@ from .const import (
     CONF_DH_HOT_WATER_ACTIVE,
     CONF_DH_HOT_WATER_SETPOINT,
     CONF_DH_HOT_WATER_TEMP,
+    CONF_DH_MASTER_FLOW,
+    CONF_DH_MASTER_RETURN,
     CONF_DH_POWER,
+    CONF_DH_PRIMARY_FLOW,
+    CONF_DH_PRIMARY_RETURN,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
     CONF_DH_SETBACK_ENTITY,
@@ -415,6 +419,10 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                             ["binary_sensor", "switch", "input_boolean"]
                         ),
                         _opt(CONF_DH_HOT_WATER_TEMP, dh): _sensor("temperature"),
+                        _opt(CONF_DH_PRIMARY_FLOW, dh): _sensor("temperature"),
+                        _opt(CONF_DH_PRIMARY_RETURN, dh): _sensor("temperature"),
+                        _opt(CONF_DH_MASTER_FLOW, dh): _sensor("temperature"),
+                        _opt(CONF_DH_MASTER_RETURN, dh): _sensor("temperature"),
                         _opt(CONF_DH_HOT_WATER_SETPOINT, dh): _entity(
                             ["number", "input_number", "climate", "water_heater"]
                         ),

@@ -404,7 +404,7 @@ export class HeatLoadView {
         inRoom ? null : this.s.row(t.pp_ambient, h("div", { class: "hl-inline" },
           this.num(p.ambient ?? 15, set("ambient"), { step: 0.5, min: -20, max: 40, unit: "°C", width: "short", k: `pa${i}` }),
           h("input", { class: "text", value: p.ambient_entity ?? "", placeholder: "sensor.…", dataset: { k: `pe${i}` }, onchange: (e) => set("ambient_entity")(e.target.value.trim()) })), t.pp_ambient_help),
-        this.s.row(t.pp_circuit, seg(p.circuit ?? "heating", ["heating", "primary", "dhw"], [t.pp_heating, t.pp_primary, t.pp_dhw], (v) => {
+        this.s.row(t.pp_circuit, seg(p.circuit ?? "heating", ["heating", "primary", "master", "dhw"], [t.pp_heating, t.pp_primary, t.pp_master, t.pp_dhw], (v) => {
           p.circuit = v; if (v === "primary") p.always = true; this.change(); })),
         (p.circuit ?? "heating") === "heating" ? null : this.s.row(t.pp_sensors, h("div", { class: "hl-inline" },
           h("input", { class: "text", value: p.supply_entity ?? "", placeholder: t.pp_supply_entity, dataset: { k: `ps${i}` }, onchange: (e) => set("supply_entity")(e.target.value.trim()) }),

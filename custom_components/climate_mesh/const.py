@@ -64,6 +64,12 @@ CONF_DH_CIRCUITS: Final = "circuits"
 # is no room heat (balance, hydraulics and calibration wait).
 CONF_DH_HOT_WATER_ACTIVE: Final = "hot_water_active"
 CONF_DH_HOT_WATER_TEMP: Final = "hot_water_temperature"
+# Substation: the primary side (from the heating plant) and the secondary
+# "master" circuit that feeds the heating circuits and the hot water boiler.
+CONF_DH_PRIMARY_FLOW: Final = "primary_flow_temperature"
+CONF_DH_PRIMARY_RETURN: Final = "primary_return_temperature"
+CONF_DH_MASTER_FLOW: Final = "master_flow_temperature"
+CONF_DH_MASTER_RETURN: Final = "master_return_temperature"
 CONF_DH_HOT_WATER_SETPOINT: Final = "hot_water_setpoint"
 
 CONF_GRID_POWER: Final = "grid_power"  # + import / - export

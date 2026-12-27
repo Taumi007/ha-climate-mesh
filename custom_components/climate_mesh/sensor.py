@@ -484,7 +484,9 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
         suggested_display_precision=1,
         value_fn=lambda s: (s.return_index or {}).get("return"),
         attrs_fn=lambda s: s.return_index or {},
-        exists_fn=lambda hub: hub.radiator_temperatures_known,
+        exists_fn=lambda hub: (
+            hub.radiator_temperatures_known or bool(hub.district.get("primary_return_temperature"))
+        ),
     ),
     HubSensorDescription(
         key="advice",

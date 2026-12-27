@@ -54,7 +54,11 @@
               "split_assist_lower_hold": "Split help: lasting before a step down",
               "split_assist_raise_hold": "Split help: missing before a step up",
               "split_assist_cold": "Split help: back up when a room is this far below",
-              "circuit_name": "Name of the first circuit"
+              "circuit_name": "Name of the first circuit",
+              "primary_flow_temperature": "Primary flow",
+              "primary_return_temperature": "Primary return",
+              "master_flow_temperature": "Master flow",
+              "master_return_temperature": "Master return"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -75,7 +79,11 @@
               "split_assist_lower_hold": "Default 45 min; then at most one step every 30 min.",
               "split_assist_raise_hold": "Default 20 min; then one step every 10 min.",
               "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K).",
-              "circuit_name": "Shown when the house has several circuits, e.g. Radiators."
+              "circuit_name": "Shown when the house has several circuits, e.g. Radiators.",
+              "primary_flow_temperature": "Flow from the heating plant into the substation.",
+              "primary_return_temperature": "Return to the heating plant: the one the utility wants cold; ClimateMesh rates it per day.",
+              "master_flow_temperature": "Secondary side after the heat exchanger, before the pumps of the heating circuits and the boiler.",
+              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger."
             }
           },
           "central_heat_pump": {
@@ -262,7 +270,11 @@
               "hot_water_temperature": "Warm water temperature",
               "hot_water_setpoint": "Warm water setpoint",
               "circuits": "Further heating circuits",
-              "circuit_name": "Name of the first circuit"
+              "circuit_name": "Name of the first circuit",
+              "primary_flow_temperature": "Primary flow",
+              "primary_return_temperature": "Primary return",
+              "master_flow_temperature": "Master flow",
+              "master_return_temperature": "Master return"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -289,7 +301,11 @@
               "hot_water_temperature": "Shown on the district heating page.",
               "hot_water_setpoint": "Shown on the district heating page; ClimateMesh does not change it.",
               "circuits": "Set up in the ClimateMesh panel (Energy and systems → District heating).",
-              "circuit_name": "Shown when the house has several circuits, e.g. Radiators."
+              "circuit_name": "Shown when the house has several circuits, e.g. Radiators.",
+              "primary_flow_temperature": "Flow from the heating plant into the substation.",
+              "primary_return_temperature": "Return to the heating plant: the one the utility wants cold; ClimateMesh rates it per day.",
+              "master_flow_temperature": "Secondary side after the heat exchanger, before the pumps of the heating circuits and the boiler.",
+              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger."
             }
           },
           "central_heat_pump": {

@@ -880,6 +880,15 @@ export class SettingsView {
         ri.today ? h("div", { class: "muted small" }, t.ri_today(fmt(ri.today.return, 1, " °C"), fmt(ri.today.spread, 1, " K"))) : null,
         (ri.history?.length ?? 0) > 1 ? h("div", { class: "muted small" }, t.ri_history(ri.history.map((d) => `${d.day.slice(5)} ${fmt(d.return, 0, "°")}`).join(" · "))) : null));
     }
+    const rp = ri?.primary;
+    if (rp?.rating) {
+      const rcls = { good: "ok", fair: "warn", high: "bad" }[rp.rating] ?? "";
+      tiles.push(tile(t.ri_primary_title,
+        h("div", { class: "hy-verdict" }, h("span", { class: `pill ${rcls}` }, `${fmt(rp.return, 1, " °C")} · ${t.ri_rating[rp.rating]}`),
+          h("span", {}, t.ri_primary_text(fmt(rp.flow, 1, " °C"), fmt(rp.spread, 1, " K")))),
+        h("div", { class: "muted small" }, t.ri_hint(rp.day, fmt(rp.spread, 1, " K"), fmt(rp.hours, 1, " h"), rp.weighted === "power")),
+        (rp.history?.length ?? 0) > 1 ? h("div", { class: "muted small" }, t.ri_history(rp.history.map((d) => `${d.day.slice(5)} ${fmt(d.return, 0, "°")}`).join(" · "))) : null));
+    }
     if (hc) {
       const cls = hc.suggested !== null && hc.suggested !== undefined ? "warn" : hc.candidate !== null && hc.candidate !== undefined ? "ok" : "";
       tiles.push(tile(t.hc_title,
@@ -1115,6 +1124,19 @@ export class SettingsView {
     const out = [];
     out.push(this.card("meter-electric-outline", t.dh_sec_energy, [f("district_heating_power"),
       h("div", { class: "st-kvs" }, kv(t.st_now, live(dh.district_heating_power)))]));
+    // Substation: heat from the plant (primary) into the master circuit,
+    // which feeds the heating circuits' pumps and the boiler's.
+    const spread = (a, b) => {
+      const x = Number(this.hass.states[a]?.state), y = Number(this.hass.states[b]?.state);
+      return Number.isFinite(x) && Number.isFinite(y) ? this.panel.fmt(x - y, 1, " K") : null;
+    };
+    out.push(this.card("swap-horizontal-bold", t.dh_sec_station, [h("div", { class: "hint" }, t.dh_station_hint),
+      sub(t.dh_sub_primary), f("primary_flow_temperature"), f("primary_return_temperature"),
+      sub(t.dh_sub_master), f("master_flow_temperature"), f("master_return_temperature"),
+      h("div", { class: "st-kvs" },
+        kv(t.dh_primary_flow, live(dh.primary_flow_temperature, " °C")), kv(t.dh_primary_return, live(dh.primary_return_temperature, " °C")),
+        kv(t.dh_primary_spread, spread(dh.primary_flow_temperature, dh.primary_return_temperature)),
+        kv(t.dh_master_flow, live(dh.master_flow_temperature, " °C")), kv(t.dh_master_return, live(dh.master_return_temperature, " °C")))]));
     out.push(h("h3", { class: "st-devhead" }, t.dh_sec_circuits));
     out.push(circuit(dh, 1, null));
     more.forEach((c, i) => out.push(circuit(c, i + 2, () => { more.splice(i, 1); this.touch(); })));
@@ -1126,6 +1148,8 @@ export class SettingsView {
       const name = circuits.length > 1 ? ` ${c.name || t.dh_circuit_n(i + 1)}` : "";
       return [{ id: c.heating_circuit_flow_temperature, label: `${t.dh_live_flow}${name}` }, { id: c.heating_circuit_return_temperature, label: `${t.dh_live_return}${name}` }];
     });
+    temps.unshift({ id: saved.primary_flow_temperature, label: t.dh_primary_flow }, { id: saved.primary_return_temperature, label: t.dh_primary_return },
+      { id: saved.master_flow_temperature, label: t.dh_master_flow }, { id: saved.master_return_temperature, label: t.dh_master_return });
     temps.push({ id: this.cfg.options?.outdoor?.outdoor_temperature, label: t.lg_curve_outdoor });
     if (saved.hot_water_temperature) temps.push({ id: saved.hot_water_temperature, label: t.dh_live_water });
     out.push(this.charts.card("chart-line", t.ch_flow_return, temps, { unit: "°C", key: "dh_temps" }));
@@ -1140,7 +1164,8 @@ export class SettingsView {
     const placed = new Set(["district_heating_power", "heating_controller", "comfort_entity", "setback_entity", "base_control", "heating_circuit_flow_temperature",
       "heating_circuit_return_temperature", "heating_circuit_pump", "heating_curve_format", "heating_curve_points", "heating_curve_entity", "heating_curve_auto",
       "curve_shift_auto", "hot_water_active", "hot_water_temperature", "hot_water_setpoint", "summer_limit", "summer_auto", "sun_ahead_auto", "sun_ahead_lead",
-      "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits", "circuit_name"]);
+      "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits", "circuit_name", "primary_flow_temperature",
+      "primary_return_temperature", "master_flow_temperature", "master_return_temperature"]);
     const rest = schema.filter((x) => !placed.has(x.name));
     if (rest.length) out.push(this.card("tune-variant", t.st_more, rest.map((x) => f(x.name))));
     out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));

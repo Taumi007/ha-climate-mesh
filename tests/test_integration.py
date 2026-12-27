@@ -1018,3 +1018,40 @@ async def test_heating_circuits(hass: HomeAssistant) -> None:
     ids = {e.unique_id for e in er.async_entries_for_config_entry(reg, entry.entry_id)}
     assert f"{entry.entry_id}_heating_curve_floor" in ids
     assert f"{entry.entry_id}_required_flow_temperature_floor" in ids
+
+
+async def test_substation_primary_and_master(hass: HomeAssistant) -> None:
+    """Primary and master side of the substation are read and rated."""
+    from custom_components.climate_mesh.core import pipes
+
+    _set_house(hass)
+    for entity_id, value in (
+        ("sensor.prim_flow", "75.0"),
+        ("sensor.prim_return", "38.0"),
+        ("sensor.master_flow", "62.0"),
+        ("sensor.master_return", "40.0"),
+    ):
+        hass.states.async_set(entity_id, value, {"unit_of_measurement": "°C"})
+    entry = await _setup(
+        hass,
+        district={
+            "primary_flow_temperature": "sensor.prim_flow",
+            "primary_return_temperature": "sensor.prim_return",
+            "master_flow_temperature": "sensor.master_flow",
+            "master_return_temperature": "sensor.master_return",
+        },
+    )
+    hub = entry.runtime_data
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    s = hub.snapshot
+    assert (s.primary_flow, s.primary_return, s.master_flow, s.master_return) == (
+        75.0,
+        38.0,
+        62.0,
+        40.0,
+    )
+    assert "return_index_primary" in hub.learning.house
+    run = {"always": False, "circuit": "master", "feeds": []}
+    assert pipes.moving(run, pump_on=None, open_rooms=[])
+    assert not pipes.moving(run, pump_on=False, open_rooms=["a"])

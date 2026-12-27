@@ -85,7 +85,12 @@ from .const import (
     CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
     CONF_DH_HOT_WATER_ACTIVE,
+    CONF_DH_HOT_WATER_TEMP,
+    CONF_DH_MASTER_FLOW,
+    CONF_DH_MASTER_RETURN,
     CONF_DH_POWER,
+    CONF_DH_PRIMARY_FLOW,
+    CONF_DH_PRIMARY_RETURN,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
     CONF_DH_SETBACK_ENTITY,
@@ -940,6 +945,11 @@ class HubSnapshot:
     heating_pump_on: bool | None = None
     flow_temperature: float | None = None
     return_temperature: float | None = None
+    # Substation (core/circuits.py docstring): primary and master side.
+    primary_flow: float | None = None
+    primary_return: float | None = None
+    master_flow: float | None = None
+    master_return: float | None = None
     radiator_model_total: float | None = None
     radiator_model_coverage: float | None = None
     pipes: dict[str, Any] | None = None  # heat of the heating pipes (core/pipes.py)
@@ -1899,9 +1909,17 @@ class ClimateMeshHub:
         name = {rid: r.name for rid, r in self.rooms.items()}
         sources = {
             "heating": (snap.flow_temperature, snap.return_temperature),
-            "primary": (None, None),
-            "dhw": (None, None),
+            "primary": (snap.primary_flow, snap.primary_return),
+            "master": (snap.master_flow, snap.master_return),
+            "dhw": (_float(self.hass, self.district.get(CONF_DH_HOT_WATER_TEMP), now), None),
         }
+        # The master side moves while a heating circuit's pump or the boiler runs.
+        pumps = [c.pump_on for c in self.circuits]
+        substation_on = (
+            True
+            if snap.hot_water_on or any(p is True for p in pumps)
+            else (False if pumps and all(p is False for p in pumps) else None)
+        )
         per_room: dict[str, float] = {}
         items, total = [], 0.0
         for run in runs:
@@ -1920,7 +1938,11 @@ class ClimateMeshHub:
             else:
                 ambient = run.get("ambient")
             fed_open = open_rooms & set(run["feeds"]) if run["feeds"] else open_rooms
-            flows = pipe_model.moving(run, pump_on=snap.heating_pump_on, open_rooms=open_rooms)
+            flows = pipe_model.moving(
+                run,
+                pump_on=substation_on if run["circuit"] == "master" else snap.heating_pump_on,
+                open_rooms=open_rooms,
+            )
             state = self._pipe_water.setdefault(run["id"], {})
             lines = pipe_model.step(
                 run, state, supply=supply, ret=ret, ambient=ambient, is_moving=flows, dt=dt
@@ -2191,6 +2213,8 @@ class ClimateMeshHub:
             "outdoor": s.outdoor_temperature,
             "flow": s.flow_temperature,
             "return": s.return_temperature,
+            "primary_return": s.primary_return,
+            "master_flow": s.master_flow,
             "district_power": s.district_heating_power,
         }
 
@@ -2413,6 +2437,24 @@ class ClimateMeshHub:
                 outdoor=snap.outdoor_temperature,
             )
             snap.return_index = rix.summary(state, day)
+            self.learning.stepped()
+        # The return the heating plant gets back: its own figure of the day.
+        if snap.primary_flow is not None or self.district.get(CONF_DH_PRIMARY_RETURN):
+            day = dt_util.as_local(now).date().isoformat()
+            pstate = self.learning.house.setdefault("return_index_primary", rix.new_state())
+            rix.record(
+                pstate,
+                t,
+                day,
+                pump_on=None,
+                flow=snap.primary_flow,
+                ret=snap.primary_return,
+                power=snap.district_heating_power,
+                outdoor=snap.outdoor_temperature,
+            )
+            primary = rix.summary(pstate, day)
+            if primary is not None:
+                snap.return_index = {**(snap.return_index or {}), "primary": primary}
             self.learning.stepped()
 
     def _advice_pass(self, now: datetime) -> None:
@@ -3282,6 +3324,10 @@ class ClimateMeshHub:
             ),
             flow_temperature=_float(hass, self.district.get(CONF_DH_FLOW_TEMP), now),
             return_temperature=_float(hass, self.district.get(CONF_DH_RETURN_TEMP), now),
+            primary_flow=_float(hass, self.district.get(CONF_DH_PRIMARY_FLOW), now),
+            primary_return=_float(hass, self.district.get(CONF_DH_PRIMARY_RETURN), now),
+            master_flow=_float(hass, self.district.get(CONF_DH_MASTER_FLOW), now),
+            master_return=_float(hass, self.district.get(CONF_DH_MASTER_RETURN), now),
         )
         snap.outdoor_slow = self._smooth_outdoor(snap.outdoor_temperature, now)
         if snap.solar_radiation is not None and snap.solar_radiation >= rc.DULL_RADIATION:

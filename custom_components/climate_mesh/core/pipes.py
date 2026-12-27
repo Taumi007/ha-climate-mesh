@@ -6,6 +6,8 @@ a sensor. It belongs to a circuit that gives the water temperature:
 
 * ``heating``: the radiator circuit, flow and return sensors of the hub;
 * ``primary``: the district network side of the substation, always hot;
+* ``master``: the secondary side between the heat exchanger and the pumps
+  of the heating circuits and the boiler; water moves while either runs;
 * ``dhw``: hot water or its circulation (the boiler's temperature).
 
 Each run has a flow line, a return line or both. Every line loses
@@ -30,7 +32,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CIRCUITS = ("heating", "primary", "dhw")
+CIRCUITS = ("heating", "primary", "master", "dhw")
 LINES = ("both", "supply", "return")
 INSULATION = {"none": 1.0, "thin": 0.4, "good": 0.22}
 # Heat transfer of a bare pipe in still air (convection and radiation at
@@ -145,6 +147,8 @@ def moving(run: Mapping[str, Any], *, pump_on: bool | None, open_rooms: Iterable
     """Whether water flows through the run."""
     if run["always"]:
         return True
+    if run["circuit"] == "master":
+        return pump_on is not False
     if run["circuit"] != "heating":
         return False
     if pump_on is False:
