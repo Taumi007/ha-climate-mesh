@@ -104,6 +104,21 @@ def controller_flow(
     return room + slope * k * max(room - outdoor, 0.0)
 
 
+# Outdoor temperatures of a Danfoss ECL curve's points Y1..Y6.
+ECL_POINTS: tuple[float, ...] = (-30.0, -15.0, -5.0, 0.0, 5.0, 15.0)
+
+
+def curve_points(
+    state: dict[str, Any], slope: float, room: float, outdoor: tuple[float, ...] = ECL_POINTS
+) -> list[float]:
+    """Flow temperatures of a slope at the controller's curve points.
+
+    The learned gain of the nearest band stands in outside the learned
+    ones; with none learned yet the plain curve (gain 1) is used.
+    """
+    return [round(room + slope * (gain(state, o) or 1.0) * max(room - o, 0.0), 1) for o in outdoor]
+
+
 def fit_slope(
     state: dict[str, Any], room: float, curve: list[dict[str, Any]]
 ) -> tuple[float | None, list[dict[str, Any]]]:

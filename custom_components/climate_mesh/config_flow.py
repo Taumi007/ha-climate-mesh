@@ -48,6 +48,7 @@ from .const import (
     CONF_DH_ASSIST_LOWER,
     CONF_DH_ASSIST_RAISE,
     CONF_DH_BASE_CONTROL,
+    CONF_DH_CIRCUITS,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -55,7 +56,12 @@ from .const import (
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
+    CONF_DH_CURVE_FORMAT,
+    CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
+    CONF_DH_HOT_WATER_ACTIVE,
+    CONF_DH_HOT_WATER_SETPOINT,
+    CONF_DH_HOT_WATER_TEMP,
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
@@ -178,6 +184,7 @@ from .const import (
     CONF_WIND_SPEED,
     CONF_WINDOWS,
     CONNECTION_KINDS,
+    CURVE_FORMATS,
     DEFAULT_BUF_MAX,
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
@@ -375,16 +382,40 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_DH_CONTROLLER, dh): _entity("climate"),
                         _opt(CONF_DH_CURVE_ENTITY, dh): _entity("number"),
                         vol.Optional(
+                            CONF_DH_CURVE_FORMAT,
+                            default=dh.get(CONF_DH_CURVE_FORMAT, CURVE_FORMATS[0]),
+                        ): _choice(CURVE_FORMATS, "curve_format"),
+                        _opt(CONF_DH_CURVE_POINTS, dh): selector.EntitySelector(
+                            selector.EntitySelectorConfig(
+                                domain=["number", "input_number"], multiple=True
+                            )
+                        ),
+                        vol.Optional(
                             CONF_DH_CURVE_AUTO, default=dh.get(CONF_DH_CURVE_AUTO, False)
                         ): selector.BooleanSelector(),
-                        _opt(CONF_DH_COMFORT_ENTITY, dh): _entity("number"),
+                        _opt(CONF_DH_COMFORT_ENTITY, dh): _entity(
+                            ["number", "input_number", "climate"]
+                        ),
                         vol.Optional(
                             CONF_DH_SHIFT_AUTO, default=dh.get(CONF_DH_SHIFT_AUTO, False)
                         ): selector.BooleanSelector(),
-                        _opt(CONF_DH_SETBACK_ENTITY, dh): _entity("number"),
+                        _opt(CONF_DH_SETBACK_ENTITY, dh): _entity(
+                            ["number", "input_number", "climate"]
+                        ),
                         vol.Optional(
                             CONF_DH_BASE_CONTROL, default=dh.get(CONF_DH_BASE_CONTROL, False)
                         ): selector.BooleanSelector(),
+                        # Further heating circuits: the same keys as above per circuit.
+                        vol.Optional(
+                            CONF_DH_CIRCUITS, default=dh.get(CONF_DH_CIRCUITS, [])
+                        ): selector.ObjectSelector(),
+                        _opt(CONF_DH_HOT_WATER_ACTIVE, dh): _entity(
+                            ["binary_sensor", "switch", "input_boolean"]
+                        ),
+                        _opt(CONF_DH_HOT_WATER_TEMP, dh): _sensor("temperature"),
+                        _opt(CONF_DH_HOT_WATER_SETPOINT, dh): _entity(
+                            ["number", "input_number", "climate", "water_heater"]
+                        ),
                         vol.Optional(
                             CONF_DH_SUMMER_LIMIT,
                             default=dh.get(CONF_DH_SUMMER_LIMIT, DEFAULT_SUMMER_LIMIT),

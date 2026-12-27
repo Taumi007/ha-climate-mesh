@@ -44,6 +44,19 @@ async def test_hub_saves_module_choice(hass: HomeAssistant, hass_ws_client) -> N
     options.pop("modules")
     msg = await _call(client, type="climate_mesh/config/hub", options=options)
     assert msg["success"], msg
+    # Further heating circuits and the warm water fields are kept.
+    circuit = {"name": "Fußboden", "heating_circuit_flow_temperature": "sensor.flow2"}
+    options["district_heating"] = {
+        **options["district_heating"],
+        "circuits": [circuit],
+        "heating_curve_format": "points",
+        "hot_water_active": "binary_sensor.warm_water",
+    }
+    msg = await _call(client, type="climate_mesh/config/hub", options=options)
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    assert entry.options["district_heating"]["circuits"] == [circuit]
+    assert entry.options["district_heating"]["heating_curve_format"] == "points"
 
 
 async def test_room_add_rename_and_remove(hass: HomeAssistant, hass_ws_client) -> None:

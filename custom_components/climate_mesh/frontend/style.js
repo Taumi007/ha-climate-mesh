@@ -701,6 +701,10 @@ header { position: relative; }
 .st-inner { max-width: 780px; display: flex; flex-direction: column; gap: 14px; }
 .st-inner.wide { max-width: 1400px; }
 .st-devhead { margin: 10px 0 -4px; font-size: 15px; font-weight: 600; }
+.st-subhead { margin: 14px 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--cm-sub); }
+.st-kvs { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.st-kvs:empty { display: none; }
+.st-kvs .st-kv { gap: 6px; border-bottom: 0; padding: 2px 0; min-height: 0; }
 .st-title { padding: 8px 12px 10px; font-size: 18px; font-weight: 500; }
 .st-cat { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 12px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 500; }
 .st-cat .sub { display: block; font-size: 11px; font-weight: 400; color: var(--cm-sub); }

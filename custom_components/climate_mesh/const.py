@@ -51,6 +51,20 @@ CONF_DH_ASSIST_LIMIT: Final = "split_assist_limit"  # K of flow at most
 CONF_DH_ASSIST_LOWER: Final = "split_assist_lower_hold"  # min help before a step down
 CONF_DH_ASSIST_RAISE: Final = "split_assist_raise_hold"  # min without help before a step up
 CONF_DH_ASSIST_COLD: Final = "split_assist_cold"  # K below setpoint: back up at once
+# How the controller takes its curve: one slope (decimal) or the flow
+# temperatures at six outdoor points (Danfoss ECL Y1-Y6).
+CONF_DH_CURVE_FORMAT: Final = "heating_curve_format"
+CONF_DH_CURVE_POINTS: Final = "heating_curve_points"  # six number entities, Y1..Y6
+CURVE_FORMATS: Final = ["decimal", "points"]
+# Heating circuits after the first: a list of dicts with the same keys as
+# the first circuit's fields (name, controller, setpoints, flow, return,
+# pump, curve). The automatics run the first circuit.
+CONF_DH_CIRCUITS: Final = "circuits"
+# Warm water from the same substation: while it charges, the meter's heat
+# is no room heat (balance, hydraulics and calibration wait).
+CONF_DH_HOT_WATER_ACTIVE: Final = "hot_water_active"
+CONF_DH_HOT_WATER_TEMP: Final = "hot_water_temperature"
+CONF_DH_HOT_WATER_SETPOINT: Final = "hot_water_setpoint"
 
 CONF_GRID_POWER: Final = "grid_power"  # + import / - export
 CONF_PV_POWER: Final = "pv_power"

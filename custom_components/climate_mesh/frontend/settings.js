@@ -4,6 +4,7 @@
 // same voluptuous schemas as the config flow) and labels from the
 // integration's translations, so the two never drift apart. Saving writes the
 // config entry; ClimateMesh then reloads, which the view waits for.
+import { HistoryChart } from "./chart.js";
 import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
 import { h, icon, moreInfo, sortable } from "./util.js";
@@ -150,6 +151,7 @@ export class SettingsView {
     this.openParts = new Set(); // device cards unfolded on the room page
     this.root = null;
     this.hl = new HeatLoadView(this);
+    this.charts = new HistoryChart(this);
   }
 
   // Presets and schedules apply at once and follow the live states.
@@ -964,10 +966,7 @@ export class SettingsView {
     } else if (key === "pv") {
       out.push(this.card("solar-power", t.st_pv, [f("pv_power"), f("pv_bonus"), f("pv_export_threshold")]));
     } else if (key === "district") {
-      const dh = (this.draft.district_heating ??= {});
-      out.push(this.card("heating-coil", this.L("options.step.init.sections.district_heating.name", t.st_sys_district),
-        fields(this.cfg.schema.hub, "district_heating").map((x) => this.field("hub", "district_heating", x, dh))));
-      out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));
+      out.push(...this.districtCards(by, energy));
     } else if (key === "airing") {
       const notify = (this.draft.notifications ??= {});
       const fs = fields(this.cfg.schema.hub, "notifications").filter((x) => MOVED.notifications.has(x.name));
@@ -983,14 +982,26 @@ export class SettingsView {
       const ent = this.panel.desc?.hub?.[page.sensor];
       const st = ent && this.hass.states[ent];
       if (st) out.push(this.generatorCard(page, st));
+      if (ent) out.push(this.charts.card("chart-line", t.ch_history, [{ id: ent, label: st?.attributes?.friendly_name ?? t[`st_sys_${key}`] }],
+        { unit: st?.attributes?.unit_of_measurement, key: `gen_${key}` }));
       out.push(this.card(page.icon, this.L(`options.step.init.sections.${page.section}.name`, t[`st_sys_${key}`]),
         [h("div", { class: "hint" }, this.L(`options.step.init.sections.${page.section}.description`, "")),
           ...fields(this.cfg.schema.hub, page.section).map((x) => this.field("hub", page.section, x, sec))]));
     } else {
       const part = PARTS.find((x) => x.key === page.part);
-      out.push(...this.sourceOverview(part), ...this.sysDevices(part));
+      out.push(...this.sourceOverview(part), this.partChart(part), ...this.sysDevices(part));
     }
     return out;
+  }
+
+  // Output of every device of a kind over time, one line per room.
+  partChart(p) {
+    const t = this.t;
+    const key = { heat_pump: "heat_pump_thermal_power", radiator: "radiator_power", floor_heating: "floor_power", ceiling_heating: "floor_power", electric_heater: "heat_supply" }[p.key];
+    if (!key) return null;
+    const rooms = this.cfg.rooms.filter((r) => this.hasPart(p, r.data)).sort((a, b) => a.name.localeCompare(b.name));
+    const series = rooms.map((r) => ({ id: this.panel.desc?.rooms.find((x) => x.id === r.id)?.entities?.[key], label: r.name }));
+    return this.charts.card("chart-line", t.ch_output, series, { unit: "W", key: `part_${p.key}` });
   }
 
   // Every device of a kind, editable here as in its room (the same card);
@@ -1040,6 +1051,85 @@ export class SettingsView {
           this.rerender();
         } }, h("option", { value: "" }, "–"), others.map((r) => h("option", { value: r.id }, r.name)))));
     }
+    return out;
+  }
+
+  // District heating in sections: the meter, the heating circuits (the
+  // first one in the section's own fields, further ones in ``circuits``),
+  // warm water, summer, sun, the split's help and the price.
+  districtCards(by, energy) {
+    const t = this.t;
+    const dh = (this.draft.district_heating ??= {});
+    const schema = fields(this.cfg.schema.hub, "district_heating");
+    const fby = Object.fromEntries(schema.map((f) => [f.name, f]));
+    const f = (name, data = dh) => this.field("hub", "district_heating", fby[name], data);
+    const live = (id, unit = "") => {
+      const st = id && this.hass.states[id];
+      if (!st || ["unknown", "unavailable"].includes(st.state)) return null;
+      const v = st.entity_id.startsWith("climate.") || st.entity_id.startsWith("water_heater.") ? st.attributes.temperature : st.state;
+      const n = Number(v);
+      return Number.isFinite(n) ? this.panel.fmt(n, 1, unit) : this.hass.formatEntityState?.(st) ?? st.state;
+    };
+    const kv = (label, value) => (value === null || value === undefined ? null : h("div", { class: "st-kv" }, h("span", { class: "muted" }, label), h("b", {}, value)));
+    const sub = (title) => h("h4", { class: "st-subhead" }, title);
+    const circuit = (c, n, remove) => {
+      const points = (c.heating_curve_format ?? "decimal") === "points";
+      return this.card("pipe-valve", c.name || t.dh_circuit_n(n), [
+        n > 1 ? this.row(t.dh_circuit_name, h("input", { class: "text", value: c.name ?? "", placeholder: t.dh_circuit_n(n),
+          onchange: (e) => { c.name = e.target.value.trim() || undefined; this.touch(); } })) : null,
+        h("div", { class: "st-kvs" },
+          kv(t.dh_live_flow, live(c.heating_circuit_flow_temperature, " °C")),
+          kv(t.dh_live_return, live(c.heating_circuit_return_temperature, " °C")),
+          kv(t.dh_live_pump, live(c.heating_circuit_pump))),
+        sub(t.dh_sub_setpoints),
+        f("heating_controller", c), f("comfort_entity", c), f("setback_entity", c), n === 1 ? f("base_control", c) : null,
+        sub(t.dh_sub_circuit),
+        f("heating_circuit_flow_temperature", c), f("heating_circuit_return_temperature", c), f("heating_circuit_pump", c),
+        sub(t.dh_sub_curve),
+        f("heating_curve_format", c), points ? f("heating_curve_points", c) : f("heating_curve_entity", c),
+        n === 1 ? f("heating_curve_auto", c) : null, n === 1 ? f("curve_shift_auto", c) : null,
+        n > 1 ? h("div", { class: "hint" }, t.dh_circuit_auto_first) : null,
+        remove ? h("div", { class: "st-danger" }, this.deleteButton(t.dh_circuit_remove, remove)) : null,
+      ]);
+    };
+    const out = [];
+    out.push(this.card("meter-electric-outline", t.dh_sec_energy, [f("district_heating_power"),
+      h("div", { class: "st-kvs" }, kv(t.st_now, live(dh.district_heating_power)))]));
+    out.push(h("h3", { class: "st-devhead" }, t.dh_sec_circuits));
+    out.push(circuit(dh, 1, null));
+    const more = (dh.circuits ??= []);
+    more.forEach((c, i) => out.push(circuit(c, i + 2, () => { more.splice(i, 1); this.touch(); })));
+    out.push(h("button", { class: "chip act", onclick: () => { more.push({}); this.touch(); } }, icon("plus"), t.dh_circuit_add));
+    // Charts from what is saved (not the unsaved draft).
+    const saved = this.cfg.options?.district_heating ?? {};
+    const circuits = [saved, ...(saved.circuits ?? [])];
+    const temps = circuits.flatMap((c, i) => {
+      const name = circuits.length > 1 ? ` ${c.name || t.dh_circuit_n(i + 1)}` : "";
+      return [{ id: c.heating_circuit_flow_temperature, label: `${t.dh_live_flow}${name}` }, { id: c.heating_circuit_return_temperature, label: `${t.dh_live_return}${name}` }];
+    });
+    temps.push({ id: this.cfg.options?.outdoor?.outdoor_temperature, label: t.lg_curve_outdoor });
+    if (saved.hot_water_temperature) temps.push({ id: saved.hot_water_temperature, label: t.dh_live_water });
+    out.push(this.charts.card("chart-line", t.ch_flow_return, temps, { unit: "°C", key: "dh_temps" }));
+    const meter = saved.district_heating_power;
+    const unit = meter && this.hass.states[meter]?.attributes?.unit_of_measurement;
+    out.push(this.charts.card("chart-areaspline", t.ch_meter, [{ id: meter, label: t.dh_sec_energy }],
+      { unit: "kW", scale: unit === "W" ? 0.001 : unit === "MW" ? 1000 : 1, key: "dh_meter" }));
+    out.push(this.card("water-boiler", t.dh_sec_water, [f("hot_water_active"), f("hot_water_temperature"), f("hot_water_setpoint"),
+      h("div", { class: "st-kvs" }, kv(t.dh_live_water, live(dh.hot_water_temperature, " °C")), kv(t.dh_live_water_set, live(dh.hot_water_setpoint, " °C")),
+        kv(t.dh_live_water_on, live(dh.hot_water_active)))]));
+    out.push(this.card("weather-sunny-alert", t.dh_sec_summer, [f("summer_limit"), f("summer_auto")]));
+    out.push(this.card("weather-sunset-up", t.dh_sec_sun, [f("sun_ahead_auto"), f("sun_ahead_lead"), f("sun_ahead_preset")]));
+    if (this.modules.has("split_ac")) {
+      out.push(this.card("air-conditioner", t.dh_sec_assist, ["split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold"].map((n) => f(n))));
+    }
+    // Fields this page does not place itself (added later): at the end.
+    const placed = new Set(["district_heating_power", "heating_controller", "comfort_entity", "setback_entity", "base_control", "heating_circuit_flow_temperature",
+      "heating_circuit_return_temperature", "heating_circuit_pump", "heating_curve_format", "heating_curve_points", "heating_curve_entity", "heating_curve_auto",
+      "curve_shift_auto", "hot_water_active", "hot_water_temperature", "hot_water_setpoint", "summer_limit", "summer_auto", "sun_ahead_auto", "sun_ahead_lead",
+      "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits"]);
+    const rest = schema.filter((x) => !placed.has(x.name));
+    if (rest.length) out.push(this.card("tune-variant", t.st_more, rest.map((x) => f(x.name))));
+    out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));
     return out;
   }
 

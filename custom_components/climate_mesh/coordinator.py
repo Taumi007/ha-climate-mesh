@@ -81,7 +81,10 @@ from .const import (
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
     CONF_DH_CURVE_ENTITY,
+    CONF_DH_CURVE_FORMAT,
+    CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
+    CONF_DH_HOT_WATER_ACTIVE,
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
@@ -599,13 +602,39 @@ def _device_settings(state: State | None, fields: Mapping[str, Any] | None) -> d
 
 
 def _setting(state: State | None) -> float | None:
-    """A setting (number entity): no staleness, it is only reported on change."""
+    """A setting (number entity, or a climate's target): no staleness."""
     if state is None:
         return None
     try:
+        if state.domain == "climate":
+            return float(state.attributes["temperature"])
         return float(state.state)
-    except (TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         return None
+
+
+def _setpoint_limits(state: State | None) -> dict[str, Any]:
+    """min, max and step of a setpoint entity: a number or a climate."""
+    attrs = dict(getattr(state, "attributes", {}) or {})
+    if state is not None and state.domain == "climate":
+        return {
+            "min": attrs.get("min_temp", 5.0),
+            "max": attrs.get("max_temp", 30.0),
+            "step": attrs.get("target_temp_step"),
+        }
+    return attrs
+
+
+def _setpoint_service(entity_id: str, value: float) -> tuple[str, str, dict[str, Any]]:
+    """The call that writes a setpoint: number.set_value or climate.set_temperature."""
+    domain = entity_id.split(".", 1)[0]
+    if domain == "climate":
+        return "climate", "set_temperature", {"temperature": value}
+    return (
+        domain if domain in ("number", "input_number") else "number",
+        "set_value",
+        {"value": value},
+    )
 
 
 # s: walls follow the outdoor temperature with about a day's delay.
@@ -859,6 +888,11 @@ def _cool_summary(cool: dict[str, Any] | None) -> dict[str, Any] | None:
 
 @dataclass(slots=True)
 class HubSnapshot:
+    @property
+    def space_heating_power(self) -> float | None:
+        """The meter while it heats rooms: None while warm water charges."""
+        return None if self.hot_water_on else self.district_heating_power
+
     # Central generators (phase 13): see _central_heat_pump / _generation_pass.
     central_hp: dict[str, Any] | None = None
     buffer: dict[str, Any] | None = None
@@ -875,6 +909,7 @@ class HubSnapshot:
     grid_power: float | None = None
     pv_power: float | None = None
     district_heating_power: float | None = None
+    hot_water_on: bool = False  # the substation charges warm water now
     heating_pump_on: bool | None = None
     flow_temperature: float | None = None
     return_temperature: float | None = None
@@ -1274,7 +1309,7 @@ class ClimateMeshHub:
             flow=None if pump_off else snap.flow_temperature,
             ret=None if pump_off else snap.return_temperature,
             design_outdoor=self.heat_load.house["design_outdoor"],
-            power=None if pump_off else snap.district_heating_power,
+            power=None if pump_off else snap.space_heating_power,
         )
         out["pump_off"] = pump_off
         out["missing"] = [
@@ -1327,8 +1362,10 @@ class ClimateMeshHub:
         if base is not None and self.district.get(CONF_DH_COMFORT_ENTITY):
             comfort = base
         hyd_out = snap.hydraulics or {}
-        auto = bool(self.district.get(CONF_DH_CURVE_AUTO)) and bool(
-            self.district.get(CONF_DH_CURVE_ENTITY)
+        points_ids = list(self.district.get(CONF_DH_CURVE_POINTS) or [])
+        by_points = self.district.get(CONF_DH_CURVE_FORMAT) == "points" and len(points_ids) == 6
+        auto = bool(self.district.get(CONF_DH_CURVE_AUTO)) and (
+            by_points or bool(self.district.get(CONF_DH_CURVE_ENTITY))
         )
         advice = hc.advise(
             state,
@@ -1383,7 +1420,28 @@ class ClimateMeshHub:
             snap.heat_curve["shift"] = shift
 
         # Automatic: only when the user turned it on (default off).
-        if advice.auto_step is not None:
+        if advice.auto_step is not None and by_points and comfort is not None:
+            # Y1..Y6: the flow of the new slope at each of the curve's points.
+            state["auto_at"] = t
+            self.learning.stepped()
+            values = hc.curve_points(state, advice.auto_step, comfort)
+            for entity_id, value, o in zip(points_ids, values, hc.ECL_POINTS, strict=True):
+                old = _setting(self.hass.states.get(entity_id))
+                if old is not None and abs(old - value) < 0.5:
+                    continue
+                domain, service, data = _setpoint_service(entity_id, value)
+                self.hass.async_create_task(
+                    self._controller_call(
+                        domain,
+                        service,
+                        entity_id,
+                        data,
+                        area="heating_curve",
+                        reason=f"slope {advice.auto_step:g} at {o:g} °C outdoor: {advice.reason}",
+                        old=old,
+                    )
+                )
+        elif advice.auto_step is not None and self.district.get(CONF_DH_CURVE_ENTITY):
             state["auto_at"] = t
             self.learning.stepped()
             self.hass.async_create_task(
@@ -1612,7 +1670,7 @@ class ClimateMeshHub:
                 exclude.add(rid)
         hyd_out = self.snapshot.hydraulics or {}
         auto = bool(self.district.get(CONF_DH_SHIFT_AUTO))
-        n_attrs = number.attributes if number is not None else {}
+        n_attrs = _setpoint_limits(number)
         advice = hc.plan_shift(
             state,
             now=t,
@@ -1651,12 +1709,13 @@ class ClimateMeshHub:
             elif abs(value - raw) > 0.05 and (advice.target is not None or aid.offset != offset):
                 assist["written"] = value
                 self.learning.stepped()
+                domain, service, data = _setpoint_service(entity_id, value)
                 self.hass.async_create_task(
                     self._controller_call(
-                        "number",
-                        "set_value",
+                        domain,
+                        service,
                         entity_id,
-                        {"value": value},
+                        data,
                         area=area,
                         reason=why,
                         old=raw,
@@ -1667,7 +1726,7 @@ class ClimateMeshHub:
         if owned and setback_id:
             if self.dh_base["setback"] is None and setback_raw is not None:
                 self.dh_base["setback"] = setback_raw
-            sb_attrs = getattr(self.hass.states.get(setback_id), "attributes", {}) or {}
+            sb_attrs = _setpoint_limits(self.hass.states.get(setback_id))
             if self.dh_base["setback"] is not None and setback_raw is not None:
                 self._own_write(
                     setback_id,
@@ -1784,7 +1843,7 @@ class ClimateMeshHub:
         for rid, heat in per_room.items():
             self.rooms[rid].snapshot.pipe_power = round(heat, 1)
             self.rooms[rid].finish_heat_supply()
-        meter = snap.district_heating_power
+        meter = snap.space_heating_power
         radiators = snap.radiator_model_total
         snap.pipes = {
             "total": round(total),
@@ -1813,12 +1872,13 @@ class ClimateMeshHub:
         if last is not None and abs(last[0] - value) <= 0.05 and t - last[1] < 300:
             return
         self._base_writes[entity_id] = (value, t)
+        domain, service, data = _setpoint_service(entity_id, value)
         self.hass.async_create_task(
             self._controller_call(
-                "number",
-                "set_value",
+                domain,
+                service,
                 entity_id,
-                {"value": value},
+                data,
                 area=area,
                 reason=reason or "ClimateMesh owns this setpoint",
                 old=current,
@@ -2139,7 +2199,7 @@ class ClimateMeshHub:
             )
         snap.balance = bal.balance(
             rooms,
-            meter=snap.district_heating_power,
+            meter=snap.space_heating_power,
             pipes=(snap.pipes or {}).get("total"),
             history=self._balance_history,
             now=dt_util.utcnow().timestamp(),
@@ -2173,7 +2233,7 @@ class ClimateMeshHub:
         )
         per = hf.shared(own, flows)
         flat: dict[str, float | None] = {
-            "meter": snap.district_heating_power,
+            "meter": snap.space_heating_power,
             "elsewhere": (snap.pipes or {}).get("elsewhere"),
             "electric": sum(
                 r.snapshot.heat_pump_electric_power or 0.0 for r in self.rooms.values()
@@ -2234,7 +2294,7 @@ class ClimateMeshHub:
                 pump_on=snap.heating_pump_on,
                 flow=snap.flow_temperature,
                 ret=snap.return_temperature,
-                power=snap.district_heating_power,
+                power=snap.space_heating_power,
                 outdoor=snap.outdoor_temperature,
             )
             snap.return_index = rix.summary(state, day)
@@ -3098,6 +3158,8 @@ class ClimateMeshHub:
             grid_power=_power_w(hass, self.energy.get(CONF_GRID_POWER), now),
             pv_power=_power_w(hass, self.energy.get(CONF_PV_POWER), now),
             district_heating_power=_power_w(hass, self.district.get(CONF_DH_POWER), now),
+            hot_water_on=bool(self.district.get(CONF_DH_HOT_WATER_ACTIVE))
+            and _is_on(hass, self.district[CONF_DH_HOT_WATER_ACTIVE]),
             heating_pump_on=(
                 _is_on(hass, self.district[CONF_DH_PUMP])
                 if self.district.get(CONF_DH_PUMP)
@@ -3136,13 +3198,13 @@ class ClimateMeshHub:
 
         # Second pass: radiator share of the meter when temperatures are unknown.
         total_weight = sum(r.snapshot.radiator_weight for r in self.rooms.values())
-        if not self.radiator_temperatures_known and snap.district_heating_power:
+        if not self.radiator_temperatures_known and snap.space_heating_power:
             for room in self.rooms.values():
                 if room.snapshot.radiator_weight > 0:
                     room.snapshot.radiator_power = share_of_meter(
                         room.snapshot.radiator_weight,
                         total_weight,
-                        snap.district_heating_power,
+                        snap.space_heating_power,
                     )
                     room.snapshot.radiator_method = "meter_share"
                     room.finish_heat_supply()
@@ -3154,9 +3216,9 @@ class ClimateMeshHub:
         ]
         if model_total:
             snap.radiator_model_total = sum(model_total)
-            if snap.district_heating_power:
+            if snap.space_heating_power:
                 snap.radiator_model_coverage = (
-                    snap.radiator_model_total / snap.district_heating_power * 100.0
+                    snap.radiator_model_total / snap.space_heating_power * 100.0
                 )
 
         self._pipe_pass(now)

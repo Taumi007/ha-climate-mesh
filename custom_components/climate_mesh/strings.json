@@ -253,7 +253,13 @@
               "split_assist_limit": "Split help: lower the flow by at most",
               "split_assist_lower_hold": "Split help: lasting before a step down",
               "split_assist_raise_hold": "Split help: missing before a step up",
-              "split_assist_cold": "Split help: back up when a room is this far below"
+              "split_assist_cold": "Split help: back up when a room is this far below",
+              "heating_curve_format": "Curve format",
+              "heating_curve_points": "Curve points Y1–Y6",
+              "hot_water_active": "Warm water charging",
+              "hot_water_temperature": "Warm water temperature",
+              "hot_water_setpoint": "Warm water setpoint",
+              "circuits": "Further heating circuits"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -273,7 +279,13 @@
               "split_assist_limit": "In K of flow. Default 5 K.",
               "split_assist_lower_hold": "Default 45 min; then at most one step every 30 min.",
               "split_assist_raise_hold": "Default 20 min; then one step every 10 min.",
-              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K)."
+              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K).",
+              "heating_curve_format": "How the controller takes its curve: one slope (decimal, e.g. 1.2) or the flow temperatures at six outdoor points (Danfoss ECL Y1–Y6 at −30, −15, −5, 0, 5, 15 °C).",
+              "heating_curve_points": "Only for the point format: the six number entities Y1 … Y6 in this order. The automatic curve writes the flow of the new slope to each.",
+              "hot_water_active": "On while the substation heats warm water. The meter's heat then is no room heat: balance, hydraulics and calibration wait.",
+              "hot_water_temperature": "Shown on the district heating page.",
+              "hot_water_setpoint": "Shown on the district heating page; ClimateMesh does not change it.",
+              "circuits": "Set up in the ClimateMesh panel (Energy and systems → District heating)."
             }
           },
           "central_heat_pump": {
@@ -1335,6 +1347,12 @@
         "sheer": "Sheer (always)",
         "light": "Light, drawn: half",
         "dark": "Dark, drawn: 70 % off"
+      }
+    },
+    "curve_format": {
+      "options": {
+        "decimal": "Slope (decimal)",
+        "points": "Points Y1–Y6 (ECL)"
       }
     }
   },
