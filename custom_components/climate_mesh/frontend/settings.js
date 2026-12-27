@@ -1092,7 +1092,7 @@ export class SettingsView {
     const multi = more.length > 0;
     const served = this.servedDevices();
     const circuit = (c, n, remove) => {
-      const points = (c.heating_curve_format ?? "decimal") === "points";
+      const format = c.heating_curve_format ?? "decimal";
       const nameKey = n === 1 ? "circuit_name" : "name";
       const id = n === 1 ? "main" : c.id;
       const curve = this.hass.states[hubEnt[`heating_curve${n === 1 ? "" : `_${id}`}`]]?.attributes;
@@ -1112,7 +1112,10 @@ export class SettingsView {
         sub(t.dh_sub_circuit),
         f("heating_circuit_flow_temperature", c), f("heating_circuit_return_temperature", c), f("heating_circuit_pump", c),
         sub(t.dh_sub_curve),
-        f("heating_curve_format", c), points ? f("heating_curve_points", c) : f("heating_curve_entity", c),
+        f("heating_curve_format", c),
+        ...(format === "points" ? [f("heating_curve_points", c)]
+          : format === "design" ? ["heating_curve_design_flow", "heating_curve_foot", "heating_curve_design_outdoor", "heating_curve_foot_outdoor"].map((x) => f(x, c))
+          : [f("heating_curve_entity", c)]),
         f("heating_curve_auto", c), f("curve_shift_auto", c),
         sub(t.dh_sec_summer), f("summer_limit", c), f("summer_auto", c),
         sub(t.dh_sec_sun), f("sun_ahead_auto", c), f("sun_ahead_lead", c), f("sun_ahead_preset", c),
@@ -1165,7 +1168,8 @@ export class SettingsView {
       "heating_circuit_return_temperature", "heating_circuit_pump", "heating_curve_format", "heating_curve_points", "heating_curve_entity", "heating_curve_auto",
       "curve_shift_auto", "hot_water_active", "hot_water_temperature", "hot_water_setpoint", "summer_limit", "summer_auto", "sun_ahead_auto", "sun_ahead_lead",
       "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits", "circuit_name", "primary_flow_temperature",
-      "primary_return_temperature", "master_flow_temperature", "master_return_temperature"]);
+      "primary_return_temperature", "master_flow_temperature", "master_return_temperature",
+      "heating_curve_design_flow", "heating_curve_foot", "heating_curve_design_outdoor", "heating_curve_foot_outdoor"]);
     const rest = schema.filter((x) => !placed.has(x.name));
     if (rest.length) out.push(this.card("tune-variant", t.st_more, rest.map((x) => f(x.name))));
     out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));

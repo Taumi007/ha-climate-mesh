@@ -1055,3 +1055,27 @@ async def test_substation_primary_and_master(hass: HomeAssistant) -> None:
     run = {"always": False, "circuit": "master", "feeds": []}
     assert pipes.moving(run, pump_on=None, open_rooms=[])
     assert not pipes.moving(run, pump_on=False, open_rooms=["a"])
+
+
+async def test_hoval_curve_from_design_flow(hass: HomeAssistant) -> None:
+    """Design format: the slope comes from the design flow when the controller has none."""
+    _set_house(hass)
+    hoval = {k: v for k, v in ECL.items() if k not in ("heat_curve", "flow_target")}
+    hass.states.async_set("climate.hoval", "heat", hoval)
+    hass.states.async_set("number.hoval_design", "55", {"min": 20, "max": 80, "step": 1})
+    hass.states.async_set("number.hoval_foot", "22", {"min": 15, "max": 40, "step": 1})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.hoval",
+            "heating_curve_format": "design",
+            "heating_curve_design_flow": "number.hoval_design",
+            "heating_curve_foot": "number.hoval_foot",
+            "heating_curve_design_outdoor": -12,
+        },
+    )
+    hub = entry.runtime_data
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    # 55 °C at -12 °C with the comfort setpoint of 22 °C: (55 - 22) / 34.
+    assert hub.snapshot.heat_curve["current"] == round(33 / 34, 2)

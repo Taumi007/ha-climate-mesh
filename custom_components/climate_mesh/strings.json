@@ -58,7 +58,11 @@
               "primary_flow_temperature": "Primary flow",
               "primary_return_temperature": "Primary return",
               "master_flow_temperature": "Master flow",
-              "master_return_temperature": "Master return"
+              "master_return_temperature": "Master return",
+              "heating_curve_design_flow": "Design flow temperature",
+              "heating_curve_foot": "Foot point",
+              "heating_curve_design_outdoor": "Design outdoor temperature",
+              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -83,7 +87,11 @@
               "primary_flow_temperature": "Flow from the heating plant into the substation.",
               "primary_return_temperature": "Return to the heating plant: the one the utility wants cold; ClimateMesh rates it per day.",
               "master_flow_temperature": "Secondary side after the heat exchanger, before the pumps of the heating circuits and the boiler.",
-              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger."
+              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger.",
+              "heating_curve_design_flow": "Design format only (e.g. Hoval): the number entity of the flow at the design outdoor temperature.",
+              "heating_curve_foot": "Design format only: the number entity of the flow at the foot point's outdoor temperature.",
+              "heating_curve_design_outdoor": "Outdoor temperature of the design flow; empty: the house's design temperature from the heat load.",
+              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C."
             }
           },
           "central_heat_pump": {
@@ -274,7 +282,11 @@
               "primary_flow_temperature": "Primary flow",
               "primary_return_temperature": "Primary return",
               "master_flow_temperature": "Master flow",
-              "master_return_temperature": "Master return"
+              "master_return_temperature": "Master return",
+              "heating_curve_design_flow": "Design flow temperature",
+              "heating_curve_foot": "Foot point",
+              "heating_curve_design_outdoor": "Design outdoor temperature",
+              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -305,7 +317,11 @@
               "primary_flow_temperature": "Flow from the heating plant into the substation.",
               "primary_return_temperature": "Return to the heating plant: the one the utility wants cold; ClimateMesh rates it per day.",
               "master_flow_temperature": "Secondary side after the heat exchanger, before the pumps of the heating circuits and the boiler.",
-              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger."
+              "master_return_temperature": "Mixed return of the heating circuits and the boiler, back into the heat exchanger.",
+              "heating_curve_design_flow": "Design format only (e.g. Hoval): the number entity of the flow at the design outdoor temperature.",
+              "heating_curve_foot": "Design format only: the number entity of the flow at the foot point's outdoor temperature.",
+              "heating_curve_design_outdoor": "Outdoor temperature of the design flow; empty: the house's design temperature from the heat load.",
+              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C."
             }
           },
           "central_heat_pump": {
@@ -1396,7 +1412,8 @@
     "curve_format": {
       "options": {
         "decimal": "Slope (decimal)",
-        "points": "Points Y1–Y6 (ECL)"
+        "points": "Points Y1–Y6 (ECL)",
+        "design": "Design flow + foot point (Hoval)"
       }
     }
   },

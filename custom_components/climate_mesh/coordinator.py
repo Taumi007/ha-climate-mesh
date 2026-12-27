@@ -80,7 +80,11 @@ from .const import (
     CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
+    CONF_DH_CURVE_DESIGN_FLOW,
+    CONF_DH_CURVE_DESIGN_OUTDOOR,
     CONF_DH_CURVE_ENTITY,
+    CONF_DH_CURVE_FOOT,
+    CONF_DH_CURVE_FOOT_OUTDOOR,
     CONF_DH_CURVE_FORMAT,
     CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
@@ -208,6 +212,7 @@ from .const import (
     DEFAULT_DISTRICT_HEAT_PRICE,
     DEFAULT_ELECTRICITY_PRICE,
     DEFAULT_FEED_IN_TARIFF,
+    DEFAULT_FOOT_OUTDOOR,
     DEFAULT_HEAT_SETPOINT,
     DEFAULT_HEATER_START,
     DEFAULT_PURIFIER_NIGHT_LEVEL,
@@ -1437,6 +1442,28 @@ class ClimateMeshHub:
                 return None
 
         slope = num("heat_curve")
+        # Curve written as flow points: Y1..Y6 (ECL) or the design flow and
+        # the foot point (Hoval); the automatic writes the new slope's flow.
+        fmt = c.conf.get(CONF_DH_CURVE_FORMAT)
+        targets: list[tuple[str, float]] = []
+        if fmt == "points" and len(ids := list(c.conf.get(CONF_DH_CURVE_POINTS) or [])) == 6:
+            targets = list(zip(ids, hc.ECL_POINTS, strict=True))
+        elif fmt == "design" and c.conf.get(CONF_DH_CURVE_DESIGN_FLOW):
+            design_out = c.conf.get(CONF_DH_CURVE_DESIGN_OUTDOOR)
+            if design_out is None:
+                design_out = self.heat_load.house["design_outdoor"]
+            targets = [(c.conf[CONF_DH_CURVE_DESIGN_FLOW], float(design_out))]
+            if c.conf.get(CONF_DH_CURVE_FOOT):
+                foot_out = c.conf.get(CONF_DH_CURVE_FOOT_OUTDOOR)
+                targets.append(
+                    (c.conf[CONF_DH_CURVE_FOOT], float(foot_out or DEFAULT_FOOT_OUTDOOR))
+                )
+            design_flow = _setting(hass.states.get(c.conf[CONF_DH_CURVE_DESIGN_FLOW]))
+            room_now = num("comfort_setpoint") or num("temperature")
+            if room_now is None and c.conf.get(CONF_DH_COMFORT_ENTITY):
+                room_now = _setting(hass.states.get(c.conf[CONF_DH_COMFORT_ENTITY]))
+            if slope is None and design_flow is not None:
+                slope = hc.design_slope(design_flow, room_now or 20.0, float(design_out))
         preset = attrs.get("preset_mode")
         outdoor = num("outdoor_temperature")
         if outdoor is None:
@@ -1458,8 +1485,7 @@ class ClimateMeshHub:
         if base is not None and c.conf.get(CONF_DH_COMFORT_ENTITY):
             comfort = base
         hyd_out = c.hydraulics or {}
-        points_ids = list(c.conf.get(CONF_DH_CURVE_POINTS) or [])
-        by_points = c.conf.get(CONF_DH_CURVE_FORMAT) == "points" and len(points_ids) == 6
+        by_points = bool(targets)
         auto = bool(c.conf.get(CONF_DH_CURVE_AUTO)) and (
             by_points or bool(c.conf.get(CONF_DH_CURVE_ENTITY))
         )
@@ -1518,11 +1544,11 @@ class ClimateMeshHub:
 
         # Automatic: only when the user turned it on (default off).
         if advice.auto_step is not None and by_points and comfort is not None:
-            # Y1..Y6: the flow of the new slope at each of the curve's points.
+            # Flow points: the flow of the new slope at each of the curve's points.
             state["auto_at"] = t
             self.learning.stepped()
-            values = hc.curve_points(state, advice.auto_step, comfort)
-            for entity_id, value, o in zip(points_ids, values, hc.ECL_POINTS, strict=True):
+            values = hc.curve_points(state, advice.auto_step, comfort, tuple(o for _, o in targets))
+            for (entity_id, o), value in zip(targets, values, strict=True):
                 old = _setting(self.hass.states.get(entity_id))
                 if old is not None and abs(old - value) < 0.5:
                     continue
@@ -1689,6 +1715,8 @@ class ClimateMeshHub:
                 else:
                     cold.append((sp - temp, name.get(rid, rid)))
         slope = _setting(self.hass.states.get(dh.get(CONF_DH_CURVE_ENTITY) or ""))
+        if slope is None:  # a curve given as points: the slope it stands for
+            slope = (c.heat_curve or {}).get("current")
         advice = sa.plan(
             assist,
             now=t,

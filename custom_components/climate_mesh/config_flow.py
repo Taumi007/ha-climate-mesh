@@ -55,7 +55,11 @@ from .const import (
     CONF_DH_COMFORT_ENTITY,
     CONF_DH_CONTROLLER,
     CONF_DH_CURVE_AUTO,
+    CONF_DH_CURVE_DESIGN_FLOW,
+    CONF_DH_CURVE_DESIGN_OUTDOOR,
     CONF_DH_CURVE_ENTITY,
+    CONF_DH_CURVE_FOOT,
+    CONF_DH_CURVE_FOOT_OUTDOOR,
     CONF_DH_CURVE_FORMAT,
     CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
@@ -395,6 +399,10 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                                 domain=["number", "input_number"], multiple=True
                             )
                         ),
+                        _opt(CONF_DH_CURVE_DESIGN_FLOW, dh): _entity(["number", "input_number"]),
+                        _opt(CONF_DH_CURVE_FOOT, dh): _entity(["number", "input_number"]),
+                        _opt(CONF_DH_CURVE_DESIGN_OUTDOOR, dh): _number(-30, 5, 1, "°C"),
+                        _opt(CONF_DH_CURVE_FOOT_OUTDOOR, dh): _number(5, 25, 1, "°C"),
                         vol.Optional(
                             CONF_DH_CURVE_AUTO, default=dh.get(CONF_DH_CURVE_AUTO, False)
                         ): selector.BooleanSelector(),

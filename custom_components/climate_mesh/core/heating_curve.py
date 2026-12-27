@@ -119,6 +119,13 @@ def curve_points(
     return [round(room + slope * (gain(state, o) or 1.0) * max(room - o, 0.0), 1) for o in outdoor]
 
 
+def design_slope(design_flow: float, room: float, design_outdoor: float) -> float | None:
+    """The slope of a curve given by its flow at the design outdoor temperature."""
+    if room - design_outdoor < MIN_SPREAD:
+        return None
+    return round((design_flow - room) / (room - design_outdoor), 2)
+
+
 def fit_slope(
     state: dict[str, Any], room: float, curve: list[dict[str, Any]]
 ) -> tuple[float | None, list[dict[str, Any]]]:

@@ -55,7 +55,14 @@ CONF_DH_ASSIST_COLD: Final = "split_assist_cold"  # K below setpoint: back up at
 # temperatures at six outdoor points (Danfoss ECL Y1-Y6).
 CONF_DH_CURVE_FORMAT: Final = "heating_curve_format"
 CONF_DH_CURVE_POINTS: Final = "heating_curve_points"  # six number entities, Y1..Y6
-CURVE_FORMATS: Final = ["decimal", "points"]
+CURVE_FORMATS: Final = ["decimal", "points", "design"]
+# Design format (e.g. Hoval): the flow at the design outdoor temperature and
+# the foot point, the flow at the foot point's outdoor temperature.
+CONF_DH_CURVE_DESIGN_FLOW: Final = "heating_curve_design_flow"
+CONF_DH_CURVE_DESIGN_OUTDOOR: Final = "heating_curve_design_outdoor"
+CONF_DH_CURVE_FOOT: Final = "heating_curve_foot"
+CONF_DH_CURVE_FOOT_OUTDOOR: Final = "heating_curve_foot_outdoor"
+DEFAULT_FOOT_OUTDOOR: Final = 20.0
 # Heating circuits after the first: a list of dicts with the same keys as
 # the first circuit's fields (name, controller, setpoints, flow, return,
 # pump, curve). The automatics run the first circuit.

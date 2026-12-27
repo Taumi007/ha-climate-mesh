@@ -58,7 +58,11 @@
               "primary_flow_temperature": "Primär-Vorlauf",
               "primary_return_temperature": "Primär-Rücklauf",
               "master_flow_temperature": "Master-Vorlauf",
-              "master_return_temperature": "Master-Rücklauf"
+              "master_return_temperature": "Master-Rücklauf",
+              "heating_curve_design_flow": "Auslegungstemperatur (Vorlauf)",
+              "heating_curve_foot": "Fußpunkt",
+              "heating_curve_design_outdoor": "Auslegungs-Außentemperatur",
+              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -83,7 +87,11 @@
               "primary_flow_temperature": "Vorlauf vom Heizwerk in die Übergabestation.",
               "primary_return_temperature": "Rücklauf zum Heizwerk: der, den der Versorger kalt haben will; ClimateMesh bewertet ihn je Tag.",
               "master_flow_temperature": "Sekundärseite nach dem Wärmetauscher, vor den Pumpen der Heizkreise und des Boilers.",
-              "master_return_temperature": "Gemischter Rücklauf der Heizkreise und des Boilers zurück in den Wärmetauscher."
+              "master_return_temperature": "Gemischter Rücklauf der Heizkreise und des Boilers zurück in den Wärmetauscher.",
+              "heating_curve_design_flow": "Nur beim Auslegungs-Format (z. B. Hoval): die Number-Entität des Vorlaufs bei der Auslegungs-Außentemperatur.",
+              "heating_curve_foot": "Nur beim Auslegungs-Format: die Number-Entität des Vorlaufs bei der Außentemperatur des Fußpunkts.",
+              "heating_curve_design_outdoor": "Außentemperatur der Auslegung; leer: die Norm-Außentemperatur des Hauses aus der Heizlast.",
+              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C."
             }
           },
           "central_heat_pump": {
@@ -274,7 +282,11 @@
               "primary_flow_temperature": "Primär-Vorlauf",
               "primary_return_temperature": "Primär-Rücklauf",
               "master_flow_temperature": "Master-Vorlauf",
-              "master_return_temperature": "Master-Rücklauf"
+              "master_return_temperature": "Master-Rücklauf",
+              "heating_curve_design_flow": "Auslegungstemperatur (Vorlauf)",
+              "heating_curve_foot": "Fußpunkt",
+              "heating_curve_design_outdoor": "Auslegungs-Außentemperatur",
+              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -305,7 +317,11 @@
               "primary_flow_temperature": "Vorlauf vom Heizwerk in die Übergabestation.",
               "primary_return_temperature": "Rücklauf zum Heizwerk: der, den der Versorger kalt haben will; ClimateMesh bewertet ihn je Tag.",
               "master_flow_temperature": "Sekundärseite nach dem Wärmetauscher, vor den Pumpen der Heizkreise und des Boilers.",
-              "master_return_temperature": "Gemischter Rücklauf der Heizkreise und des Boilers zurück in den Wärmetauscher."
+              "master_return_temperature": "Gemischter Rücklauf der Heizkreise und des Boilers zurück in den Wärmetauscher.",
+              "heating_curve_design_flow": "Nur beim Auslegungs-Format (z. B. Hoval): die Number-Entität des Vorlaufs bei der Auslegungs-Außentemperatur.",
+              "heating_curve_foot": "Nur beim Auslegungs-Format: die Number-Entität des Vorlaufs bei der Außentemperatur des Fußpunkts.",
+              "heating_curve_design_outdoor": "Außentemperatur der Auslegung; leer: die Norm-Außentemperatur des Hauses aus der Heizlast.",
+              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C."
             }
           },
           "central_heat_pump": {
@@ -1396,7 +1412,8 @@
     "curve_format": {
       "options": {
         "decimal": "Steilheit (Dezimalwert)",
-        "points": "Punkte Y1–Y6 (ECL)"
+        "points": "Punkte Y1–Y6 (ECL)",
+        "design": "Auslegung + Fußpunkt (Hoval)"
       }
     }
   },
