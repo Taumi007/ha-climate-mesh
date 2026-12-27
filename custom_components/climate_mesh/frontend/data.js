@@ -4,7 +4,7 @@
 // it builds on SettingsView and reuses the cards of the heat-load editor.
 import { DecisionLog, HEATING_AREAS } from "./log.js";
 import { SettingsView } from "./settings.js";
-import { h, icon } from "./util.js";
+import { h, icon, sortable } from "./util.js";
 
 const DATA_CATS = [
   { key: "overview", icon: "table" },
@@ -137,7 +137,7 @@ export class DataView extends SettingsView {
       else if (this.cat === "flow") page = [...hl.head(t.dt_cat_flow, t.dt_cat_flow_sub), this.flowCard()];
       else if (this.cat === "report") page = [...hl.head(t.dt_cat_report, t.dt_cat_report_sub), this.reportCard()];
       else if (this.cat === "forecast") page = [...hl.head(t.dt_cat_forecast, t.dt_cat_forecast_sub), hl.forecastCard()];
-      else page = [...hl.head(t.dt_cat_overview, t.dt_cat_overview_sub), this.panel.balanceCard(), hl.overview()];
+      else page = [...hl.head(t.dt_cat_overview, t.dt_cat_overview_sub), this.panel.balanceCard(true), hl.overview()];
     }
     body.append(...page.filter(Boolean));
     return h("div", { class: "st-col st-detail" }, body);
@@ -178,19 +178,19 @@ export class DataView extends SettingsView {
     const srcs = Object.entries(r.sources ?? {}).filter(([, v]) => v.heat >= 0.5).sort((a, b) => b[1].heat - a[1].heat);
     const td = (v, cls = "n") => h("td", { class: cls }, v);
     body.push(h("h4", { class: "hy-sub" }, t.rp_by_source));
-    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov" },
+    body.push(h("div", { class: "hl-scroll" }, sortable(h("table", { class: "hl-ov" },
       h("thead", {}, h("tr", {}, h("th", {}, t.rp_source), h("th", { class: "n" }, t.rp_heat), h("th", { class: "n" }, t.rp_elec), h("th", { class: "n" }, t.rp_cost), h("th", { class: "n" }, t.rp_per_kwh))),
       h("tbody", {}, srcs.map(([k, v]) => h("tr", {},
         td(t.rp_sources[k] ?? k, ""), td(kwh(v.heat)), td(v.elec ? kwh(v.elec) : "–"),
-        td(k === "fuel" ? "–" : eur(v.cost)), td(k === "fuel" || !v.heat ? "–" : fmt((v.cost / v.heat) * 100, 1, " ct"))))))));
+        td(k === "fuel" ? "–" : eur(v.cost)), td(k === "fuel" || !v.heat ? "–" : fmt((v.cost / v.heat) * 100, 1, " ct")))))), "rp_src")));
     const rooms = Object.entries(r.rooms ?? {});
     body.push(h("h4", { class: "hy-sub" }, t.rp_by_room));
-    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov" },
+    body.push(h("div", { class: "hl-scroll" }, sortable(h("table", { class: "hl-ov" },
       h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.rp_heat), h("th", { class: "n" }, t.rp_cost), h("th", {}, t.rp_mix))),
       h("tbody", {}, rooms.map(([name, v]) => h("tr", {},
         td(name, ""), td(kwh(v.heat)), td(eur(v.cost)),
         td(Object.entries(v.sources).filter(([, x]) => x >= 0.5).sort((a, b) => b[1] - a[1])
-          .map(([k, x]) => `${t.rp_sources[k] ?? k} ${v.heat ? fmt((x / v.heat) * 100, 0) : 0} %`).join(", ") || "–", "")))))));
+          .map(([k, x]) => `${t.rp_sources[k] ?? k} ${v.heat ? fmt((x / v.heat) * 100, 0) : 0} %`).join(", ") || "–", ""))))), "rp_room")));
     body.push(h("div", { class: "muted small" }, t.rp_note));
     return this.card("cash-multiple", t.rp_title, body);
   }

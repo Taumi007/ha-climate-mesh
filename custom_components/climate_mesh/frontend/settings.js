@@ -6,7 +6,7 @@
 // config entry; ClimateMesh then reloads, which the view waits for.
 import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
-import { h, icon, moreInfo } from "./util.js";
+import { h, icon, moreInfo, sortable } from "./util.js";
 
 // Settings hold what belongs to the building. Devices are edited in their
 // room; "Energy and systems" holds the house-wide parts of each system and an
@@ -651,7 +651,7 @@ export class SettingsView {
     const ent = this.panel.desc?.hub?.required_flow_temperature;
     if (!ent) return null;
     const a = this.hass.states[ent]?.attributes ?? {};
-    const name = (rid) => (this.cfg.rooms ?? []).find((r) => r.id === rid)?.name ?? rid;
+    const name = (rid) => (this.cfg?.rooms ?? []).find((r) => r.id === rid)?.name ?? rid;
     const link = (rid) => h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: rid }) }, name(rid));
     const rooms = Object.entries(a.rooms ?? {});
     const body = [h("div", { class: "hint" }, t.hy_hint)];
@@ -691,23 +691,55 @@ export class SettingsView {
     const td = (v, cls = "n") => h("td", { class: cls }, v);
     const pct = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " %"));
     const w = (v) => (v === null || v === undefined ? "–" : fmt(v, 0, " W"));
-    body.push(h("div", { class: "hl-scroll" }, h("table", { class: "hl-ov rad-list" },
-      h("thead", {},
-        h("tr", {}, h("th", {}), h("th", { class: "n", colspan: 4 }, t.hy_now(temp(a.flow), fmt(a.outdoor, 1, " °C"))),
-          h("th", { class: "n", colspan: 2 }, t.hy_design(fmt(a.design_outdoor, 0, " °C")))),
-        h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hy_demand), h("th", { class: "n" }, t.hy_full),
-          h("th", { class: "n" }, t.hy_valve), h("th", { class: "n" }, t.hy_flow), h("th", { class: "n" }, t.hy_demand),
-          h("th", { class: "n" }, t.hy_flow))),
-      h("tbody", {}, order.map(([rid, r]) => h("tr", {},
-        h("td", {}, link(rid), h("div", { class: "hy-tags" }, status(r))),
-        h("td", { class: "n" }, w(r.demand), r.other_heat >= 20 ? h("div", { class: "muted small" }, t.hy_other(w(r.other_heat))) : null),
-        td(w(r.full_output)),
-        td(r.valve_needed === null ? "–" : `${pct(r.valve_needed)}${r.valve !== null && r.valve !== undefined ? ` / ${pct(r.valve)}` : ""}`,
-          r.note === "warm" ? "n muted" : "n"),
-        td(temp(r.flow_needed)),
-        td(w(r.demand_design)), td(r.flow_design === null && r.demand_design > 0 ? "> 110 °C" : temp(r.flow_design)),
-      ))))));
-    body.push(h("div", { class: "muted small" }, t.hy_columns));
+    // Two views: the figures, or per room its state, sizing and whether it
+    // reaches its setpoint.
+    this.hyView ??= "values";
+    body.push(h("div", { class: "segment small hy-views" }, ["values", "status"].map((v) =>
+      h("button", { class: this.hyView === v ? "active" : "", onclick: () => { this.hyView = v; this.rerender(); } }, t.hy_views[v]))));
+    const kelvin = (v) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${fmt(Math.abs(v), 1, " K")}`;
+    if (this.hyView === "status") {
+      const reached = (r) => {
+        if (r.temperature === null || r.temperature === undefined || r.setpoint === null || r.setpoint === undefined) return h("td", {}, "–");
+        const d = r.temperature - r.setpoint;
+        return h("td", { "data-v": String(d) }, h("span", { class: `pill ${d >= -0.3 ? "ok" : d >= -1 ? "warn" : "bad"}` }, d >= -0.3 ? t.yes : t.no),
+          " ", h("span", { class: "muted small" }, `${fmt(r.temperature, 1, " °C")} / ${fmt(r.setpoint, 1, " °C")} (${kelvin(d)})`));
+      };
+      const sizing = (r) => (r.undersized ? h("span", { class: "pill bad" }, t.hy_undersized)
+        : r.bottleneck ? h("span", { class: "pill warn" }, t.hy_bottleneck)
+          : r.flow_design !== null && r.flow_design !== undefined ? h("span", { class: "pill ok" }, t.hy_sized_ok) : "–");
+      const rank = { short: 3, tight: 2, ok: 1 };
+      body.push(h("div", { class: "hl-scroll" }, sortable(h("table", { class: "hl-ov rad-list" },
+        h("thead", {}, h("tr", {}, h("th", {}, t.rl_room), h("th", {}, t.hy_c_state), h("th", {}, t.hy_c_sizing),
+          h("th", {}, t.hy_c_reached), h("th", {}, t.hy_c_notes))),
+        h("tbody", {}, order.map(([rid, r]) => h("tr", {},
+          h("td", {}, link(rid)),
+          h("td", { "data-v": String(rank[r.status] ?? 0) }, r.status ? h("span", { class: `pill ${{ ok: "ok", tight: "warn", short: "bad" }[r.status]}` }, t.hy_status[r.status]) : "–"),
+          h("td", { "data-v": r.undersized ? "2" : r.bottleneck ? "1" : "0" }, sizing(r), r.flow_design ? h("span", { class: "muted small" }, ` ${temp(r.flow_design)}`) : null),
+          reached(r),
+          h("td", {}, h("div", { class: "hy-tags" },
+            r.index ? h("span", { class: "pill" }, t.hy_index) : null,
+            r.note ? h("span", { class: `pill ${{ warm: "ok", head_warm: "warn", closed: "warn" }[r.note]}` }, t.hy_note[r.note]) : null)))))), "hy_status")));
+      body.push(h("div", { class: "muted small" }, t.hy_status_hint));
+    } else {
+      body.push(h("div", { class: "hl-scroll" }, sortable(h("table", { class: "hl-ov rad-list" },
+        h("thead", {},
+          h("tr", {}, h("th", {}), h("th", { class: "n", colspan: 6 }, t.hy_now(temp(a.flow))),
+            h("th", { class: "n", colspan: 2 }, t.hy_design(fmt(a.design_outdoor, 0, " °C")))),
+          h("tr", {}, h("th", {}, t.rl_room), h("th", { class: "n" }, t.hy_demand_total), h("th", { class: "n" }, t.hy_demand_heating),
+            h("th", { class: "n" }, t.hy_full), h("th", { class: "n" }, t.hy_valve_set), h("th", { class: "n" }, t.hy_valve_is),
+            h("th", { class: "n" }, t.hy_flow), h("th", { class: "n" }, t.hy_demand), h("th", { class: "n" }, t.hy_flow))),
+        h("tbody", {}, order.map(([rid, r]) => h("tr", {},
+          h("td", {}, link(rid), h("div", { class: "hy-tags" }, status(r))),
+          td(r.demand === null || r.demand === undefined ? "–" : w(r.demand + (r.other_heat ?? 0))),
+          td(w(r.demand)),
+          td(w(r.full_output)),
+          td(pct(r.valve_needed), r.note === "warm" ? "n muted" : "n"),
+          td(pct(r.valve)),
+          td(temp(r.flow_needed)),
+          td(w(r.demand_design)), td(r.flow_design === null && r.demand_design > 0 ? "> 110 °C" : temp(r.flow_design)),
+        )))), "hy_values")));
+      body.push(h("div", { class: "muted small" }, t.hy_columns));
+    }
     for (const [rid, r] of order) {
       if (r.note === "head_warm") {
         body.push(h("div", { class: "st-note warn" }, icon("thermometer-alert"),
@@ -766,7 +798,8 @@ export class SettingsView {
     const hc = this.hass.states[this.panel.desc?.hub?.heating_curve]?.attributes;
     const pts = (a.curve ?? []).filter((p) => p.flow !== null);
     if (pts.length >= 2) {
-      const W = 720, H = 170, L = 34, R = 10, T = 10, B = 24;
+      const W = Math.max(Math.min((this.root?.clientWidth || innerWidth) - (this.compact ? 40 : 330), 1100), 300);
+      const H = 190, L = 34, R = 10, T = 10, B = 24;
       const ctrl = (hc?.points ?? []).filter((p) => p.now !== null);
       const sugg = (hc?.points ?? []).filter((p) => p.suggested !== null && p.suggested !== undefined);
       const served = (a.curve ?? []).filter((p) => p.served !== null && p.served !== undefined);
@@ -795,7 +828,7 @@ export class SettingsView {
         svg += `<circle cx="${X(a.outdoor)}" cy="${Y(a.flow)}" r="5" fill="var(--primary-color)"><title>${t.hy_measured}: ${fmt(a.outdoor, 1)} °C → ${fmt(a.flow, 1)} °C</title></circle>`;
       }
       const chart = h("div", { class: "fc-chart" });
-      chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="${H}">${svg}</svg>`;
+      chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">${svg}</svg>`;
       const legend = [h("span", { class: "fc-key bar" }), t.hy_curve_line];
       if (served.length >= 2) legend.push(h("span", { class: "fc-key dash" }), t.hy_curve_served);
       if (ctrl.length >= 2) legend.push(h("span", { class: "fc-key line" }), t.hc_controller(fmt(hc.current, 1)));
@@ -804,62 +837,66 @@ export class SettingsView {
       body.push(h("h4", { class: "hy-sub" }, t.hy_curve), h("div", { class: "hint" }, t.hy_curve_hint(fmt(a.spread, 0, " K"))), chart,
         h("div", { class: "muted small fc-legend" }, ...legend));
     }
+    // The controller's automatics as cards side by side.
+    const tiles = [];
+    const tile = (title, ...rest) => h("div", { class: "hy-tile" }, h("h4", {}, title), ...rest);
     // Return temperature of the day (core/return_index.py).
     const ri = this.hass.states[this.panel.desc?.hub?.return_index]?.attributes;
     if (ri?.rating) {
       const rcls = { good: "ok", fair: "warn", high: "bad" }[ri.rating] ?? "";
-      body.push(h("h4", { class: "hy-sub" }, t.ri_title),
+      tiles.push(tile(t.ri_title,
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${rcls}` }, `${fmt(ri.return, 1, " °C")} · ${t.ri_rating[ri.rating]}`), h("span", {}, ri.reason)),
         h("div", { class: "muted small" }, t.ri_hint(ri.day, fmt(ri.spread, 1, " K"), fmt(ri.hours, 1, " h"), ri.weighted === "power")),
         ri.today ? h("div", { class: "muted small" }, t.ri_today(fmt(ri.today.return, 1, " °C"), fmt(ri.today.spread, 1, " K"))) : null,
-        (ri.history?.length ?? 0) > 1 ? h("div", { class: "muted small" }, t.ri_history(ri.history.map((d) => `${d.day.slice(5)} ${fmt(d.return, 0, "°")}`).join(" · "))) : null);
+        (ri.history?.length ?? 0) > 1 ? h("div", { class: "muted small" }, t.ri_history(ri.history.map((d) => `${d.day.slice(5)} ${fmt(d.return, 0, "°")}`).join(" · "))) : null));
     }
     if (hc) {
       const cls = hc.suggested !== null && hc.suggested !== undefined ? "warn" : hc.candidate !== null && hc.candidate !== undefined ? "ok" : "";
-      body.push(h("h4", { class: "hy-sub" }, t.hc_title),
+      tiles.push(tile(t.hc_title,
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${cls}` }, hc.current === null || hc.current === undefined ? "–" : fmt(hc.current, 1)),
           h("span", {}, hc.reason)),
-        h("div", { class: "muted small" }, hc.automatic ? t.hc_auto_on : t.hc_auto_off));
+        h("div", { class: "muted small" }, hc.automatic ? t.hc_auto_on : t.hc_auto_off)));
       const sh = hc.shift;
       if (sh) {
         const dcls = sh.direction > 0 ? "bad" : sh.direction < 0 ? "warn" : "ok";
-        body.push(h("h4", { class: "hy-sub" }, t.cs_title),
+        tiles.push(tile(t.cs_title,
           h("div", { class: "hy-verdict" }, h("span", { class: `pill ${dcls}` },
             sh.current === null || sh.current === undefined ? "–" : `${fmt(sh.current, 1, " °C")}${sh.shift ? ` (${sh.shift > 0 ? "+" : ""}${fmt(sh.shift, 1)} K)` : ""}`),
           h("span", {}, sh.reason)),
           h("div", { class: "muted small" }, sh.automatic ? t.cs_auto_on : t.cs_auto_off),
           sh.rooms?.length ? h("div", { class: "muted small" }, t.cs_rooms(sh.rooms.join(", "))) : null,
-          sh.left_out?.length ? h("div", { class: "muted small" }, t.cs_left_out(sh.left_out.join(", "))) : null);
+          sh.left_out?.length ? h("div", { class: "muted small" }, t.cs_left_out(sh.left_out.join(", "))) : null));
       }
       const as = hc.assist;
       if (as) {
         const acls = as.offset < 0 ? "warn" : "ok";
-        body.push(h("h4", { class: "hy-sub" }, t.as_title),
+        tiles.push(tile(t.as_title,
           h("div", { class: "hy-verdict" }, h("span", { class: `pill ${acls}` },
             as.offset < 0 ? t.as_offset(fmt(as.offset, 1), fmt(as.flow_offset, 1)) : t.as_none),
           h("span", {}, as.reason)),
-          h("div", { class: "muted small" }, t.as_hint(fmt(as.help, 0, " W"), as.excess === null || as.excess === undefined ? "–" : fmt(as.excess, 1, " K"), fmt(as.limit, 1, " K"), as.automatic)));
+          h("div", { class: "muted small" }, t.as_hint(fmt(as.help, 0, " W"), as.excess === null || as.excess === undefined ? "–" : fmt(as.excess, 1, " K"), fmt(as.limit, 1, " K"), as.automatic))));
       }
       const bs = hc.base;
       if (bs?.owned) {
-        body.push(h("h4", { class: "hy-sub" }, t.bs_title),
+        tiles.push(tile(t.bs_title,
           h("div", { class: "hy-verdict" }, h("span", { class: "pill ok" }, fmt(bs.comfort, 1, " °C")),
             h("span", {}, t.bs_line(fmt(bs.shift, 1, " K"), fmt(bs.split, 1, " K"), fmt(bs.written, 1, " °C")))),
           bs.setback === null || bs.setback === undefined ? null
             : h("div", { class: "muted small" }, t.bs_setback(fmt(bs.setback, 1, " °C"), fmt(bs.setback_written, 1, " °C"))),
-          h("div", { class: "muted small" }, t.bs_hint));
+          h("div", { class: "muted small" }, t.bs_hint)));
       }
       const scls = hc.summer === true ? "warn" : hc.summer === false ? "bad" : "";
-      body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
+      tiles.push(tile(t.hc_summer_title,
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),
-        h("div", { class: "muted small" }, t.hc_summer_hint(fmt(hc.summer_limit, 1, " °C"), hc.outdoor_slow === null || hc.outdoor_slow === undefined ? "–" : fmt(hc.outdoor_slow, 1, " °C"), hc.summer_automatic)));
+        h("div", { class: "muted small" }, t.hc_summer_hint(fmt(hc.summer_limit, 1, " °C"), hc.outdoor_slow === null || hc.outdoor_slow === undefined ? "–" : fmt(hc.outdoor_slow, 1, " °C"), hc.summer_automatic))));
       const sa = hc.coast;
       if (sa) {
-        body.push(h("h4", { class: "hy-sub" }, t.sa_title),
+        tiles.push(tile(t.sa_title,
           h("div", { class: "hy-verdict" }, h("span", { class: `pill ${sa.coast ? "warn" : "ok"}` }, t.sa_state(sa.coast, sa.active)), h("span", {}, sa.reason)),
-          h("div", { class: "muted small" }, t.sa_hint(fmt(sa.lead, 1, " h"), sa.preset, sa.automatic)));
+          h("div", { class: "muted small" }, t.sa_hint(fmt(sa.lead, 1, " h"), sa.preset, sa.automatic))));
       }
     }
+    if (tiles.length) body.push(h("div", { class: "hy-tiles" }, tiles));
     return this.card("water-thermometer", t.hy_title, body);
   }
 

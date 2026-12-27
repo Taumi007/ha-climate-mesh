@@ -8,7 +8,7 @@ import { h, icon, svg } from "./util.js";
 const LANE = 28;
 const GAP = 12;
 const NODE_H = 58;
-const BUS = 26; // vertical room for the lines between rows
+const BUS = 44; // vertical room for the lines between rows
 const LABEL_H = 26;
 
 function columns(width) {
@@ -97,7 +97,24 @@ function pathLength(d) {
 // Warm or cold air on its way: dots following the connection lines, from the
 // running split into the rooms it reaches. Timed from the clock, so a redraw
 // does not restart them.
-function flowDots(flows, links) {
+// Several splits can send air along one connection, even in opposite
+// directions: one stream per connection, in the net direction.
+export function netFlows(flows) {
+  const by = new Map();
+  for (const f of flows) {
+    const [a, b] = f.from < f.to ? [f.from, f.to] : [f.to, f.from];
+    const key = `${a}|${b}|${f.mode}`;
+    const e = by.get(key) ?? { a, b, mode: f.mode, net: 0 };
+    e.net += f.from === a ? f.share : -f.share;
+    by.set(key, e);
+  }
+  return [...by.values()].filter((e) => Math.abs(e.net) >= 0.05).map((e) => ({
+    from: e.net > 0 ? e.a : e.b, to: e.net > 0 ? e.b : e.a, mode: e.mode, share: Math.min(1, Math.abs(e.net)),
+  }));
+}
+
+function flowDots(rawFlows, links) {
+  const flows = netFlows(rawFlows);
   const out = [];
   const now = performance.now();
   for (const f of flows) {
@@ -122,6 +139,133 @@ function flowDots(flows, links) {
     }
   }
   return out.length ? h("div", { class: "flows" }, out) : null;
+}
+
+// ── Rooms one below the other (a tree per floor) ─────────────────────────
+// Each floor starts with its hallway; the rooms joined to it follow below,
+// a step in, the line leaving the hallway at its bottom left and entering
+// each room from the left; rooms behind those a further step in. The stairs
+// enter each hallway from above and run down a lane on the far left from
+// floor to floor (side by side on wide screens: a line along the top).
+const T_GAP = 10;
+const T_IND = 30;
+const T_TR = 16; // the trunk, from the left edge of the parent
+const T_LANE = 14;
+const T_TOP = 22; // floor label
+
+export function layoutTree(desc, width) {
+  const conns = desc.connections || [];
+  const floorOf = Object.fromEntries(desc.rooms.map((r) => [r.id, r.floor ?? "_none"]));
+  const groups = [...desc.floors.map((f) => ({ id: f.id, name: f.name })), { id: "_none", name: null }]
+    .filter((g) => desc.rooms.some((r) => (r.floor ?? "_none") === g.id));
+  const colGap = 22;
+  const sideBySide = groups.length > 1 && (width - T_LANE - colGap * (groups.length - 1)) / groups.length >= 230;
+  const colW = sideBySide
+    ? Math.min(320, (width - T_LANE - colGap * (groups.length - 1)) / groups.length)
+    : Math.min(560, width - T_LANE - 8);
+  const pos = {};
+  const labels = [];
+  const tree = []; // [parent, child] links drawn as tree branches
+  let y = sideBySide ? 34 : 0;
+  let maxY = 0;
+  groups.forEach((g, gi) => {
+    const x0 = T_LANE + (sideBySide ? gi * (colW + colGap) : 0);
+    if (!sideBySide) y += gi ? 18 : 0;
+    let cy = sideBySide ? 34 : y;
+    labels.push({ x: x0, y: cy, w: colW, name: g.name });
+    cy += T_TOP + 10;
+    const rooms = desc.rooms.filter((r) => (r.floor ?? "_none") === g.id);
+    const local = conns.filter((c) => floorOf[c.a] === g.id && floorOf[c.b] === g.id);
+    const deg = (id) => local.filter((c) => c.a === id || c.b === id).length;
+    const hub = rooms.reduce((best, r) => (!best || deg(r.id) > deg(best.id) ? r : best), null);
+    const name = (id) => rooms.find((r) => r.id === id)?.name ?? "";
+    const seen = new Set();
+    const place = (id, depth) => {
+      seen.add(id);
+      const ind = Math.min(depth, 3) * T_IND;
+      pos[id] = { x: x0 + ind, y: cy, w: colW - ind, hub: depth === 0, depth };
+      cy += NODE_H + T_GAP;
+      const kids = local.filter((c) => c.a === id || c.b === id).map((c) => (c.a === id ? c.b : c.a))
+        .filter((k) => !seen.has(k)).sort((a, b) => name(a).localeCompare(name(b)));
+      kids.forEach((k) => seen.add(k));
+      for (const k of kids) {
+        tree.push([id, k]);
+        place(k, depth + 1);
+      }
+    };
+    if (hub) place(hub.id, 0);
+    for (const r of rooms.slice().sort((a, b) => a.name.localeCompare(b.name))) if (!seen.has(r.id)) place(r.id, 1);
+    maxY = Math.max(maxY, cy);
+    if (!sideBySide) y = cy;
+  });
+  const treeKeys = new Set(tree.map(([a, b]) => `${a}|${b}`));
+  return { pos, labels, tree: treeKeys, width: Math.max(width, sideBySide ? T_LANE + groups.length * (colW + colGap) : T_LANE + colW + 8), height: maxY + 6, sideBySide };
+}
+
+function treePath(lay, c, floorOf, k) {
+  const a = lay.pos[c.a];
+  const b = lay.pos[c.b];
+  const [p, q, start] = lay.tree.has(`${c.a}|${c.b}`) ? [a, b, c.a] : lay.tree.has(`${c.b}|${c.a}`) ? [b, a, c.b] : [null, null, null];
+  if (p) return { d: `M${p.x + T_TR},${p.y + NODE_H} V${q.y + NODE_H / 2} H${q.x}`, start };
+  if (floorOf[c.a] !== floorOf[c.b]) {
+    // Stairs: into each end from above, along the lane on the left (stacked)
+    // or along the top (side by side).
+    const [u, v, s] = a.y <= b.y || lay.sideBySide ? [a, b, c.a] : [b, a, c.b];
+    const ux = u.x + T_TR;
+    const vx = v.x + T_TR;
+    if (lay.sideBySide) {
+      const top = 6 + (k % 3) * 5;
+      return { d: `M${ux},${u.y} V${top} H${vx} V${v.y}`, start: s };
+    }
+    const lane = 4 + (k % 3) * 4;
+    return { d: `M${ux},${u.y} V${u.y - 12} H${lane} V${v.y - 12} H${vx} V${v.y}`, start: s };
+  }
+  // Same floor, not a branch of the tree (a second way round): along the right.
+  const [u, v, s] = a.y <= b.y ? [a, b, c.a] : [b, a, c.b];
+  const rx = Math.max(u.x + u.w, v.x + v.w) + 6 + (k % 3) * 4;
+  return { d: `M${u.x + u.w},${u.y + NODE_H / 2} H${rx} V${v.y + NODE_H / 2} H${v.x + v.w}`, start: s };
+}
+
+function netNode(panel, r, p) {
+  const { hass, fmt } = panel;
+  const info = roomInfo(hass, r);
+  const act = info.action === "heating" ? "heating" : info.action === "cooling" ? "cooling" : "";
+  return h("button", {
+    class: `node ${act} ${info.draught ? "draught" : ""} ${panel.selected === r.id ? "selected" : ""}`,
+    style: { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${NODE_H}px` },
+    onclick: () => panel.select(r.id),
+  },
+    h("span", { class: "nname" }, r.name),
+    h("span", { class: "nval" },
+      h("span", { class: info.feel }, fmt(info.temp, 1, "°")),
+      act ? icon(act === "heating" ? "fire" : "snowflake") : null,
+      info.window ? icon("window-open-variant") : null,
+      info.served ? icon("transit-connection-variant") : null,
+      Math.abs(info.supply ?? 0) >= 10 ? h("span", { class: "npw" }, powerText(fmt, info.supply)) : null));
+}
+
+export function renderTree(panel, width) {
+  const { desc, hass, t } = panel;
+  const lay = layoutTree(desc, width);
+  const floorOf = Object.fromEntries(desc.rooms.map((r) => [r.id, r.floor ?? "_none"]));
+  const paths = { open: [], closed: [] };
+  const links = new Map();
+  let k = 0;
+  for (const c of desc.connections || []) {
+    if (!lay.pos[c.a] || !lay.pos[c.b]) continue;
+    const { d, start } = treePath(lay, c, floorOf, floorOf[c.a] !== floorOf[c.b] ? k++ : k);
+    const open = edgeOpen(hass, c);
+    links.set(`${c.a}|${c.b}`, { d, start });
+    paths[open ? "open" : "closed"].push(svg("path", { d, class: open ? "open" : "closed" }));
+  }
+  const nodes = desc.rooms.filter((r) => lay.pos[r.id]).map((r) => netNode(panel, r, lay.pos[r.id]));
+  const labels = lay.labels.map((l) => h("div", { class: "flabel tl", style: { top: `${l.y}px`, left: `${l.x}px`, width: `${l.w}px` } }, l.name ?? t.no_floor));
+  const flows = panel.flowOn ? hass.states[desc.hub?.room_network]?.attributes?.flows ?? [] : [];
+  return h("div", { class: "net tree", style: { width: `${lay.width}px`, height: `${lay.height}px` } },
+    svg("svg", { width: lay.width, height: lay.height }, ...paths.closed, ...paths.open),
+    flows.length ? flowDots(flows, links) : null,
+    labels,
+    nodes);
 }
 
 export function renderNet(panel, width) {

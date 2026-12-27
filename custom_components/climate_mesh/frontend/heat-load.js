@@ -1,7 +1,7 @@
 // Heat-load editor (desktop only): house constructions and every room's
 // envelope, calculated by core/heat_load.py through
 // `climate_mesh/heat_load/*`. Saved in .storage, no reload.
-import { h, icon } from "./util.js";
+import { h, icon, sortable } from "./util.js";
 import { drawFloor, glazed, planRooms, roomArea, SIDE_KEYS } from "./plan.js";
 import { PlanEditor } from "./plan-editor.js";
 
@@ -436,8 +436,8 @@ export class HeatLoadView {
   overview() {
     const t = this.t;
     const s = this.s;
+    if (!s.cfg) return null; // the room configuration is still loading
     const res = this.data.results;
-    const byFloor = localStorage.getItem("climate_mesh_hl_group") !== "0";
     this.refreshAverage();
     this.refreshShare();
     const shared = this._share?.rooms ?? {};
@@ -511,19 +511,8 @@ export class HeatLoadView {
     const roomRow = (l) => h("tr", { class: "click", onclick: () => s.go("rooms", { kind: "room", id: l.r.id, tab: "heat" }) },
       h("td", {}, l.r.name), ...cells(l));
     const all = s.cfg.rooms.slice().sort((a, b) => a.name.localeCompare(b.name)).map(line);
-    const body = [];
-    if (byFloor) {
-      const areaFloor = new Map(s.areas.map((a) => [a.area_id, a.floor_id]));
-      const groups = [...s.floors.map((f) => ({ id: f.floor_id, name: f.name })), { id: null, name: t.no_floor }];
-      const multi = groups.filter((g) => all.some((l) => (areaFloor.get(l.r.data.area) ?? null) === g.id)).length > 1;
-      for (const g of groups) {
-        const ls = all.filter((l) => (areaFloor.get(l.r.data.area) ?? null) === g.id);
-        if (!ls.length) continue;
-        body.push(h("tr", { class: "floor" }, h("td", { colspan: 14 }, g.name)));
-        body.push(...ls.map(roomRow));
-        if (multi && ls.length > 1) body.push(sumRow(`${t.hl_subtotal} ${g.name}`, ls, "sub"));
-      }
-    } else body.push(...all.map(roomRow));
+    // One table, sortable by every column (a tap on its head).
+    const body = all.map(roomRow);
     const ins = [...new Set(all.filter((l) => l.x).map((l) => l.x.design.inside))];
     const designIn = ins.length === 1 ? this.fmt(ins[0], 0) : t.hl_design_short;
     const outdoor = this.data.outdoor;
@@ -531,10 +520,8 @@ export class HeatLoadView {
     const th = (main, sub, cls = "") => h("th", { class: `n ${cls}` }, main, sub ? h("span", { class: "thsub" }, sub) : null);
     const group = (label, span, cls, ico) => h("th", { colspan: span, class: `grp ${cls}` }, ico ? icon(ico) : null, label);
     return s.card("table", t.hl_overview, [
-      h("div", { class: "hl-tools" }, h("div", { class: "segment small" },
-        [[true, t.hl_by_floor], [false, t.hl_alpha]].map(([v, l]) => h("button", { class: byFloor === v ? "active" : "",
-          onclick: () => { localStorage.setItem("climate_mesh_hl_group", v ? "1" : "0"); s.rerender(); } }, l)))),
-      h("div", { class: "hl-scroll" }, h("table", { class: "hl-table hl-ov" },
+      h("div", { class: "hint" }, t.sort_hint),
+      h("div", { class: "hl-scroll" }, sortable(h("table", { class: "hl-table hl-ov" },
         h("thead", {},
           h("tr", {}, h("th", { colspan: 2 }),
             group(t.hl_g_load, 3, "calc gs", "calculator-variant-outline"),
@@ -550,7 +537,7 @@ export class HeatLoadView {
             th("W", t.hl_vs_setpoint, "gs"), th("%"),
             th(t.hl_c_calc, "", "gs"), th(t.hl_c_meas), th(t.hl_c_learned), th(t.hl_c_dev))),
         h("tbody", {}, body),
-        h("tfoot", {}, sumRow(t.hl_total, all, "total")))),
+        h("tfoot", {}, sumRow(t.hl_total, all, "total"))), "hl_ov")),
       this.zones(),
       h("div", { class: "hint" }, t.hl_overview_hint),
     ]);

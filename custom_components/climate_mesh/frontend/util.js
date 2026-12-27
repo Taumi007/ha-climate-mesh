@@ -54,3 +54,51 @@ export function fireEvent(node, type, detail = {}) {
 export function moreInfo(node, entityId) {
   if (entityId) fireEvent(node, "hass-more-info", { entityId });
 }
+
+// Sortable tables: a tap on a column head of the last header row sorts the
+// body rows by that column (numbers by value, else text), a second tap the
+// other way. Empty cells stay at the end. The choice is kept per ``key``, so a
+// redraw keeps the order. A cell's ``data-v`` overrides its text.
+const SORTS = new Map();
+
+function cellValue(td) {
+  if (!td) return null;
+  const raw = td.dataset.v ?? td.textContent.trim();
+  if (raw === "" || raw === "–" || raw === "-") return null;
+  const num = Number(raw.replace(/\s/g, "").replace(/[−–]/g, "-").replace(/^±/, "").replace(/[^\d,.+-].*$/, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+  return Number.isFinite(num) && /\d/.test(raw) ? num : raw.toLowerCase();
+}
+
+export function sortable(table, key) {
+  const heads = table.tHead?.rows;
+  const body = table.tBodies[0];
+  if (!heads?.length || !body) return table;
+  const row = heads[heads.length - 1];
+  const apply = () => {
+    const s = SORTS.get(key);
+    [...row.cells].forEach((th, i) => {
+      th.classList.add("sortable");
+      th.classList.toggle("sorted", s?.col === i);
+      th.dataset.dir = s?.col === i ? s.dir : "";
+    });
+    if (!s) return;
+    const rows = [...body.rows];
+    rows.sort((a, b) => {
+      const x = cellValue(a.cells[s.col]);
+      const y = cellValue(b.cells[s.col]);
+      if (x === null || y === null) return (x === null) - (y === null);
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return s.dir === "asc" ? c : -c;
+    });
+    body.append(...rows);
+  };
+  [...row.cells].forEach((th, i) => th.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const s = SORTS.get(key);
+    const text = typeof cellValue(body.rows[0]?.cells[i]) !== "number";
+    SORTS.set(key, { col: i, dir: s?.col === i ? (s.dir === "asc" ? "desc" : "asc") : text ? "asc" : "desc" });
+    apply();
+  }));
+  apply();
+  return table;
+}

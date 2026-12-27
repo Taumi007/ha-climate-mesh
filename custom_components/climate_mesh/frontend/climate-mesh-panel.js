@@ -4,7 +4,7 @@ import { adviceCount, adviceItems, renderAdvice } from "./advice.js";
 import { DataView } from "./data.js";
 import { formatter, powerText, roomInfo } from "./model.js";
 import { FloorPlanView } from "./floorplan.js";
-import { renderNet } from "./net.js";
+import { renderNet, renderTree } from "./net.js";
 import { PresetsView } from "./presets.js";
 import { SchedulesView } from "./schedules.js";
 import { SettingsView } from "./settings.js";
@@ -34,6 +34,7 @@ class ClimateMeshPanel extends HTMLElement {
     this.floorplan = new FloorPlanView(this);
     this.overlay = null; // an editor shown in the sheet instead of a room
     this.flowOn = localStorage.getItem("climate_mesh_flow") === "1";
+    this.netLayout = localStorage.getItem("climate_mesh_net_layout") ?? "tree";
     this.tick = debounce(() => this.update(), 250);
   }
 
@@ -281,7 +282,7 @@ class ClimateMeshPanel extends HTMLElement {
     if (!this.desc.rooms.length) view.append(h("p", { class: "empty" }, this.t.no_rooms));
     else if (this.view === "network") {
       const width = Math.max(280, (this.main.clientWidth || 360) - 32);
-      view.append(this.legend(), renderNet(this, width));
+      view.append(this.legend(), (this.netLayout === "grid" ? renderNet : renderTree)(this, width));
     } else if (this.view === "plans") view.append(...this.plansView());
     else if (this.view === "advice") view.append(h("div", { class: "adv-view" }, ...renderAdvice(this)));
     else view.append(...this.roomsView());
@@ -367,7 +368,13 @@ class ClimateMeshPanel extends HTMLElement {
         this.flowOn = !this.flowOn;
         localStorage.setItem("climate_mesh_flow", this.flowOn ? "1" : "0");
         this.update();
-      } }, icon(this.flowOn ? "checkbox-marked-outline" : "checkbox-blank-outline"), t.flow_toggle));
+      } }, icon(this.flowOn ? "checkbox-marked-outline" : "checkbox-blank-outline"), t.flow_toggle),
+      h("div", { class: "segment small" }, [["tree", "file-tree-outline", t.net_tree], ["grid", "view-grid-outline", t.net_grid]].map(([k, ic, l]) =>
+        h("button", { class: this.netLayout === k ? "active" : "", onclick: () => {
+          this.netLayout = k;
+          localStorage.setItem("climate_mesh_net_layout", k);
+          this.update();
+        } }, icon(ic), l))));
   }
 
   roomsView() {
@@ -416,7 +423,8 @@ class ClimateMeshPanel extends HTMLElement {
   }
 
   // Heat sources, the house's heat loss and the balance (sensor heat_balance).
-  balanceCard() {
+  // ``wide``: three columns, supply | balance with a gauge | loss (Data tab).
+  balanceCard(wide = false) {
     const t = this.t;
     const fmt = this.fmt;
     const ent = this.desc.hub?.heat_balance;
@@ -443,12 +451,30 @@ class ClimateMeshPanel extends HTMLElement {
     if (hp.cooling) rows.push(row("snowflake", t.bl_cooling, w(hp.cooling)));
     if (a.heater?.power !== null && a.heater?.power !== undefined) rows.push(row("heat-wave", t.bl_heater, w(a.heater.power)));
     if (a.fuel?.power !== null && a.fuel?.power !== undefined) rows.push(row("fire", t.bl_fuel, w(a.fuel.power)));
-    rows.push(row("sigma", t.bl_supply, w(a.supply), null, "sum"));
-    rows.push(row("home-thermometer-outline", t.bl_loss, w(a.loss), [a.learned?.length ? t.bl_learned(a.learned.length) : null, a.missing?.length ? t.bl_missing(a.missing.length) : null].filter(Boolean).join(" · ") || null));
+    const supplyRow = row("sigma", t.bl_supply, w(a.supply), null, "sum");
+    const lossRow = row("home-thermometer-outline", t.bl_loss, w(a.loss), [a.learned?.length ? t.bl_learned(a.learned.length) : null, a.missing?.length ? t.bl_missing(a.missing.length) : null].filter(Boolean).join(" · ") || null);
     const net = a.balance;
     const cls = net === null || net === undefined ? "" : Math.abs(net) < (a.loss || 0) * 0.1 ? "ok" : net > 0 ? "plus" : "minus";
     const signed = (v) => (v === null || v === undefined ? "–" : (v > 0 ? "+" : "") + w(v));
-    rows.push(row("scale-balance", t.bl_balance, signed(net), a.averaged_min && a.now ? t.bl_now(signed(a.now.balance)) : null, `sum ${cls}`));
+    const balRow = row("scale-balance", t.bl_balance, signed(net), a.averaged_min && a.now ? t.bl_now(signed(a.now.balance)) : null, `sum ${cls}`);
+    if (wide) {
+      // Gauge from the middle: a surplus leans to the supply (left), a deficit to the loss (right).
+      const scale = Math.max(a.supply || 0, a.loss || 0, Math.abs(net || 0), 1);
+      const part = Math.min(50, (Math.abs(net || 0) / scale) * 50);
+      const gauge = h("div", { class: `bl-gauge ${cls}` }, h("span", { class: "mid" }),
+        h("span", { class: "bar", style: net > 0 ? { right: "50%", width: `${part}%` } : { left: "50%", width: `${part}%` } }));
+      return h("button", { class: "balance wide", onclick: () => moreInfo(this, ent) },
+        h("div", { class: "bl-head" }, `${t.bl_title} · ${t.bl_avg(a.averaged_min ?? 0)}`),
+        h("div", { class: "bl-cols" },
+          h("div", { class: "bl-col" }, h("div", { class: "bl-ctitle" }, t.bl_col_supply), ...rows, supplyRow),
+          h("div", { class: `bl-col bl-mid ${cls}` }, h("div", { class: "bl-ctitle" }, t.bl_balance),
+            h("div", { class: "bl-big" }, signed(net)), gauge,
+            h("div", { class: "bl-ends small" }, h("span", {}, t.bl_col_supply), h("span", {}, t.bl_col_loss)),
+            a.averaged_min && a.now ? h("div", { class: "sub small" }, t.bl_now(signed(a.now.balance))) : null,
+            h("div", { class: "bl-reason" }, t.bl_reason[cls] ?? "")),
+          h("div", { class: "bl-col" }, h("div", { class: "bl-ctitle" }, t.bl_col_loss), lossRow)));
+    }
+    rows.push(supplyRow, lossRow, balRow);
     return h("button", { class: "balance", onclick: () => moreInfo(this, ent) },
       h("div", { class: "bl-head" }, `${t.bl_title} · ${t.bl_avg(a.averaged_min ?? 0)}`),
       ...rows,
