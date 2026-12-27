@@ -53,7 +53,8 @@
               "split_assist_limit": "Split-Hilfe: Vorlauf höchstens senken um",
               "split_assist_lower_hold": "Split-Hilfe: so lange, bevor es runter geht",
               "split_assist_raise_hold": "Split-Hilfe: so lange weg, bevor es rauf geht",
-              "split_assist_cold": "Split-Hilfe: wieder rauf, wenn ein Raum so weit drunter ist"
+              "split_assist_cold": "Split-Hilfe: wieder rauf, wenn ein Raum so weit drunter ist",
+              "circuit_name": "Name des ersten Heizkreises"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -73,7 +74,8 @@
               "split_assist_limit": "In K Vorlauf. Vorgabe 5 K.",
               "split_assist_lower_hold": "Vorgabe 45 min; danach höchstens alle 30 min ein Schritt.",
               "split_assist_raise_hold": "Vorgabe 20 min; danach alle 10 min ein Schritt.",
-              "split_assist_cold": "Ein Raum so viele K unter seinem Sollwert stoppt das Senken und stellt wieder höher (Vorgabe 0,5 K)."
+              "split_assist_cold": "Ein Raum so viele K unter seinem Sollwert stoppt das Senken und stellt wieder höher (Vorgabe 0,5 K).",
+              "circuit_name": "Wird angezeigt, wenn das Haus mehrere Heizkreise hat, z. B. Heizkörper."
             }
           },
           "central_heat_pump": {
@@ -259,7 +261,8 @@
               "hot_water_active": "Warmwasserbereitung läuft",
               "hot_water_temperature": "Warmwassertemperatur",
               "hot_water_setpoint": "Warmwasser-Sollwert",
-              "circuits": "Weitere Heizkreise"
+              "circuits": "Weitere Heizkreise",
+              "circuit_name": "Name des ersten Heizkreises"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -285,7 +288,8 @@
               "hot_water_active": "Ein, solange die Station Warmwasser bereitet. Die Wärme am Zähler ist dann keine Raumwärme: Bilanz, Hydraulik und Abgleich warten so lange.",
               "hot_water_temperature": "Wird auf der Fernwärme-Seite angezeigt.",
               "hot_water_setpoint": "Wird auf der Fernwärme-Seite angezeigt; ClimateMesh ändert ihn nicht.",
-              "circuits": "Wird im ClimateMesh-Panel eingerichtet (Energie und Anlagen → Fernwärme)."
+              "circuits": "Wird im ClimateMesh-Panel eingerichtet (Energie und Anlagen → Fernwärme).",
+              "circuit_name": "Wird angezeigt, wenn das Haus mehrere Heizkreise hat, z. B. Heizkörper."
             }
           },
           "central_heat_pump": {
@@ -485,7 +489,8 @@
                 "type": "Heizkörpertyp",
                 "height": "Bauhöhe",
                 "length": "Baulänge",
-                "wireless_thermostat": "Funk-Raumthermostat"
+                "wireless_thermostat": "Funk-Raumthermostat",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
@@ -496,7 +501,8 @@
                 "type": "Nur für die Übersicht; der Heizkörper-Assistent trägt ihn ein.",
                 "height": "Bauhöhe in mm (nur für die Übersicht).",
                 "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht).",
-                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums."
+                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "electric_heater": {
@@ -556,7 +562,8 @@
                 "pwm_period": "PWM-Periode",
                 "min_cycle": "Kürzeste Ein-/Auszeit",
                 "kp": "Regelverstärkung",
-                "integral_time": "Nachstellzeit"
+                "integral_time": "Nachstellzeit",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "surface": "Fläche, in der die Rohre liegen, m².",
@@ -572,7 +579,8 @@
                 "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
                 "min_cycle": "Standard 5 min.",
                 "kp": "Ventilanteil je Kelvin unter dem Sollwert. Standard 0,25 (25 % je K).",
-                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen."
+                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "ceiling_heating": {
@@ -590,7 +598,8 @@
                 "pwm_period": "PWM-Periode",
                 "min_cycle": "Kürzeste Ein-/Auszeit",
                 "kp": "Regelverstärkung",
-                "integral_time": "Nachstellzeit"
+                "integral_time": "Nachstellzeit",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "surface": "Fläche, in der die Rohre liegen, m².",
@@ -604,7 +613,8 @@
                 "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
                 "min_cycle": "Standard 5 min.",
                 "kp": "Ventilanteil je Kelvin unter dem Sollwert. Standard 0,25 (25 % je K).",
-                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen."
+                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "air": {
@@ -741,7 +751,8 @@
                 "type": "Heizkörpertyp",
                 "height": "Bauhöhe",
                 "length": "Baulänge",
-                "wireless_thermostat": "Funk-Raumthermostat"
+                "wireless_thermostat": "Funk-Raumthermostat",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "valve": "Sensor mit der Ventilöffnung in % (Tado: „Heizleistung“). Bei einem Handventil leer lassen: die Öffnung stellst du dann an der Entität „Heizkörperventil (von Hand)“ des Raums oder in der ClimateMesh-Oberfläche ein.",
@@ -752,7 +763,8 @@
                 "type": "Nur für die Übersicht; der Heizkörper-Assistent trägt ihn ein.",
                 "height": "Bauhöhe in mm (nur für die Übersicht).",
                 "length": "Baulänge in mm, beim Badheizkörper die Breite (nur für die Übersicht).",
-                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums."
+                "wireless_thermostat": "Regelt das Ventil auf ein Funk-Raumthermostat (tado Smart Thermostat an der Wand)? Dann wird der gelernte Offset nicht in die Offset-Einstellung des Ventils übertragen. Automatisch: erkannt an den tado-Geräten im Bereich des Raums.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "electric_heater": {
@@ -812,7 +824,8 @@
                 "pwm_period": "PWM-Periode",
                 "min_cycle": "Kürzeste Ein-/Auszeit",
                 "kp": "Regelverstärkung",
-                "integral_time": "Nachstellzeit"
+                "integral_time": "Nachstellzeit",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "surface": "Fläche, in der die Rohre liegen, m².",
@@ -828,7 +841,8 @@
                 "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
                 "min_cycle": "Standard 5 min.",
                 "kp": "Ventilanteil je Kelvin unter dem Sollwert. Standard 0,25 (25 % je K).",
-                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen."
+                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "ceiling_heating": {
@@ -846,7 +860,8 @@
                 "pwm_period": "PWM-Periode",
                 "min_cycle": "Kürzeste Ein-/Auszeit",
                 "kp": "Regelverstärkung",
-                "integral_time": "Nachstellzeit"
+                "integral_time": "Nachstellzeit",
+                "heating_circuit": "Heizkreis"
               },
               "data_description": {
                 "surface": "Fläche, in der die Rohre liegen, m².",
@@ -860,7 +875,8 @@
                 "pwm_period": "Standard 30 min; thermische Stellantriebe brauchen einige Minuten zum Öffnen.",
                 "min_cycle": "Standard 5 min.",
                 "kp": "Ventilanteil je Kelvin unter dem Sollwert. Standard 0,25 (25 % je K).",
-                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen."
+                "integral_time": "Wie schnell eine bleibende Abweichung ausgeglichen wird. Standard 6 h; kürzer reagiert schneller, kann aber überschwingen.",
+                "heating_circuit": "Der Heizkreis der Fernwärme, an dem das hängt (ohne Wahl der erste)."
               }
             },
             "air": {
@@ -1175,6 +1191,12 @@
       },
       "pipe_heat": {
         "name": "Wärme der Heizungsrohre"
+      },
+      "heating_curve_circuit": {
+        "name": "Passende Heizkurve {circuit}"
+      },
+      "required_flow_temperature_circuit": {
+        "name": "Nötige Vorlauftemperatur {circuit}"
       }
     },
     "select": {
@@ -1201,6 +1223,12 @@
       },
       "base_setback": {
         "name": "Basis-Absenktemperatur (Fernwärme)"
+      },
+      "base_comfort_circuit": {
+        "name": "Basis-Komforttemperatur {circuit}"
+      },
+      "base_setback_circuit": {
+        "name": "Basis-Absenktemperatur {circuit}"
       }
     },
     "switch": {

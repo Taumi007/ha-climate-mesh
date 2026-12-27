@@ -106,8 +106,23 @@ _CONDITIONAL = {
 
 def _remove_dropped_entities(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> None:
     registry = er.async_get(hass)
-    rooms = entry.runtime_data.rooms
+    hub = entry.runtime_data
+    rooms = hub.rooms
+    # Entities of a heating circuit that was removed (core/circuits.py).
+    circuit_keys = (
+        "heating_curve_",
+        "required_flow_temperature_",
+        "base_comfort_",
+        "base_setback_",
+    )
+    prefix = f"{entry.entry_id}_"
     for ent in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if ent.unique_id.startswith(prefix):
+            key = ent.unique_id[len(prefix) :]
+            for start in circuit_keys:
+                if key.startswith(start) and key[len(start) :] not in hub.circuit_ids:
+                    registry.async_remove(ent.entity_id)
+            continue
         sub_id, _, key = ent.unique_id.partition("_")
         room = rooms.get(sub_id)
         keep = _CONDITIONAL.get(key)

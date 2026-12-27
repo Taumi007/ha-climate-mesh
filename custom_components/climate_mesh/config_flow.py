@@ -236,6 +236,7 @@ from .const import (
     WIRELESS_AUTO,
     WIRELESS_CHOICES,
 )
+from .core import circuits as cm
 from .core import floor_heating as fh
 from .core import heater_pid, presence
 from .core import split_assist as sa
@@ -405,6 +406,7 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         vol.Optional(
                             CONF_DH_BASE_CONTROL, default=dh.get(CONF_DH_BASE_CONTROL, False)
                         ): selector.BooleanSelector(),
+                        _opt(cm.NAME, dh): selector.TextSelector(),
                         # Further heating circuits: the same keys as above per circuit.
                         vol.Optional(
                             CONF_DH_CIRCUITS, default=dh.get(CONF_DH_CIRCUITS, [])
@@ -680,6 +682,7 @@ def _surface_schema(floor: Mapping[str, Any], kind: str) -> vol.Schema:
             ),
             _opt(CONF_FLOOR_FLOW, floor): _sensor("temperature"),
             _opt(CONF_FLOOR_RETURN, floor): _sensor("temperature"),
+            _opt(cm.FIELD, floor): selector.TextSelector(),
             vol.Optional(
                 CONF_FLOOR_COOLING, default=floor.get(CONF_FLOOR_COOLING, False)
             ): selector.BooleanSelector(),
@@ -778,6 +781,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_RAD_CLIMATE, rad): _entity("climate"),
                 _opt(CONF_RAD_VALVE, rad): _sensor(),
                 _opt(CONF_RAD_OFFSET, rad): _entity("number"),
+                _opt(cm.FIELD, rad): selector.TextSelector(),
                 vol.Optional(
                     CONF_RAD_WIRELESS, default=rad.get(CONF_RAD_WIRELESS, WIRELESS_AUTO)
                 ): _choice(WIRELESS_CHOICES, CONF_RAD_WIRELESS),

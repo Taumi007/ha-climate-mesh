@@ -680,13 +680,14 @@ async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
         "b": {"valve": 30, "temperature": 21.2, "setpoint": 21.0, "note": None},
         "c": {"valve": 100, "temperature": 18.0, "setpoint": 21.0, "undersized": True},
     }
-    hub.snapshot.hydraulics = {"rooms": rooms}
+    hub.circuits[0].hydraulics = {"rooms": rooms}
+    hub.circuits[0].heat_curve = {}
     state = hub.learning.house["heat_curve"]
     now = dt_util.utcnow().timestamp()
     attrs = hass.states.get("climate.ecl").attributes
-    out = hub._shift_pass(state, attrs, now, "scheduled")
+    out = hub._shift_pass(hub.circuits[0], state, attrs, now, "scheduled")
     assert out["direction"] == -1 and not calls
-    out = hub._shift_pass(state, attrs, now + 3 * 3600, "scheduled")
+    out = hub._shift_pass(hub.circuits[0], state, attrs, now + 3 * 3600, "scheduled")
     await hass.async_block_till_done()
     assert [c.data for c in calls] == [{"entity_id": "number.ecl_comfort", "value": 21.5}]
     assert out["left_out"] == ["c"]
@@ -695,7 +696,7 @@ async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
     rid, room = next(iter(hub.rooms.items()))
     room.snapshot.radiator_valve_by_hand = True
     rooms[rid] = {"valve": 100, "temperature": 18.0, "setpoint": 21.0, "note": None}
-    out = hub._shift_pass(state, attrs, now + 4 * 3600, "scheduled")
+    out = hub._shift_pass(hub.circuits[0], state, attrs, now + 4 * 3600, "scheduled")
     assert out["direction"] != 1 and room.name not in out["rooms"]
 
 
@@ -964,3 +965,56 @@ async def test_shadow_decisions_are_logged_with_their_reason(
     msg = await client.receive_json()
     assert msg["success"] and msg["result"]["entries"][0]["id"] == e["id"]
     assert msg["result"]["facets"]["areas"] == ["radiator"]
+
+
+async def test_heating_circuits(hass: HomeAssistant) -> None:
+    """A second circuit with its own water, controller and curve (core/circuits.py)."""
+    from homeassistant.helpers import entity_registry as er
+
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    hass.states.async_set("climate.ecl_floor", "heat", {**ECL, "heat_curve": 0.4})
+    hass.states.async_set("sensor.floor_flow", "31.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.floor_return", "27.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("binary_sensor.floor_pump", "on", {})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.ecl",
+            "circuit_name": "Radiators",
+            "circuits": [
+                {
+                    "id": "floor",
+                    "name": "Floor",
+                    "heating_controller": "climate.ecl_floor",
+                    "heating_circuit_flow_temperature": "sensor.floor_flow",
+                    "heating_circuit_return_temperature": "sensor.floor_return",
+                    "heating_circuit_pump": "binary_sensor.floor_pump",
+                }
+            ],
+        },
+        radiator={**BEDROOM["radiator"], "heating_circuit": "floor"},
+    )
+    hub = entry.runtime_data
+    for _ in range(3):
+        hub.async_evaluate()
+    await hass.async_block_till_done()
+    main, floor = hub.circuits
+    assert (main.name, floor.name, floor.tag) == ("Radiators", "Floor", "Floor: ")
+    assert (floor.flow, floor.ret, floor.pump_on) == (31.0, 27.0, True)
+    room = next(iter(hub.rooms.values()))
+    assert room.radiator_circuit == "floor"
+    rs = room.snapshot
+    assert rs.radiator_method == "en442"
+    assert rs.radiator_power == room.radiator.output(rs.radiator_valve, 31.0, 27.0, rs.temperature)
+    # The radiator is on the floor circuit's water, so only that circuit checks it.
+    assert floor.hydraulics is not None and floor.hydraulics["missing"] in ([], [room.room_id])
+    assert main.hydraulics is None and hub.snapshot.hydraulics is None
+    assert floor.heat_curve["current"] == 0.4 and main.heat_curve["current"] == 0.8
+    assert hub.served(floor) == {room.room_id} and hub.served(main) == set()
+    # Each circuit learns its own curve.
+    assert "heat_curve#floor" in hub.learning.house
+    reg = er.async_get(hass)
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(reg, entry.entry_id)}
+    assert f"{entry.entry_id}_heating_curve_floor" in ids
+    assert f"{entry.entry_id}_required_flow_temperature_floor" in ids

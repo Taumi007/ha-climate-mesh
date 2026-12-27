@@ -27,7 +27,7 @@ export class DataView extends SettingsView {
   }
 
   get cats() {
-    const hydraulics = !!this.panel.desc?.hub?.required_flow_temperature;
+    const hydraulics = Object.keys(this.panel.desc?.hub ?? {}).some((k) => k.startsWith("required_flow_temperature"));
     return DATA_CATS.filter((c) => !c.hydraulics || hydraulics);
   }
 
@@ -57,8 +57,10 @@ export class DataView extends SettingsView {
     if (this.root?.contains(this.root.getRootNode().activeElement)) return false;
     if (this.cat === "learning") return this.hl.liveChanged();
     if (this.cat === "hydraulics") {
-      const ent = this.panel.desc?.hub?.required_flow_temperature;
-      const st = this.hass.states[ent];
+      const hub = this.panel.desc?.hub ?? {};
+      const keys = Object.keys(hub).filter((k) => k.startsWith("required_flow_temperature"));
+      const want = `required_flow_temperature${this.hyCircuit && this.hyCircuit !== "main" ? `_${this.hyCircuit}` : ""}`;
+      const st = this.hass.states[hub[keys.includes(want) ? want : keys[0]]];
       const key = st ? st.last_updated : null;
       const changed = this._hyKey !== undefined && key !== this._hyKey;
       this._hyKey = key;

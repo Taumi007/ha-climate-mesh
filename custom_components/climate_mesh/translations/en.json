@@ -53,7 +53,8 @@
               "split_assist_limit": "Split help: lower the flow by at most",
               "split_assist_lower_hold": "Split help: lasting before a step down",
               "split_assist_raise_hold": "Split help: missing before a step up",
-              "split_assist_cold": "Split help: back up when a room is this far below"
+              "split_assist_cold": "Split help: back up when a room is this far below",
+              "circuit_name": "Name of the first circuit"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -73,7 +74,8 @@
               "split_assist_limit": "In K of flow. Default 5 K.",
               "split_assist_lower_hold": "Default 45 min; then at most one step every 30 min.",
               "split_assist_raise_hold": "Default 20 min; then one step every 10 min.",
-              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K)."
+              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K).",
+              "circuit_name": "Shown when the house has several circuits, e.g. Radiators."
             }
           },
           "central_heat_pump": {
@@ -259,7 +261,8 @@
               "hot_water_active": "Warm water charging",
               "hot_water_temperature": "Warm water temperature",
               "hot_water_setpoint": "Warm water setpoint",
-              "circuits": "Further heating circuits"
+              "circuits": "Further heating circuits",
+              "circuit_name": "Name of the first circuit"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -285,7 +288,8 @@
               "hot_water_active": "On while the substation heats warm water. The meter's heat then is no room heat: balance, hydraulics and calibration wait.",
               "hot_water_temperature": "Shown on the district heating page.",
               "hot_water_setpoint": "Shown on the district heating page; ClimateMesh does not change it.",
-              "circuits": "Set up in the ClimateMesh panel (Energy and systems → District heating)."
+              "circuits": "Set up in the ClimateMesh panel (Energy and systems → District heating).",
+              "circuit_name": "Shown when the house has several circuits, e.g. Radiators."
             }
           },
           "central_heat_pump": {
@@ -485,7 +489,8 @@
                 "type": "Radiator type",
                 "height": "Height",
                 "length": "Length",
-                "wireless_thermostat": "Wireless room thermostat"
+                "wireless_thermostat": "Wireless room thermostat",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
@@ -496,7 +501,8 @@
                 "type": "Only for the overview; the radiator assistant fills it in.",
                 "height": "Overall height in mm (only for the overview).",
                 "length": "Overall length in mm, width for a towel radiator (only for the overview).",
-                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area."
+                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "electric_heater": {
@@ -556,7 +562,8 @@
                 "pwm_period": "PWM period",
                 "min_cycle": "Shortest on/off time",
                 "kp": "Control gain",
-                "integral_time": "Integral time"
+                "integral_time": "Integral time",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -572,7 +579,8 @@
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
                 "min_cycle": "Default 5 min.",
                 "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
-                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "ceiling_heating": {
@@ -590,7 +598,8 @@
                 "pwm_period": "PWM period",
                 "min_cycle": "Shortest on/off time",
                 "kp": "Control gain",
-                "integral_time": "Integral time"
+                "integral_time": "Integral time",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -604,7 +613,8 @@
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
                 "min_cycle": "Default 5 min.",
                 "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
-                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "air": {
@@ -741,7 +751,8 @@
                 "type": "Radiator type",
                 "height": "Height",
                 "length": "Length",
-                "wireless_thermostat": "Wireless room thermostat"
+                "wireless_thermostat": "Wireless room thermostat",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "valve": "Sensor with the valve opening in % (Tado: \"heating power\"). Leave empty for a hand-operated valve: its opening is then set on the room's \"Radiator valve (set by hand)\" entity or in the ClimateMesh panel.",
@@ -752,7 +763,8 @@
                 "type": "Only for the overview; the radiator assistant fills it in.",
                 "height": "Overall height in mm (only for the overview).",
                 "length": "Overall length in mm, width for a towel radiator (only for the overview).",
-                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area."
+                "wireless_thermostat": "Does the valve regulate on a wireless room thermostat (tado Smart Thermostat on the wall)? Then the learned offset is not moved into the valve's offset setting. Automatic: found from the tado devices in the room's area.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "electric_heater": {
@@ -812,7 +824,8 @@
                 "pwm_period": "PWM period",
                 "min_cycle": "Shortest on/off time",
                 "kp": "Control gain",
-                "integral_time": "Integral time"
+                "integral_time": "Integral time",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -828,7 +841,8 @@
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
                 "min_cycle": "Default 5 min.",
                 "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
-                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "ceiling_heating": {
@@ -846,7 +860,8 @@
                 "pwm_period": "PWM period",
                 "min_cycle": "Shortest on/off time",
                 "kp": "Control gain",
-                "integral_time": "Integral time"
+                "integral_time": "Integral time",
+                "heating_circuit": "Heating circuit"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -860,7 +875,8 @@
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
                 "min_cycle": "Default 5 min.",
                 "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
-                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot.",
+                "heating_circuit": "The district heating circuit this is on (the first one if none is chosen)."
               }
             },
             "air": {
@@ -1175,6 +1191,12 @@
       },
       "pipe_heat": {
         "name": "Heat of the heating pipes"
+      },
+      "heating_curve_circuit": {
+        "name": "Fitting heating curve {circuit}"
+      },
+      "required_flow_temperature_circuit": {
+        "name": "Required flow temperature {circuit}"
       }
     },
     "select": {
@@ -1201,6 +1223,12 @@
       },
       "base_setback": {
         "name": "Base setback temperature (district heating)"
+      },
+      "base_comfort_circuit": {
+        "name": "Base comfort temperature {circuit}"
+      },
+      "base_setback_circuit": {
+        "name": "Base setback temperature {circuit}"
       }
     },
     "switch": {

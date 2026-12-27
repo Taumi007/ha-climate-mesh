@@ -64,7 +64,7 @@ const PARTS = [
     fields: ["temperature", "humidity"],
     extras: ["temperature_fallbacks", "humidity_fallbacks", "co2", "pm25", "voc", "radon", "presence"] },
   { key: "openings", icon: "window-closed-variant", sec: "openings", fields: ["windows", "exterior_doors", "doors"] },
-  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "offset_entity", "wireless_thermostat", "nominal_power", "exponent", "manual_valve"],
+  { key: "radiator", icon: "radiator", sec: "radiator", fields: ["climate", "valve", "offset_entity", "wireless_thermostat", "nominal_power", "exponent", "manual_valve", "heating_circuit"],
     present: (d) => !!(d.climate || d.valve || d.nominal_power) },
   { key: "heat_pump", icon: "air-conditioner", sec: "heat_pump", fields: ["climate", "kind", "power", "capacity", "scop", "min_outdoor_temperature"],
     present: (d) => !!d.climate },
@@ -72,10 +72,10 @@ const PARTS = [
     present: (d) => !!d.heater },
   // Underfloor and ceiling heating: two systems, each with its own settings.
   { key: "floor_heating", icon: "border-bottom-variant", sec: "floor_heating",
-    fields: ["surface", "covering", "screed", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
+    fields: ["heating_circuit", "surface", "covering", "screed", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
     present: (d) => !!d.surface },
   { key: "ceiling_heating", icon: "border-top-variant", sec: "ceiling_heating",
-    fields: ["surface", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
+    fields: ["heating_circuit", "surface", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
     present: (d) => !!d.surface },
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },
@@ -672,13 +672,19 @@ export class SettingsView {
   hydraulicsCard() {
     const t = this.t;
     const fmt = this.panel.fmt;
-    const ent = this.panel.desc?.hub?.required_flow_temperature;
-    if (!ent) return null;
+    const hub = this.panel.desc?.hub ?? {};
+    const withHyd = this.circuitList().filter((c) => hub[`required_flow_temperature${c.suffix}`]);
+    if (!withHyd.length) return null;
+    const cur = withHyd.find((c) => c.id === this.hyCircuit) ?? withHyd[0];
+    const suffix = cur.suffix;
+    const ent = hub[`required_flow_temperature${suffix}`];
     const a = this.hass.states[ent]?.attributes ?? {};
+    const switcher = withHyd.length > 1 ? h("div", { class: "segment small" }, withHyd.map((c) =>
+      h("button", { class: c.id === cur.id ? "active" : "", onclick: () => { this.hyCircuit = c.id; this.rerender(); } }, c.name))) : null;
     const name = (rid) => (this.cfg?.rooms ?? []).find((r) => r.id === rid)?.name ?? rid;
     const link = (rid) => h("a", { class: "link", onclick: () => this.go("rooms", { kind: "room", id: rid }) }, name(rid));
     const rooms = Object.entries(a.rooms ?? {});
-    const body = [h("div", { class: "hint" }, t.hy_hint)];
+    const body = [switcher, h("div", { class: "hint" }, t.hy_hint)];
     // Faults of the circuit (core/faults.py)
     const faultEnt = this.panel.desc?.hub?.heating_fault;
     for (const f of this.hass.states[faultEnt]?.attributes?.faults ?? []) {
@@ -819,7 +825,7 @@ export class SettingsView {
 
     // Heating curve: flow temperature the index room needs per outdoor temperature,
     // the curve without undersized rooms, and the controller's (core/heating_curve.py).
-    const hc = this.hass.states[this.panel.desc?.hub?.heating_curve]?.attributes;
+    const hc = this.hass.states[this.panel.desc?.hub?.[`heating_curve${suffix}`]]?.attributes;
     const pts = (a.curve ?? []).filter((p) => p.flow !== null);
     if (pts.length >= 2) {
       const W = Math.max(Math.min((this.root?.clientWidth || innerWidth) - (this.compact ? 40 : 330), 1100), 300);
@@ -1072,23 +1078,37 @@ export class SettingsView {
     };
     const kv = (label, value) => (value === null || value === undefined ? null : h("div", { class: "st-kv" }, h("span", { class: "muted" }, label), h("b", {}, value)));
     const sub = (title) => h("h4", { class: "st-subhead" }, title);
+    const hubEnt = this.panel.desc?.hub ?? {};
+    const more = (dh.circuits ??= []);
+    const multi = more.length > 0;
+    const served = this.servedDevices();
     const circuit = (c, n, remove) => {
       const points = (c.heating_curve_format ?? "decimal") === "points";
-      return this.card("pipe-valve", c.name || t.dh_circuit_n(n), [
-        n > 1 ? this.row(t.dh_circuit_name, h("input", { class: "text", value: c.name ?? "", placeholder: t.dh_circuit_n(n),
-          onchange: (e) => { c.name = e.target.value.trim() || undefined; this.touch(); } })) : null,
+      const nameKey = n === 1 ? "circuit_name" : "name";
+      const id = n === 1 ? "main" : c.id;
+      const curve = this.hass.states[hubEnt[`heating_curve${n === 1 ? "" : `_${id}`}`]]?.attributes;
+      const devices = served.get(id) ?? [];
+      return this.card("pipe-valve", c[nameKey] || t.dh_circuit_n(n), [
+        multi || n > 1 ? this.row(t.dh_circuit_name, h("input", { class: "text", value: c[nameKey] ?? "", placeholder: t.dh_circuit_n(n),
+          onchange: (e) => { c[nameKey] = e.target.value.trim() || undefined; this.touch(); } })) : null,
         h("div", { class: "st-kvs" },
           kv(t.dh_live_flow, live(c.heating_circuit_flow_temperature, " °C")),
           kv(t.dh_live_return, live(c.heating_circuit_return_temperature, " °C")),
-          kv(t.dh_live_pump, live(c.heating_circuit_pump))),
+          kv(t.dh_live_pump, live(c.heating_circuit_pump)),
+          kv(t.dh_curve_now, curve?.current ?? null),
+          kv(t.dh_curve_fit, curve?.suggested ?? curve?.candidate ?? null)),
+        multi ? h("div", { class: "hint" }, devices.length ? `${t.dh_served}: ${devices.join(", ")}` : t.dh_served_none) : null,
         sub(t.dh_sub_setpoints),
-        f("heating_controller", c), f("comfort_entity", c), f("setback_entity", c), n === 1 ? f("base_control", c) : null,
+        f("heating_controller", c), f("comfort_entity", c), f("setback_entity", c), f("base_control", c),
         sub(t.dh_sub_circuit),
         f("heating_circuit_flow_temperature", c), f("heating_circuit_return_temperature", c), f("heating_circuit_pump", c),
         sub(t.dh_sub_curve),
         f("heating_curve_format", c), points ? f("heating_curve_points", c) : f("heating_curve_entity", c),
-        n === 1 ? f("heating_curve_auto", c) : null, n === 1 ? f("curve_shift_auto", c) : null,
-        n > 1 ? h("div", { class: "hint" }, t.dh_circuit_auto_first) : null,
+        f("heating_curve_auto", c), f("curve_shift_auto", c),
+        sub(t.dh_sec_summer), f("summer_limit", c), f("summer_auto", c),
+        sub(t.dh_sec_sun), f("sun_ahead_auto", c), f("sun_ahead_lead", c), f("sun_ahead_preset", c),
+        ...(this.modules.has("split_ac") ? [sub(t.dh_sec_assist), ...["split_assist_auto", "split_assist_limit", "split_assist_lower_hold",
+          "split_assist_raise_hold", "split_assist_cold"].map((x) => f(x, c))] : []),
         remove ? h("div", { class: "st-danger" }, this.deleteButton(t.dh_circuit_remove, remove)) : null,
       ]);
     };
@@ -1097,9 +1117,8 @@ export class SettingsView {
       h("div", { class: "st-kvs" }, kv(t.st_now, live(dh.district_heating_power)))]));
     out.push(h("h3", { class: "st-devhead" }, t.dh_sec_circuits));
     out.push(circuit(dh, 1, null));
-    const more = (dh.circuits ??= []);
     more.forEach((c, i) => out.push(circuit(c, i + 2, () => { more.splice(i, 1); this.touch(); })));
-    out.push(h("button", { class: "chip act", onclick: () => { more.push({}); this.touch(); } }, icon("plus"), t.dh_circuit_add));
+    out.push(h("button", { class: "chip act", onclick: () => { more.push({ id: `c${Date.now().toString(36)}` }); this.touch(); } }, icon("plus"), t.dh_circuit_add));
     // Charts from what is saved (not the unsaved draft).
     const saved = this.cfg.options?.district_heating ?? {};
     const circuits = [saved, ...(saved.circuits ?? [])];
@@ -1117,19 +1136,37 @@ export class SettingsView {
     out.push(this.card("water-boiler", t.dh_sec_water, [f("hot_water_active"), f("hot_water_temperature"), f("hot_water_setpoint"),
       h("div", { class: "st-kvs" }, kv(t.dh_live_water, live(dh.hot_water_temperature, " °C")), kv(t.dh_live_water_set, live(dh.hot_water_setpoint, " °C")),
         kv(t.dh_live_water_on, live(dh.hot_water_active)))]));
-    out.push(this.card("weather-sunny-alert", t.dh_sec_summer, [f("summer_limit"), f("summer_auto")]));
-    out.push(this.card("weather-sunset-up", t.dh_sec_sun, [f("sun_ahead_auto"), f("sun_ahead_lead"), f("sun_ahead_preset")]));
-    if (this.modules.has("split_ac")) {
-      out.push(this.card("air-conditioner", t.dh_sec_assist, ["split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold"].map((n) => f(n))));
-    }
     // Fields this page does not place itself (added later): at the end.
     const placed = new Set(["district_heating_power", "heating_controller", "comfort_entity", "setback_entity", "base_control", "heating_circuit_flow_temperature",
       "heating_circuit_return_temperature", "heating_circuit_pump", "heating_curve_format", "heating_curve_points", "heating_curve_entity", "heating_curve_auto",
       "curve_shift_auto", "hot_water_active", "hot_water_temperature", "hot_water_setpoint", "summer_limit", "summer_auto", "sun_ahead_auto", "sun_ahead_lead",
-      "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits"]);
+      "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits", "circuit_name"]);
     const rest = schema.filter((x) => !placed.has(x.name));
     if (rest.length) out.push(this.card("tune-variant", t.st_more, rest.map((x) => f(x.name))));
     out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));
+    return out;
+  }
+
+  // Heating circuits of the district heating (core/circuits.py), as saved.
+  circuitList() {
+    const dh = this.cfg?.options?.district_heating ?? {};
+    return [{ id: "main", suffix: "", name: dh.circuit_name || this.t.dh_circuit_n(1) },
+      ...(dh.circuits ?? []).map((c, i) => ({ id: c.id ?? `c${i + 2}`, suffix: `_${c.id ?? `c${i + 2}`}`, name: c.name || this.t.dh_circuit_n(i + 2) }))];
+  }
+
+  // What each circuit heats: "Room · radiator", from the saved rooms.
+  servedDevices() {
+    const ids = new Set(this.circuitList().map((c) => c.id));
+    const out = new Map();
+    for (const r of this.cfg?.rooms ?? []) {
+      for (const [sec, label] of [["radiator", this.t.st_part_radiator], ["floor_heating", this.t.st_part_floor_heating], ["ceiling_heating", this.t.st_part_ceiling_heating]]) {
+        const d = r.data?.[sec];
+        if (!d || (sec === "radiator" ? !(d.climate || d.valve || d.nominal_power) : !d.surface)) continue;
+        const id = ids.has(d.heating_circuit) ? d.heating_circuit : "main";
+        if (!out.has(id)) out.set(id, []);
+        out.get(id).push(`${r.name} · ${label}`);
+      }
+    }
     return out;
   }
 
@@ -1345,7 +1382,7 @@ export class SettingsView {
     const secSchema = fields(schema, p.sec);
     const by = Object.fromEntries(secSchema.map((f) => [f.name, f]));
     let body;
-    if (p.key === "radiator") body = this.radiatorBody(sec, by);
+    if (p.key === "radiator") body = [this.field("room", p.sec, by.heating_circuit, sec), ...[this.radiatorBody(sec, by)].flat()];
     else {
       body = p.fields.map((n) => by[n] && this.field("room", p.sec, by[n], sec));
       if (p.extras) {
@@ -1682,7 +1719,14 @@ export class SettingsView {
       else this.dirty = true;
     };
     let ctl;
-    if (name === "notify_service") ctl = this.notifyControl(data[name], set);
+    if (name === "heating_circuit") {
+      // Only with several circuits; the first one is the default.
+      const cs = this.circuitList();
+      if (cs.length < 2) return null;
+      const cur = cs.some((c) => c.id === data[name]) ? data[name] : "main";
+      ctl = h("select", { class: "text grow", onchange: (e) => set(e.target.value === "main" ? null : e.target.value) },
+        cs.map((c) => h("option", { value: c.id, selected: c.id === cur }, c.name)));
+    } else if (name === "notify_service") ctl = this.notifyControl(data[name], set);
     else if (sel.entity) ctl = this.entityControl(sel.entity, data[name], set);
     else if (sel.number) {
       const n = sel.number;

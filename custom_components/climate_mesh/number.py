@@ -16,7 +16,8 @@ from .const import (
     CONF_DH_SETBACK_ENTITY,
     CONF_PURIFIER,
 )
-from .coordinator import ClimateMeshHub, RoomController
+from .coordinator import Circuit, ClimateMeshHub, RoomController
+from .core import circuits as cm
 from .core.radiator import head_setpoint
 from .entity import HubEntity, RoomEntity
 
@@ -27,12 +28,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     hub = entry.runtime_data
-    dh = hub.district
-    if dh.get(CONF_DH_BASE_CONTROL) and dh.get(CONF_DH_COMFORT_ENTITY):
-        bases = [BaseSetpoint(hub, "comfort")]
-        if dh.get(CONF_DH_SETBACK_ENTITY):
-            bases.append(BaseSetpoint(hub, "setback"))
-        async_add_entities(bases)
+    for c in hub.circuits:
+        dh = c.conf
+        if dh.get(CONF_DH_BASE_CONTROL) and dh.get(CONF_DH_COMFORT_ENTITY):
+            bases = [BaseSetpoint(hub, "comfort", c)]
+            if dh.get(CONF_DH_SETBACK_ENTITY):
+                bases.append(BaseSetpoint(hub, "setback", c))
+            async_add_entities(bases)
     for subentry_id, room in hub.rooms.items():
         if room.air.get(CONF_PURIFIER):
             async_add_entities([PurifierNightLevel(room)], config_subentry_id=subentry_id)
@@ -51,18 +53,22 @@ class BaseSetpoint(HubEntity, RestoreNumber):
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, hub: ClimateMeshHub, kind: str) -> None:
-        super().__init__(hub, f"base_{kind}")
+    def __init__(self, hub: ClimateMeshHub, kind: str, circuit: Circuit) -> None:
+        super().__init__(hub, f"base_{kind}{cm.suffix(circuit.id)}")
         self.kind = kind
+        self.circuit = circuit
+        if not circuit.is_main:
+            self._attr_translation_key = f"base_{kind}_circuit"
+            self._attr_translation_placeholders = {"circuit": circuit.name}
         self._attr_icon = "mdi:home-thermometer" if kind == "comfort" else "mdi:weather-night"
 
     @property
     def native_value(self) -> float | None:
-        return self.hub.dh_base[self.kind]
+        return self.circuit.base[self.kind]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        base = (self.hub.snapshot.heat_curve or {}).get("base") or {}
+        base = (self.circuit.heat_curve or {}).get("base") or {}
         if self.kind == "setback":
             return {"written": base.get("setback_written")}
         return {
@@ -72,14 +78,14 @@ class BaseSetpoint(HubEntity, RestoreNumber):
         }
 
     async def async_set_native_value(self, value: float) -> None:
-        self.hub.set_base(self.kind, value)
+        self.hub.set_base(self.kind, value, self.circuit.id)
         self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_number_data()
         if last is not None and last.native_value is not None:
-            self.hub.set_base(self.kind, last.native_value)
+            self.hub.set_base(self.kind, last.native_value, self.circuit.id)
 
 
 class PurifierNightLevel(RoomEntity, RestoreNumber):

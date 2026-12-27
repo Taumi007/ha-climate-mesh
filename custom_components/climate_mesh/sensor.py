@@ -24,7 +24,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import ClimateMeshConfigEntry
-from .coordinator import ClimateMeshHub, HubSnapshot, RoomController, RoomSnapshot
+from .const import CONF_DH_CONTROLLER
+from .coordinator import Circuit, ClimateMeshHub, HubSnapshot, RoomController, RoomSnapshot
+from .core import circuits as cm
 from .core import coupling as cpl
 from .core.air_quality import AirQualityLevel
 from .core.dispatch import Source
@@ -507,6 +509,12 @@ async def async_setup_entry(
 ) -> None:
     hub = entry.runtime_data
     async_add_entities(HubSensor(hub, desc) for desc in HUB_SENSORS if desc.exists_fn(hub))
+    # Further heating circuits: their curve and required flow (core/circuits.py).
+    for c in hub.circuits[1:]:
+        if c.conf.get(CONF_DH_CONTROLLER):
+            async_add_entities([CircuitSensor(hub, c, "heating_curve")])
+        if any(r.radiator is not None and r.radiator_circuit == c.id for r in hub.rooms.values()):
+            async_add_entities([CircuitSensor(hub, c, "required_flow_temperature")])
     if hub.has_network:
         async_add_entities([RoomNetworkSensor(hub)])
     async_add_entities([HeatingCostSensor(hub)])
@@ -558,6 +566,37 @@ class HubSensor(HubEntity, SensorEntity):
         if self.entity_description.attrs_fn is None:
             return None
         return self.entity_description.attrs_fn(self.hub.snapshot)
+
+
+class CircuitSensor(HubEntity, SensorEntity):
+    """Curve or required flow of a further heating circuit."""
+
+    def __init__(self, hub: ClimateMeshHub, circuit: Circuit, key: str) -> None:
+        super().__init__(hub, f"{key}{cm.suffix(circuit.id)}")
+        self.circuit = circuit
+        self.key = key
+        self._attr_translation_key = f"{key}_circuit"
+        self._attr_translation_placeholders = {"circuit": circuit.name}
+        self._attr_suggested_display_precision = 1
+        if key == "heating_curve":
+            self._attr_icon = "mdi:chart-bell-curve-cumulative"
+        else:
+            self._attr_icon = "mdi:thermometer-water"
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    @property
+    def _data(self) -> dict[str, Any]:
+        c = self.circuit
+        return (c.heat_curve if self.key == "heating_curve" else c.hydraulics) or {}
+
+    @property
+    def native_value(self) -> Any:
+        return self._data.get("candidate" if self.key == "heating_curve" else "required_flow")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {**self._data, "circuit": self.circuit.id}
 
 
 class RoomNetworkSensor(HubEntity, SensorEntity):
