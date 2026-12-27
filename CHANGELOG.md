@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0-beta.13
+
+- **Hydraulik-Check mit Split:** Die Wärme von Split, Heizlüfter oder Ofen im Raum (Mittel der letzten 3 Stunden) wird jetzt vom aktuellen Bedarf des Heizkörpers abgezogen. Bisher erwartete der Check zu viel vom Heizkörper, während der Split mitheizte. Dadurch wirkten die Ventile zu weit geschlossen, und der nötige Vorlauf kam zu hoch heraus. In der Tabelle steht der Abzug klein unter dem Bedarf.
+  - Der Abgleich (Voreinstellung) rechnet weiter ohne Split: Am kältesten Tag muss der Heizkörper es allein schaffen, und das Thermostat drosselt darunter von selbst.
+
 ## 0.8.0-beta.12
 
 - **Empfehlungen:** Eine neue Ansicht sammelt, was ClimateMesh gefunden hat, das Dringendste zuerst. Jeder Punkt hat einen Grund und steht dort, seit er zum ersten Mal auftrat.

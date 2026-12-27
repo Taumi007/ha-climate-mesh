@@ -35,8 +35,10 @@ losses of the pipes, not through the radiators.
 
 Heat through the inner walls from warmer neighbours (``neighbours``, W, as
 the heat-load calculation has the walls) is taken off the demand; a colder
-neighbour adds to it. A split or heater that helps makes the real need
-smaller still.
+neighbour adds to it. Heat from the room's split, heater or fuel heater
+(``other_heat``, W, averaged like the valve) comes off too: the radiator
+need not give it now. The balancing at design does not take it off, there
+the radiator must manage alone.
 
 The valve a room shows is its mean over the last hours (a thermostat opens
 and closes); against the valve the demand needs, each room gets a ``note``:
@@ -101,12 +103,19 @@ class RoomInput:
     temperature: float | None = None  # °C in the room now
     valve_now: float | None = None  # 0..1 at this moment
     thermostat: float | None = None  # °C the radiator's head reads
+    # W the room gets meanwhile from other sources (split, heater, fuel
+    # heater): the radiator need not give it now. Not at design: on the
+    # coldest day the radiator must manage alone (the split may be off,
+    # defrosting or short of power), so the balancing ignores it.
+    other_heat: float = 0.0
 
     def demand(self, outdoor: float, design: bool = False) -> float:
         inside = self.design_setpoint if design and self.design_setpoint else self.setpoint
         if design:
             return max(self.ua * (inside - outdoor), 0.0)
-        return max(self.ua * (inside - outdoor) - self.gains - self.neighbours, 0.0)
+        return max(
+            self.ua * (inside - outdoor) - self.gains - self.neighbours - self.other_heat, 0.0
+        )
 
     def note(self) -> str | None:
         """Why the valve may differ from the demand (see the module docstring)."""
@@ -332,6 +341,7 @@ def check(
             "valve": _round(r.valve * 100 if r.valve is not None else None, 0),
             "valve_now": _round(r.valve_now * 100 if r.valve_now is not None else None, 0),
             "neighbours": round(r.neighbours),
+            "other_heat": round(r.other_heat),
             "temperature": _round(r.temperature),
             "setpoint": _round(r.setpoint),
             "thermostat": _round(r.thermostat),

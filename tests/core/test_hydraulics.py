@@ -173,3 +173,13 @@ def test_balance_gives_each_radiator_its_flow_rate():
 
 def test_balance_without_a_flow_is_none():
     assert hyd.balance(_rooms(), flow=None, outdoor=-12) is None
+
+
+def test_split_heat_lowers_the_need_now_not_at_design() -> None:
+    alone = hyd.RoomInput("r", Radiator(1500), 40, 21)
+    helped = hyd.RoomInput("r", Radiator(1500), 40, 21, other_heat=400)
+    assert alone.demand(0) - helped.demand(0) == pytest.approx(400)
+    assert helped.demand(-12, design=True) == alone.demand(-12, design=True)
+    out = hyd.check([helped], outdoor=0, flow=50, ret=40, design_outdoor=-12)
+    assert out["rooms"]["r"]["other_heat"] == 400
+    assert out["rooms"]["r"]["demand"] == round(40 * 21 - 400)

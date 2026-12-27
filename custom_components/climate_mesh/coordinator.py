@@ -1168,10 +1168,21 @@ class ClimateMeshHub:
         for rid, room in self.rooms.items():
             rs = room.snapshot
             # The valve over the last hours: a thermostat opens and closes.
-            valve = rs.radiator_valve
-            if valve is not None:
-                mean, _ = bal.average(room.valve_history, ts, {"v": valve}, VALVE_WINDOW)
-                valve = mean["v"]
+            # Heat from the room's split, heater and fuel heater meanwhile:
+            # the radiator need not give it (averaged like the valve).
+            parts = (
+                max(rs.heat_pump_thermal_power or 0.0, 0.0),
+                rs.heater_power or 0.0,
+                rs.fuel_heater_power or 0.0,
+            )
+            mean, _ = bal.average(
+                room.valve_history,
+                ts,
+                {"v": rs.radiator_valve, "o": sum(parts)},
+                VALVE_WINDOW,
+            )
+            valve = mean.get("v") if rs.radiator_valve is not None else None
+            other_heat = mean.get("o") or 0.0
             load = room.heat_loss_coefficient()
             setpoint = rs.heat_setpoint or room.targets.effective_heat_setpoint
             if room.radiator is None or load is None or setpoint is None:
@@ -1198,6 +1209,7 @@ class ClimateMeshHub:
                     temperature=rs.temperature,
                     valve_now=rs.radiator_valve,
                     thermostat=head,
+                    other_heat=other_heat,
                 )
             )
         pump_off = snap.heating_pump_on is False
