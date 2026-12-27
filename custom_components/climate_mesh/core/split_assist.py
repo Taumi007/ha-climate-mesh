@@ -23,6 +23,11 @@ Both ways are slow on purpose:
   room is ``cold`` K below its setpoint or the flow has fallen below the
   required flow; at most one step every ``RAISE_EVERY``.
 
+A room whose setpoint was just raised (a schedule's morning, a hand
+change) is short of heat on purpose: for ``HEATUP_GRACE`` after the raise it
+is ``warming``, which stops further lowering but does not pull the curve up.
+Only if it is still ``cold`` after that does it count.
+
 The offset never goes past ``limit`` K of flow. Nothing moves while the
 pump is off or the controller is in a setback period. Without the automatic
 option the offset goes back to zero and the plan is only shown.
@@ -45,6 +50,7 @@ DEFAULT_LOWER_HOLD = 45.0  # min the help must last before the first step down
 DEFAULT_RAISE_HOLD = 20.0  # min the help must be missing before a step up
 DEFAULT_COLD = 0.5  # K below its setpoint at which a room pulls the curve up
 DEFAULT_SLOPE = 1.0  # when the controller's slope is unknown
+HEATUP_GRACE = 90 * 60.0  # s a room may take to reach a raised setpoint
 
 
 def new_state() -> dict[str, Any]:
@@ -72,6 +78,7 @@ def plan(
     required: float | None,
     slope: float | None,
     cold: list[tuple[float, str]],
+    warming: list[str] | None = None,
     pump_on: bool | None = True,
     setback: bool = False,
     limit: float = DEFAULT_LIMIT,
@@ -156,6 +163,8 @@ def plan(
     if cold:
         gap, room = max(cold)
         return out(0, f"{room} {gap:.1f} K below its setpoint: no lower", room)
+    if warming:
+        return out(0, f"{', '.join(warming)} heating up to a raised setpoint: no lower")
     if excess < step * factor:
         return out(0, f"the flow fits the need with the help ({excess:+.1f} K over margin)")
     if offset <= floor + 1e-9:

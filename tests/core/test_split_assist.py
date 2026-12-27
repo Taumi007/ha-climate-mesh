@@ -67,3 +67,11 @@ def test_off_holds_setback_and_resets() -> None:
     assert _plan(state, 0, pump_on=False).direction == 0
     # Flow already near the need: nothing to take off.
     assert _plan(sa.new_state(), 3 * 3600, required=46.0).direction == 0
+
+
+def test_raised_setpoint_holds_but_does_not_raise() -> None:
+    state = sa.new_state()
+    state.update(offset=-1.0, at=0.0, help_since=0.0)
+    held = _plan(state, 120 * MIN, warming=["Wohnzimmer"])
+    assert held.direction == 0 and held.offset == -1.0
+    assert "heating up" in held.reason

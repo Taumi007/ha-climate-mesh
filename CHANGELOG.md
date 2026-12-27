@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.16
+
+- **Vorlauf nach Split-Hilfe: Aufheizzeit.** Stellt jemand einen Sollwert höher, von Hand oder morgens durch den Zeitplan, darf der Raum 90 min lang aufheizen. In dieser Zeit wird nicht weiter abgesenkt, aber auch nicht gleich wieder hochgestellt. Erst wenn er danach immer noch 0,5 K unter dem Sollwert ist, greift die Notbremse. Bisher hätte jede Sollwert-Erhöhung die ganze Absenkung zurückgedreht.
+
 ## 0.8.0-beta.15
 
 - **Vorlauf nach Split-Hilfe** (neue Automatik, standardmäßig aus; Einstellungen → Fernwärme): Solange die Splits heizen, senkt ClimateMesh die Komfort-Temperatur der ECL schrittweise. Ziel ist der Vorlauf, den der Hydraulik-Check mit der Split-Hilfe braucht, plus 2,5 K Reserve. Fehlt die Hilfe, stellt es sie wieder zurück.

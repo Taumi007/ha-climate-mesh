@@ -934,6 +934,8 @@ class ClimateMeshHub:
         # Readings of the heat balance over the last hour (core/balance.py).
         self._balance_history: list = []
         self._advice_issue_ids: set[str] = set()
+        # Split assist: each room's setpoint and when it was last raised.
+        self._assist_setpoints: dict[str, tuple[float, float]] = {}
         self.learning = LearningStore(hass, entry.entry_id)
 
     @callback
@@ -1463,7 +1465,7 @@ class ClimateMeshHub:
             room.help_before_defrost = max(rs.heat_pump_thermal_power or 0.0, 0.0)
             help_w += room.help_before_defrost
         cold_k = float(dh.get(CONF_DH_ASSIST_COLD) or sa.DEFAULT_COLD)
-        cold = []
+        cold, warming = [], []
         for rid, e in (hyd_out.get("rooms") or {}).items():
             room = self.rooms.get(rid)
             if e.get("undersized") or e.get("bottleneck") or room is None:
@@ -1471,8 +1473,20 @@ class ClimateMeshHub:
             if room.snapshot.window_open or self.measurement.running(rid):
                 continue
             temp, sp = e.get("temperature"), e.get("setpoint")
-            if temp is not None and sp is not None and temp < sp - cold_k:
-                cold.append((sp - temp, name.get(rid, rid)))
+            if sp is None:
+                continue
+            # A raised setpoint: the room heats up on purpose for a while.
+            last = self._assist_setpoints.get(rid)
+            if last is None or sp < last[0] - 0.05:
+                self._assist_setpoints[rid] = (sp, last[1] if last else 0.0)
+            elif sp > last[0] + 0.25:
+                self._assist_setpoints[rid] = (sp, t)
+            raised_at = self._assist_setpoints[rid][1]
+            if temp is not None and temp < sp - cold_k:
+                if t - raised_at < sa.HEATUP_GRACE:
+                    warming.append(name.get(rid, rid))
+                else:
+                    cold.append((sp - temp, name.get(rid, rid)))
         slope = _setting(self.hass.states.get(dh.get(CONF_DH_CURVE_ENTITY) or ""))
         advice = sa.plan(
             assist,
@@ -1483,6 +1497,7 @@ class ClimateMeshHub:
             required=hyd_out.get("required_flow"),
             slope=slope,
             cold=cold,
+            warming=warming,
             pump_on=self.snapshot.heating_pump_on,
             setback=raw is not None and active_raw is not None and abs(active_raw - raw) > 0.05,
             limit=float(dh.get(CONF_DH_ASSIST_LIMIT) or sa.DEFAULT_LIMIT),
