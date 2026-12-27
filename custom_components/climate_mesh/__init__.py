@@ -64,6 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     await hub.heat_load.async_load()
     await hub.measurement.async_load()
     await hub.learning.async_load()
+    await hub.decisions.async_load()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_dropped_entities(hass, entry)
@@ -130,6 +131,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry)
     # Running measurements must be on disk before the next setup reads them.
     await entry.runtime_data.measurement.async_flush()
     await entry.runtime_data.learning.async_flush()
+    await entry.runtime_data.decisions.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

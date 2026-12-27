@@ -42,6 +42,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_preset_remove,
         ws_schedule_save,
         ws_schedule_remove,
+        ws_log,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -257,3 +258,35 @@ def ws_schedule_remove(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
 ) -> None:
     _schedule_change(hass, connection, msg, lambda hub: hub.schedules.remove(msg["plan_id"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "climate_mesh/log",
+        vol.Optional("room"): vol.Any(None, str),
+        vol.Optional("areas"): [str],
+        vol.Optional("modes"): [str],
+        vol.Optional("device"): vol.Any(None, str),
+        vol.Optional("since"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("until"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("text"): vol.Any(None, str),
+        vol.Optional("limit", default=300): vol.All(int, vol.Range(min=1, max=2000)),
+    }
+)
+@callback
+def ws_log(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
+    """Decision log entries, filtered (core/decision_log.py), newest first."""
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    log = entry.runtime_data.decisions.log
+    entries = log.query(
+        room=msg.get("room"),
+        areas=msg.get("areas"),
+        modes=msg.get("modes"),
+        device=msg.get("device"),
+        since=msg.get("since"),
+        until=msg.get("until"),
+        text=msg.get("text"),
+        limit=msg["limit"],
+    )
+    connection.send_result(msg["id"], {"entries": entries, "facets": log.facets()})

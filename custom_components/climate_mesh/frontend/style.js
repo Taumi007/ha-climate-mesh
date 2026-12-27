@@ -281,6 +281,29 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-addopen { display: flex; align-items: center; gap: 6px; padding: 6px 0 2px 18px; color: var(--cm-sub); --mdc-icon-size: 18px; }
 .hl-addopen select.hl-addsel { min-height: 36px; font-size: 13px; max-width: 320px; }
 .hl-view { margin: 4px 0 8px; }
+.lg-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.lg-filters select, .lg-filters input { min-height: 44px; }
+.lg-text { flex: 1 1 160px; }
+.lg-filters .segment button { white-space: nowrap; }
+.lg-sep { width: 1px; align-self: stretch; background: var(--divider-color); margin: 0 4px; }
+.lg-day { margin: 14px 0 4px; color: var(--cm-sub); font-weight: 500; }
+.lg-entry { border-bottom: 1px solid var(--divider-color); padding: 2px 0 8px; }
+.lg-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lg-time { font-variant-numeric: tabular-nums; color: var(--cm-sub); min-width: 3.2em; }
+.lg-main { display: flex; flex-direction: column; min-width: 0; }
+.lg-title { font-weight: 500; }
+.lg-change { font-size: 13px; color: var(--cm-sub); overflow-wrap: anywhere; }
+.lg-reason { font-size: 13px; padding-left: calc(3.2em + 44px); overflow-wrap: anywhere; }
+.lg-detail { padding: 6px 0 0 calc(3.2em + 44px); display: grid; gap: 4px; }
+.lg-vals { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.pill.lg-active { background: color-mix(in srgb, var(--cm-heat) 20%, transparent); }
+.pill.lg-user { background: color-mix(in srgb, var(--cm-warn) 25%, transparent); }
+.lg-chart { width: 100%; margin: 6px 0 2px; }
+.lg-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 6px; color: var(--cm-sub); }
+.lg-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.lg-key.mark { width: 2px; height: 12px; background: var(--cm-heat); }
+.lg-more, .lg-open { margin-top: 8px; min-height: 44px; }
+@media (max-width: 600px) { .lg-reason, .lg-detail { padding-left: 0; } }
 .hf-chart { width: 100%; overflow-x: auto; padding: 4px 0; }
 .hf-chart path { transition: stroke-opacity .15s; }
 .hf-chart path:hover { stroke-opacity: .7; }

@@ -167,6 +167,8 @@ export class RoomSheet {
       );
     }
 
+    out.push(h("button", { class: "chip lg-open", onclick: () => this.p.openLog(room.id) }, icon("text-box-search-outline"), t.lg_open));
+
     // Faults the hub found (core/faults.py)
     if (info.faults.length) {
       out.push(h("div", { class: "section" }, h("h3", {}, t.fault),

@@ -322,6 +322,15 @@ class ClimateMeshPanel extends HTMLElement {
     this.dataView.go(cat);
   }
 
+  // The decision log of one room, e.g. from the room sheet.
+  openLog(roomId) {
+    if (!this.leaveView("data")) return;
+    this.select(null);
+    this.setView("data");
+    this.dataView.log.focus({ room: roomId });
+    this.dataView.go("log");
+  }
+
   // Recommendations to do, on the rooms view (phones have no room for
   // the header button).
   adviceChip() {

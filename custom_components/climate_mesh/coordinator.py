@@ -270,6 +270,7 @@ from .core import buffer_tank as buf
 from .core import calibration as cal
 from .core import central_heat_pump as chp
 from .core import coupling as cpl
+from .core import decision_log as dlog
 from .core import defrost as df
 from .core import floor_heating as fh
 from .core import forecast as fc
@@ -310,6 +311,7 @@ from .core.radiator import (
 from .core.radiator import combined as combined_radiators
 from .core.reminder import Reminder
 from .core.schedule import LowTariff, electricity_price, in_window, schedule_state
+from .decision_log import DecisionLogStore
 from .heat_load import HeatLoadStore
 from .learning import LearningStore
 from .measurement import MeasurementStore
@@ -587,6 +589,16 @@ def find_wireless_thermostat(hass: HomeAssistant, area_id: str | None) -> bool:
         if "tado" in maker and (device.model or "").upper() in WIRELESS_THERMOSTAT_MODELS:
             return True
     return False
+
+
+def _device_settings(state: State | None, fields: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The device's current values of the fields ClimateMesh last sent."""
+    if state is None:
+        return {}
+    return {
+        k: state.state if k == "state" else state.attributes.get(k)
+        for k in (fields or {"state": None})
+    }
 
 
 def _setting(state: State | None) -> float | None:
@@ -955,6 +967,7 @@ class ClimateMeshHub:
         self.dh_base: dict[str, float | None] = {"comfort": None, "setback": None}
         self._base_writes: dict[str, tuple[float, float]] = {}
         self.learning = LearningStore(hass, entry.entry_id)
+        self.decisions = DecisionLogStore(hass, entry.entry_id)
 
     @callback
     def _presets_changed(self) -> None:
@@ -1382,6 +1395,8 @@ class ClimateMeshHub:
                     "set_value",
                     self.district[CONF_DH_CURVE_ENTITY],
                     {"value": advice.auto_step},
+                    area="heating_curve",
+                    reason=advice.reason,
                 )
             )
         if (
@@ -1398,6 +1413,8 @@ class ClimateMeshHub:
                     "set_preset_mode",
                     self.district[CONF_DH_CONTROLLER],
                     {"preset_mode": summer.preset},
+                    area="summer",
+                    reason=summer.reason,
                 )
             )
         self._coast_pass(state, t, preset, summer_by_us=bool(state.get("summer_by_us")))
@@ -1460,6 +1477,8 @@ class ClimateMeshHub:
                 "set_preset_mode",
                 self.district[CONF_DH_CONTROLLER],
                 {"preset_mode": new},
+                area="sun_coast",
+                reason=advice.reason,
             )
         )
 
@@ -1624,13 +1643,27 @@ class ClimateMeshHub:
                 max_value=n_max,
                 step=float(n_attrs.get("step") or 0) or None,
             )
+            why = f"{advice.reason}; split help: {aid.reason}"
+            area = "split_assist" if aid.offset != offset else "comfort_shift"
             if owned:
-                self._own_write(entity_id, value, raw, t)
+                why = (
+                    f"base {self.dh_base['comfort']:g} °C, shift "
+                    f"{float(state.get('owned_shift') or 0.0):+g} K, split {aid.offset:+g} K: {why}"
+                )
+                self._own_write(entity_id, value, raw, t, area=area, reason=why)
             elif abs(value - raw) > 0.05 and (advice.target is not None or aid.offset != offset):
                 assist["written"] = value
                 self.learning.stepped()
                 self.hass.async_create_task(
-                    self._controller_call("number", "set_value", entity_id, {"value": value})
+                    self._controller_call(
+                        "number",
+                        "set_value",
+                        entity_id,
+                        {"value": value},
+                        area=area,
+                        reason=why,
+                        old=raw,
+                    )
                 )
         setback_id = self.district.get(CONF_DH_SETBACK_ENTITY)
         setback_raw = _setting(self.hass.states.get(setback_id)) if setback_id else None
@@ -1649,6 +1682,8 @@ class ClimateMeshHub:
                     ),
                     setback_raw,
                     t,
+                    area="base_setpoints",
+                    reason=f"base setback {self.dh_base['setback']:g} °C, set on ClimateMesh",
                 )
         self.snapshot.heat_curve["base"] = {
             "owned": owned,
@@ -1764,7 +1799,16 @@ class ClimateMeshHub:
             "items": items,
         }
 
-    def _own_write(self, entity_id: str, value: float, current: float, t: float) -> None:
+    def _own_write(
+        self,
+        entity_id: str,
+        value: float,
+        current: float,
+        t: float,
+        *,
+        area: str = "base_setpoints",
+        reason: str = "",
+    ) -> None:
         """Write a setpoint ClimateMesh owns, at most every 5 min for the same value."""
         if abs(value - current) <= 0.05:
             return
@@ -1773,7 +1817,15 @@ class ClimateMeshHub:
             return
         self._base_writes[entity_id] = (value, t)
         self.hass.async_create_task(
-            self._controller_call("number", "set_value", entity_id, {"value": value})
+            self._controller_call(
+                "number",
+                "set_value",
+                entity_id,
+                {"value": value},
+                area=area,
+                reason=reason or "ClimateMesh owns this setpoint",
+                old=current,
+            )
         )
 
     def set_base(self, kind: str, value: float) -> None:
@@ -1920,18 +1972,94 @@ class ClimateMeshHub:
         self.learning.house.setdefault("buffer_pv", {})["call_at"] = t
         domain = entity_id.split(".", 1)[0]
         self.hass.async_create_task(
-            self._controller_call(domain, "set_value", entity_id, {"value": float(value)})
+            self._controller_call(
+                domain,
+                "set_value",
+                entity_id,
+                {"value": float(value)},
+                area="buffer_pv",
+                reason="PV surplus: charge the tank" if boost else "no PV surplus: normal setpoint",
+                old=_setting(state),
+            )
         )
 
     async def _controller_call(
-        self, domain: str, service: str, entity_id: str, data: dict[str, Any]
+        self,
+        domain: str,
+        service: str,
+        entity_id: str,
+        data: dict[str, Any],
+        *,
+        area: str = "heating_controller",
+        reason: str = "",
+        old: Any = None,
     ) -> None:
+        if old is None and (st := self.hass.states.get(entity_id)) is not None:
+            old = st.attributes.get("preset_mode") if "preset_mode" in data else _setting(st)
+        status = "sent"
         try:
             await self.hass.services.async_call(
                 domain, service, {"entity_id": entity_id, **data}, blocking=True
             )
         except (HomeAssistantError, ValueError) as err:
+            status = f"error: {err}"
             _LOGGER.warning("Heating controller %s.%s failed: %s", domain, service, err)
+        new = next(iter(data.values())) if len(data) == 1 else data
+        self.log_decision(
+            area=area,
+            device=entity_id,
+            action="set",
+            old=old,
+            new=new,
+            reason=reason,
+            mode="active",
+            status=status,
+        )
+
+    def hub_values(self) -> dict[str, Any]:
+        """House-wide measurements for a log entry."""
+        s = self.snapshot
+        return {
+            "outdoor": s.outdoor_temperature,
+            "flow": s.flow_temperature,
+            "return": s.return_temperature,
+            "district_power": s.district_heating_power,
+        }
+
+    def log_decision(self, room: RoomController | None = None, **fields: Any) -> None:
+        """One entry in the decision log, with the measurements of the moment."""
+        values = self.hub_values()
+        if room is not None:
+            values.update(room.log_values())
+            fields.setdefault("room", room.room_id)
+            fields.setdefault("room_name", room.name)
+        self.decisions.log.add(dt_util.utcnow().timestamp(), values=values, **fields)
+        self.decisions.save()
+
+    def _log_plans(self, room: RoomController, now: datetime) -> None:
+        """A room's device plan, when what it wants changed."""
+        active = room.control_mode == CONTROL_ACTIVE
+        values: dict[str, Any] | None = None
+        for key, (desired, reason) in room.plan.items():
+            control = room.controls.get(key)
+            entry_key = f"{room.room_id}|{key}"
+            if self.decisions.log.last.get(entry_key) == dlog.clean(desired):
+                continue
+            if values is None:
+                values = {**self.hub_values(), **room.log_values()}
+            self.decisions.log.track(
+                entry_key,
+                desired,
+                now.timestamp(),
+                room=room.room_id,
+                room_name=room.name,
+                area=dlog.area_of(key),
+                device=control.entity_id if control is not None else None,
+                reason=reason,
+                mode="active" if active else "shadow",
+                status=control.status if active and control is not None else None,
+                values=values,
+            )
 
     def _curve_issues(self, advice: hc.CurveAdvice, summer: hc.SummerAdvice, auto: bool) -> None:
         """Repair notices for a suggestion the user applies by hand."""
@@ -2196,9 +2324,22 @@ class ClimateMeshHub:
         entity_id = event.data["entity_id"]
         now = dt_util.utcnow()
         for room in self.rooms.values():
-            for control in room.controls.values():
+            for key, control in room.controls.items():
                 if control.entity_id == entity_id:
+                    before = control.override_until
                     control.observe(event.data["old_state"], event.data["new_state"], now)
+                    if control.override_until is not None and control.override_until != before:
+                        until = dt_util.as_local(control.override_until).strftime("%H:%M")
+                        self.log_decision(
+                            room,
+                            area=dlog.area_of(key),
+                            device=entity_id,
+                            action="override",
+                            old=control.last_command,
+                            new=_device_settings(event.data["new_state"], control.last_command),
+                            reason=f"changed outside ClimateMesh; control paused until {until}",
+                            mode="user",
+                        )
         self._request_evaluate()
 
     @callback
@@ -2710,6 +2851,15 @@ class ClimateMeshHub:
                 "pollutants": pollutants,
             },
         )
+        self.log_decision(
+            room,
+            area="ventilation",
+            action="notify",
+            new=result.level.key,
+            reason=f"ventilation reminder: {', '.join(pollutants) or result.level.key}",
+            mode="active",
+            status="sent",
+        )
         service = self.notify.get(CONF_NOTIFY_SERVICE)
         if not service:
             return
@@ -2743,6 +2893,15 @@ class ClimateMeshHub:
         )
         persistent_notification.async_create(
             self.hass, message, title, f"{DOMAIN}_measurement_{room.room_id}"
+        )
+        self.log_decision(
+            room,
+            area="measurement",
+            action="notify",
+            new=run["phase"],
+            reason=run.get("reason") or "heat-loss measurement ended",
+            mode="active",
+            status="sent",
         )
         service = self.notify.get(CONF_NOTIFY_SERVICE)
         if not service:
@@ -2854,6 +3013,9 @@ class ClimateMeshHub:
         summary = self.report(today)[period]
         title, message = _report_text(self.hass.config.language, period, summary)
         persistent_notification.async_create(self.hass, message, title, f"{DOMAIN}_report")
+        self.log_decision(
+            area="report", action="notify", new=period, reason=title, mode="active", status="sent"
+        )
         service = self.notify.get(CONF_NOTIFY_SERVICE)
         if not service:
             return
@@ -3021,6 +3183,8 @@ class ClimateMeshHub:
             room.plan_devices(now)
             if room.control_mode == CONTROL_ACTIVE:
                 room.apply(now)
+            self._log_plans(room, now)
+        self.decisions.save()
 
         for update in list(self._listeners):
             update()
@@ -4856,6 +5020,22 @@ class RoomController:
             # Awnings come in at once in wind; blinds move at most every few minutes.
             wind = key.startswith("awning:") and bool((snap.shading or {}).get("wind"))
             self.controls[key].apply(desired, now, urgent=urgent or fan or wind)
+
+    def log_values(self) -> dict[str, Any]:
+        """The room's measurements for a log entry."""
+        s = self.snapshot
+        return {
+            "temperature": s.temperature,
+            "heat_setpoint": s.heat_setpoint,
+            "cool_setpoint": s.cool_setpoint,
+            "humidity": s.humidity,
+            "window_open": s.window_open or None,
+            "valve": round(s.radiator_valve * 100.0) if s.radiator_valve is not None else None,
+            "radiator_power": s.radiator_power,
+            "split_power": s.heat_pump_thermal_power,
+            "heater_power": s.heater_power,
+            "heat_loss": s.heat_loss,
+        }
 
     def finish_heat_supply(self) -> None:
         snap = self.snapshot

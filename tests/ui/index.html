@@ -9,7 +9,8 @@ await import("../../custom_components/climate_mesh/frontend/climate-mesh-panel.j
 const answers = {
   "climate_mesh/get": data.get, "climate_mesh/config/get": data.config, "climate_mesh/heat_load/get": data.heat_load,
   "config/area_registry/list": data.areas, "config/floor_registry/list": data.floors,
-  "frontend/get_translations": { resources: {} }, "history/history_during_period": {},
+  "frontend/get_translations": { resources: {} }, "history/history_during_period": () => data.history ?? {},
+  "climate_mesh/log": () => data.log ?? { entries: [], facets: {} },
   "climate_mesh/heat_load/share": data.share,
   "climate_mesh/heat_load/preview": (msg) => ({ ...data.heat_load.results[msg.room_id], u: data.heat_load.u }),
   "climate_mesh/heat_load/room": (msg) => { if (msg.data) data.heat_load.rooms[msg.room_id] = msg.data; else delete data.heat_load.rooms[msg.room_id]; return data.heat_load; },

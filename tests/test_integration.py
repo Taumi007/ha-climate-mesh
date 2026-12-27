@@ -934,3 +934,33 @@ async def test_heating_pipes_warm_their_room(hass: HomeAssistant) -> None:
     assert shut["moving"] is False and shut["heat"] == 0  # never warm, it feeds a shut room
     assert pipes["in_rooms"] == round(expected)
     assert hub.snapshot.balance["district"]["pipes"] is not None
+
+
+async def test_shadow_decisions_are_logged_with_their_reason(
+    hass: HomeAssistant, hass_ws_client
+) -> None:
+    calls = []
+    hass.bus.async_listen("call_service", lambda event: calls.append(event))
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    rid = next(iter(hub.rooms))
+    # What the radiator wanted before: a lower setpoint.
+    hub.decisions.log.last[f"{rid}|radiator"] = {"state": "heat", "temperature": 18.0}
+    hub._evaluate()
+    entries = hub.decisions.log.query(room=rid)
+    assert len(entries) == 1
+    e = entries[0]
+    assert e["area"] == "radiator" and e["device"] == "climate.bedroom_radiator"
+    assert e["old"] == {"state": "heat", "temperature": 18.0}
+    assert e["new"]["temperature"] != 18.0
+    assert e["mode"] == "shadow" and e["reason"] and e["room_name"] == "Schlafzimmer"
+    assert e["values"]["outdoor"] == -4.7
+    hub._evaluate()
+    assert len(hub.decisions.log.query(room=rid)) == 1  # unchanged: not again
+    assert calls == []  # logging is not acting
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "climate_mesh/log", "modes": ["shadow"]})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["entries"][0]["id"] == e["id"]
+    assert msg["result"]["facets"]["areas"] == ["radiator"]

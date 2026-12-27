@@ -2,6 +2,7 @@
 // the settings. Same layout as the settings (categories on the left, a
 // room list where needed, the page on the right; drill-down on phones), so
 // it builds on SettingsView and reuses the cards of the heat-load editor.
+import { DecisionLog, HEATING_AREAS } from "./log.js";
 import { SettingsView } from "./settings.js";
 import { h, icon } from "./util.js";
 
@@ -10,6 +11,7 @@ const DATA_CATS = [
   { key: "forecast", icon: "weather-snowy-heavy" },
   { key: "report", icon: "cash-multiple" },
   { key: "flow", icon: "chart-sankey" },
+  { key: "log", icon: "text-box-search-outline" },
   { key: "hydraulics", icon: "pipe-valve", hydraulics: true },
   { key: "learning", icon: "school-outline" },
 ];
@@ -21,6 +23,7 @@ export class DataView extends SettingsView {
     super(panel);
     this.cat = "overview";
     this.dataMode = true;
+    this.log = new DecisionLog(this);
   }
 
   get cats() {
@@ -129,7 +132,8 @@ export class DataView extends SettingsView {
     } else {
       this.keepFresh();
       if (this.cat === "learning") page = this.roomPage();
-      else if (this.cat === "hydraulics") page = [...hl.head(t.dt_cat_hydraulics, t.dt_cat_hydraulics_sub), this.hydraulicsCard()];
+      else if (this.cat === "hydraulics") page = [...hl.head(t.dt_cat_hydraulics, t.dt_cat_hydraulics_sub), this.hydraulicsCard(), this.log.short({ areas: HEATING_AREAS }, t.lg_heating)];
+      else if (this.cat === "log") page = [...hl.head(t.dt_cat_log, t.dt_cat_log_sub), this.log.page()];
       else if (this.cat === "flow") page = [...hl.head(t.dt_cat_flow, t.dt_cat_flow_sub), this.flowCard()];
       else if (this.cat === "report") page = [...hl.head(t.dt_cat_report, t.dt_cat_report_sub), this.reportCard()];
       else if (this.cat === "forecast") page = [...hl.head(t.dt_cat_forecast, t.dt_cat_forecast_sub), hl.forecastCard()];
@@ -145,7 +149,7 @@ export class DataView extends SettingsView {
     const hl = this.hl;
     const id = this.sel?.kind === "room" ? this.sel.id : null;
     if (!id) return [h("p", { class: "empty" }, t.dt_pick_room)];
-    const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {}), hl.tuneCard(id), hl.bivalenceCard(id)];
+    const cards = [hl.learnCard(id), hl.copCard(id), hl.defrostCard(id), hl.measureCard(id, hl.draft ?? {}), hl.tuneCard(id), hl.bivalenceCard(id), this.log.short({ room: id })];
     return [...hl.head(this.roomName(id), t.dt_cat_learning_sub), hl.saveState ? hl.saveNote() : null, ...cards];
   }
 
@@ -207,7 +211,7 @@ export class DataView extends SettingsView {
     const cols = [0, 1, 2, 3].map((c) => f.nodes.filter((n) => n.col === c));
     const SRC_ORDER = ["src:district", "src:electric", "src:air", "src:heater", "src:fuel", "src:unmeasured"];
     const VIA_ORDER = ["via:radiator", "via:pipe", "via:unexplained", "via:split", "via:heater", "via:fuel"];
-    const SINK_ORDER = ["sink:outside", "sink:storage", "sink:pipes_lost", "sink:unexplained"];
+    const SINK_ORDER = ["sink:unexplained", "sink:storage", "sink:pipes_lost", "sink:outside"];
     const rank = (order) => (a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99);
     cols[0].sort(rank(SRC_ORDER));
     cols[1].sort(rank(VIA_ORDER));
