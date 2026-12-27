@@ -840,6 +840,15 @@ export class SettingsView {
           h("span", {}, as.reason)),
           h("div", { class: "muted small" }, t.as_hint(fmt(as.help, 0, " W"), as.excess === null || as.excess === undefined ? "–" : fmt(as.excess, 1, " K"), fmt(as.limit, 1, " K"), as.automatic)));
       }
+      const bs = hc.base;
+      if (bs?.owned) {
+        body.push(h("h4", { class: "hy-sub" }, t.bs_title),
+          h("div", { class: "hy-verdict" }, h("span", { class: "pill ok" }, fmt(bs.comfort, 1, " °C")),
+            h("span", {}, t.bs_line(fmt(bs.shift, 1, " K"), fmt(bs.split, 1, " K"), fmt(bs.written, 1, " °C")))),
+          bs.setback === null || bs.setback === undefined ? null
+            : h("div", { class: "muted small" }, t.bs_setback(fmt(bs.setback, 1, " °C"), fmt(bs.setback_written, 1, " °C"))),
+          h("div", { class: "muted small" }, t.bs_hint));
+      }
       const scls = hc.summer === true ? "warn" : hc.summer === false ? "bad" : "";
       body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),

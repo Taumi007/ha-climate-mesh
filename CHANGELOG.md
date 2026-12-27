@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0-beta.20
+
+- **Basis-Sollwerte für die Fernwärme bei ClimateMesh:** Neue Option *ClimateMesh führt die Sollwerte des Reglers* (Einstellungen → Fernwärme), dazu optional der Absenk-Sollwert des Reglers.
+  - Ist sie an, gibt es am Hub-Gerät zwei Regler: *Basis-Komforttemperatur* und *Basis-Absenktemperatur*.
+  - ClimateMesh schreibt die Komfort-Temperatur des Reglers als Basis + Komfort-Verschiebung + Split-Absenkung, die Absenktemperatur als ihre Basis. Eine Änderung direkt am Regler wird überschrieben, frühestens nach 5 min erneut.
+  - Die Heizkurve bleibt die für Fernwärme allein; die Split-Hilfe senkt nur die Komfort-Temperatur.
+  - Im Panel unter Daten → Hydraulik steht, wie sich der Wert am Regler zusammensetzt.
+
 ## 0.8.0-beta.19
 
 - **Komfort-Verschiebung ohne Split-Räume:** Die automatische Komfort-Verschiebung lässt jetzt auch Räume außen vor, die über eine offene Tür Wärme von einem Split nebenan bekommen. Bisher zählten nur Räume mit eigenem Split als „beheizt“. Die anderen Ventile schlossen wegen der Split-Wärme, und die Verschiebung las daraus „Wasser zu warm“ und senkte den Komfort-Sollwert. Das Absenken bei Split-Hilfe ist Sache der Automatik *Vorlauf nach Split-Hilfe*.

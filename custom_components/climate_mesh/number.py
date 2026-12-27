@@ -1,19 +1,24 @@
-"""Adjustable limits and hand-set values per room."""
+"""Adjustable limits and hand-set values per room, base setpoints of the hub."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.number import NumberMode, RestoreNumber
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ClimateMeshConfigEntry
-from .const import CONF_PURIFIER
-from .coordinator import RoomController
+from .const import (
+    CONF_DH_BASE_CONTROL,
+    CONF_DH_COMFORT_ENTITY,
+    CONF_DH_SETBACK_ENTITY,
+    CONF_PURIFIER,
+)
+from .coordinator import ClimateMeshHub, RoomController
 from .core.radiator import head_setpoint
-from .entity import RoomEntity
+from .entity import HubEntity, RoomEntity
 
 
 async def async_setup_entry(
@@ -22,6 +27,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     hub = entry.runtime_data
+    dh = hub.district
+    if dh.get(CONF_DH_BASE_CONTROL) and dh.get(CONF_DH_COMFORT_ENTITY):
+        bases = [BaseSetpoint(hub, "comfort")]
+        if dh.get(CONF_DH_SETBACK_ENTITY):
+            bases.append(BaseSetpoint(hub, "setback"))
+        async_add_entities(bases)
     for subentry_id, room in hub.rooms.items():
         if room.air.get(CONF_PURIFIER):
             async_add_entities([PurifierNightLevel(room)], config_subentry_id=subentry_id)
@@ -29,6 +40,46 @@ async def async_setup_entry(
             async_add_entities([ManualValve(room)], config_subentry_id=subentry_id)
         if room.has_thermostat_head:
             async_add_entities([ThermostatHead(room)], config_subentry_id=subentry_id)
+
+
+class BaseSetpoint(HubEntity, RestoreNumber):
+    """Base comfort or setback setpoint ClimateMesh writes to the controller."""
+
+    _attr_native_min_value = 10
+    _attr_native_max_value = 28
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, hub: ClimateMeshHub, kind: str) -> None:
+        super().__init__(hub, f"base_{kind}")
+        self.kind = kind
+        self._attr_icon = "mdi:home-thermometer" if kind == "comfort" else "mdi:weather-night"
+
+    @property
+    def native_value(self) -> float | None:
+        return self.hub.dh_base[self.kind]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        base = (self.hub.snapshot.heat_curve or {}).get("base") or {}
+        if self.kind == "setback":
+            return {"written": base.get("setback_written")}
+        return {
+            "written": base.get("written"),
+            "shift": base.get("shift"),
+            "split": base.get("split"),
+        }
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.hub.set_base(self.kind, value)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self.hub.set_base(self.kind, last.native_value)
 
 
 class PurifierNightLevel(RoomEntity, RestoreNumber):

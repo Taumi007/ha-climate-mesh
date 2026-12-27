@@ -699,6 +699,48 @@ async def test_comfort_shift_of_the_heating_curve(hass: HomeAssistant) -> None:
     assert out["direction"] != 1 and room.name not in out["rooms"]
 
 
+async def test_base_setpoints_owned_by_climatemesh(hass: HomeAssistant) -> None:
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    hass.states.async_set("number.ecl_comfort", "19.5", {"min": 10, "max": 30, "step": 0.5})
+    hass.states.async_set("number.ecl_setback", "18.0", {"min": 10, "max": 30, "step": 0.5})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.ecl",
+            "comfort_entity": "number.ecl_comfort",
+            "setback_entity": "number.ecl_setback",
+            "base_control": True,
+        },
+    )
+    hub = entry.runtime_data
+    assert hass.states.get("number.climatemesh_base_comfort_temperature_district_heating")
+    calls = async_mock_service(hass, "number", "set_value")
+    hub.set_base("comfort", 21.0)
+    hub.set_base("setback", 17.0)
+    await hass.async_block_till_done()
+    assert {c.data["entity_id"]: c.data["value"] for c in calls} == {
+        "number.ecl_comfort": 21.0,
+        "number.ecl_setback": 17.0,
+    }
+    # A change at the controller is written over (not more than every 5 min).
+    hass.states.async_set("number.ecl_comfort", "21.0", {"min": 10, "max": 30, "step": 0.5})
+    hass.states.async_set("number.ecl_setback", "17.0", {"min": 10, "max": 30, "step": 0.5})
+    calls.clear()
+    hass.states.async_set("number.ecl_comfort", "23.0", {"min": 10, "max": 30, "step": 0.5})
+    await hass.async_block_till_done()
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert not calls  # the same value was just written
+    hub._base_writes = {k: (v, w - 301) for k, (v, w) in hub._base_writes.items()}
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert [c.data for c in calls][-1:] == [{"entity_id": "number.ecl_comfort", "value": 21.0}]
+    assert hub.snapshot.heat_curve["base"]["comfort"] == 21.0
+
+
 async def test_sensor_changes_are_taken_together(hass: HomeAssistant, monkeypatch) -> None:
     from datetime import timedelta
 

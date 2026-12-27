@@ -73,6 +73,7 @@ from .const import (
     CONF_DH_ASSIST_LIMIT,
     CONF_DH_ASSIST_LOWER,
     CONF_DH_ASSIST_RAISE,
+    CONF_DH_BASE_CONTROL,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -84,6 +85,7 @@ from .const import (
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SETBACK_ENTITY,
     CONF_DH_SHIFT_AUTO,
     CONF_DH_SUMMER_AUTO,
     CONF_DH_SUMMER_LIMIT,
@@ -937,6 +939,10 @@ class ClimateMeshHub:
         self._advice_issue_ids: set[str] = set()
         # Split assist: each room's setpoint and when it was last raised.
         self._assist_setpoints: dict[str, tuple[float, float]] = {}
+        # Base comfort and setback setpoints of the district heating
+        # controller, set on ClimateMesh's own number entities.
+        self.dh_base: dict[str, float | None] = {"comfort": None, "setback": None}
+        self._base_writes: dict[str, tuple[float, float]] = {}
         self.learning = LearningStore(hass, entry.entry_id)
 
     @callback
@@ -1535,12 +1541,33 @@ class ClimateMeshHub:
             active_raw = None
         # The split-assist offset sits on top of the comfort shift; set by
         # hand since our last write, the value is the new base without it.
-        written = assist.get("written")
-        if raw is not None and written is not None and abs(raw - written) > 0.05:
-            assist.update(offset=0.0, written=None)
+        owned = bool(self.district.get(CONF_DH_BASE_CONTROL))
         offset = float(assist.get("offset") or 0.0)
-        comfort = raw - offset if raw is not None else None
-        active = active_raw - offset if active_raw is not None else None
+        if owned:
+            # ClimateMesh owns the setpoint: it is our base plus the comfort
+            # shift plus the split's lowering; a change at the controller is
+            # written over.
+            if self.dh_base["comfort"] is None and raw is not None:
+                self.dh_base["comfort"] = state.get("base") or raw - offset
+            base_c = self.dh_base["comfort"]
+            if base_c is not None:
+                state["base"] = base_c
+                comfort = base_c + float(state.get("owned_shift") or 0.0)
+                state["written"] = comfort
+            else:
+                comfort = None
+            active = (
+                comfort + (active_raw - raw)
+                if comfort is not None and raw is not None and active_raw is not None
+                else None
+            )
+        else:
+            written = assist.get("written")
+            if raw is not None and written is not None and abs(raw - written) > 0.05:
+                assist.update(offset=0.0, written=None)
+                offset = 0.0
+            comfort = raw - offset if raw is not None else None
+            active = active_raw - offset if active_raw is not None else None
         exclude = set()
         hyd_rooms = (self.snapshot.hydraulics or {}).get("rooms") or {}
         for rid, r in self.rooms.items():
@@ -1574,15 +1601,52 @@ class ClimateMeshHub:
         name = {rid: r.name for rid, r in self.rooms.items()}
         aid = self._assist_plan(assist, t, hyd_out, preset, raw, active_raw, name)
         base_value = advice.target if advice.target is not None else comfort
+        if owned and advice.target is not None and self.dh_base["comfort"] is not None:
+            state["owned_shift"] = round(advice.target - self.dh_base["comfort"], 2)
+            self.learning.stepped()
         if raw is not None and base_value is not None:
             n_min, n_max = float(n_attrs.get("min", 10.0)), float(n_attrs.get("max", 30.0))
-            value = round(min(max(base_value + aid.offset, n_min), n_max), 2)
-            if abs(value - raw) > 0.05 and (advice.target is not None or aid.offset != offset):
+            value = hc.setpoint_value(
+                base_value + aid.offset,
+                min_value=n_min,
+                max_value=n_max,
+                step=float(n_attrs.get("step") or 0) or None,
+            )
+            if owned:
+                self._own_write(entity_id, value, raw, t)
+            elif abs(value - raw) > 0.05 and (advice.target is not None or aid.offset != offset):
                 assist["written"] = value
                 self.learning.stepped()
                 self.hass.async_create_task(
                     self._controller_call("number", "set_value", entity_id, {"value": value})
                 )
+        setback_id = self.district.get(CONF_DH_SETBACK_ENTITY)
+        setback_raw = _setting(self.hass.states.get(setback_id)) if setback_id else None
+        if owned and setback_id:
+            if self.dh_base["setback"] is None and setback_raw is not None:
+                self.dh_base["setback"] = setback_raw
+            sb_attrs = getattr(self.hass.states.get(setback_id), "attributes", {}) or {}
+            if self.dh_base["setback"] is not None and setback_raw is not None:
+                self._own_write(
+                    setback_id,
+                    hc.setpoint_value(
+                        self.dh_base["setback"],
+                        min_value=float(sb_attrs.get("min", 5.0)),
+                        max_value=float(sb_attrs.get("max", 30.0)),
+                        step=float(sb_attrs.get("step") or 0) or None,
+                    ),
+                    setback_raw,
+                    t,
+                )
+        self.snapshot.heat_curve["base"] = {
+            "owned": owned,
+            "comfort": self.dh_base["comfort"],
+            "setback": self.dh_base["setback"],
+            "shift": float(state.get("owned_shift") or 0.0) if owned else None,
+            "split": aid.offset,
+            "written": raw,
+            "setback_written": setback_raw,
+        }
         reason = advice.reason
         for rid, room_name in name.items():
             reason = reason.replace(rid, room_name)
@@ -1600,6 +1664,23 @@ class ClimateMeshHub:
             "automatic": auto,
             "limit": hc.SHIFT_LIMIT,
         }
+
+    def _own_write(self, entity_id: str, value: float, current: float, t: float) -> None:
+        """Write a setpoint ClimateMesh owns, at most every 5 min for the same value."""
+        if abs(value - current) <= 0.05:
+            return
+        last = self._base_writes.get(entity_id)
+        if last is not None and abs(last[0] - value) <= 0.05 and t - last[1] < 300:
+            return
+        self._base_writes[entity_id] = (value, t)
+        self.hass.async_create_task(
+            self._controller_call("number", "set_value", entity_id, {"value": value})
+        )
+
+    def set_base(self, kind: str, value: float) -> None:
+        """A base setpoint set on ClimateMesh's number entity."""
+        self.dh_base[kind] = float(value)
+        self.async_evaluate()
 
     @property
     def has_central_heat_pump(self) -> bool:

@@ -84,3 +84,9 @@ def test_summer_mode() -> None:
         outdoor_slow=18.0, preset="frost_protection", by_us=True, heat_wanted=True
     )
     assert cold_room.summer is False
+
+
+def test_setpoint_value_clamps_and_rounds_to_the_step() -> None:
+    assert hc.setpoint_value(18.3, min_value=10, max_value=30, step=0.5) == 18.5
+    assert hc.setpoint_value(8, min_value=10, max_value=30, step=0.5) == 10
+    assert hc.setpoint_value(18.37, min_value=10, max_value=30, step=None) == 18.37

@@ -44,6 +44,8 @@
               "summer_auto": "Sommerbetrieb automatisch schalten",
               "comfort_entity": "Komfort-Sollwert des Reglers",
               "curve_shift_auto": "Heizkurve automatisch parallel verschieben",
+              "setback_entity": "Absenk-Sollwert des Reglers",
+              "base_control": "ClimateMesh führt die Sollwerte des Reglers",
               "sun_ahead_auto": "Vor Sonne automatisch absenken",
               "sun_ahead_lead": "Trägheit des Bodens (Sonne voraus)",
               "sun_ahead_preset": "Preset zum Absenken (Sonne voraus)",
@@ -62,6 +64,8 @@
               "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
               "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
               "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik).",
+              "setback_entity": "Optional: die Absenktemperatur des Reglers (eine Number-Entität, z. B. „Absenkung-Temperatur“ des ECL310).",
+              "base_control": "An: Die Basis-Komfort- und -Absenktemperatur stellst du bei ClimateMesh ein (zwei Number-Entitäten am Hub-Gerät). ClimateMesh schreibt die Komfort-Temperatur des Reglers als Basis + Komfort-Verschiebung + Split-Absenkung, die Absenktemperatur als ihre Basis. Eine Änderung am Regler wird überschrieben. Die Heizkurve bleibt die für Fernwärme allein. Aus: die Werte am Regler sind die Basis.",
               "sun_ahead_auto": "Eine Fußboden- oder Deckenheizung heizt noch stundenlang nach. Zeigt die Vorhersage innerhalb dieser Trägheit eine Sonnenphase, die einen Raum stärker wärmt, als er verliert, geht der Heizkreis vorher auf das Absenk-Preset und rechtzeitig für den Abend zurück – sofort, wenn sich die Vorhersage ändert oder ein Raum 0,7 K zu kalt wird. Braucht die Fenster der sonnigen Räume im Grundriss. Aus: nur Vorschlag (Panel, Daten → Hydraulik).",
               "sun_ahead_lead": "Wie lange der Boden nach dem Absenken weiterheizt: etwa 3 h bei 65 mm Nassestrich, 1 h bei einer Decke.",
               "sun_ahead_preset": "Das Preset des Reglers zum Absenken, z. B. setback.",
@@ -240,6 +244,8 @@
               "summer_auto": "Sommerbetrieb automatisch schalten",
               "comfort_entity": "Komfort-Sollwert des Reglers",
               "curve_shift_auto": "Heizkurve automatisch parallel verschieben",
+              "setback_entity": "Absenk-Sollwert des Reglers",
+              "base_control": "ClimateMesh führt die Sollwerte des Reglers",
               "sun_ahead_auto": "Vor Sonne automatisch absenken",
               "sun_ahead_lead": "Trägheit des Bodens (Sonne voraus)",
               "sun_ahead_preset": "Preset zum Absenken (Sonne voraus)",
@@ -258,6 +264,8 @@
               "summer_auto": "Aus: nur Vorschlag (Reparaturhinweis).",
               "comfort_entity": "Optional: die Komforttemperatur des Reglers (eine Number-Entität, z. B. „Komfort-Temperatur“ des ECL310). Sie verschiebt die ganze Heizkurve parallel. ClimateMesh liest dafür die Ventile: Bleibt das am weitesten offene 3 h unter 40 %, ist das Wasser wärmer als nötig (0,5 K runter); ist ein Raum 0,5 K zu kalt bei weit offenem Ventil, 0,5 K hinauf. Höchstens ein Schritt in 6 h, höchstens ±3 K von deinem eingestellten Wert. Unterdimensionierte Heizkörper und der Engpass zählen gar nicht, ebenso Räume, die gerade der Split heizt, offene Fenster und auffällige Ventile.",
               "curve_shift_auto": "Schreibt den Komfort-Sollwert selbst. Aus: nur Vorschlag im Panel (Daten → Hydraulik).",
+              "setback_entity": "Optional: die Absenktemperatur des Reglers (eine Number-Entität, z. B. „Absenkung-Temperatur“ des ECL310).",
+              "base_control": "An: Die Basis-Komfort- und -Absenktemperatur stellst du bei ClimateMesh ein (zwei Number-Entitäten am Hub-Gerät). ClimateMesh schreibt die Komfort-Temperatur des Reglers als Basis + Komfort-Verschiebung + Split-Absenkung, die Absenktemperatur als ihre Basis. Eine Änderung am Regler wird überschrieben. Die Heizkurve bleibt die für Fernwärme allein. Aus: die Werte am Regler sind die Basis.",
               "sun_ahead_auto": "Eine Fußboden- oder Deckenheizung heizt noch stundenlang nach. Zeigt die Vorhersage innerhalb dieser Trägheit eine Sonnenphase, die einen Raum stärker wärmt, als er verliert, geht der Heizkreis vorher auf das Absenk-Preset und rechtzeitig für den Abend zurück – sofort, wenn sich die Vorhersage ändert oder ein Raum 0,7 K zu kalt wird. Braucht die Fenster der sonnigen Räume im Grundriss. Aus: nur Vorschlag (Panel, Daten → Hydraulik).",
               "sun_ahead_lead": "Wie lange der Boden nach dem Absenken weiterheizt: etwa 3 h bei 65 mm Nassestrich, 1 h bei einer Decke.",
               "sun_ahead_preset": "Das Preset des Reglers zum Absenken, z. B. setback.",
@@ -1168,6 +1176,12 @@
       },
       "thermostat_head": {
         "name": "Thermostatkopf (Stufe)"
+      },
+      "base_comfort": {
+        "name": "Basis-Komforttemperatur (Fernwärme)"
+      },
+      "base_setback": {
+        "name": "Basis-Absenktemperatur (Fernwärme)"
       }
     },
     "switch": {

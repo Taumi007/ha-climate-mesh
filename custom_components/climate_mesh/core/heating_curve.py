@@ -300,6 +300,17 @@ def _reference(
     return used, left_out
 
 
+def setpoint_value(
+    target: float, *, min_value: float, max_value: float, step: float | None
+) -> float:
+    """``target`` clamped to the controller's range and rounded to its step."""
+    value = min(max(target, min_value), max_value)
+    if step and step > 0:
+        value = min_value + round((value - min_value) / step) * step
+        value = min(max(value, min_value), max_value)
+    return round(value, 2)
+
+
 def plan_shift(
     state: dict[str, Any],
     *,

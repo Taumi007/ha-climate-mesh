@@ -47,6 +47,7 @@ from .const import (
     CONF_DH_ASSIST_LIMIT,
     CONF_DH_ASSIST_LOWER,
     CONF_DH_ASSIST_RAISE,
+    CONF_DH_BASE_CONTROL,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -58,6 +59,7 @@ from .const import (
     CONF_DH_POWER,
     CONF_DH_PUMP,
     CONF_DH_RETURN_TEMP,
+    CONF_DH_SETBACK_ENTITY,
     CONF_DH_SHIFT_AUTO,
     CONF_DH_SUMMER_AUTO,
     CONF_DH_SUMMER_LIMIT,
@@ -380,6 +382,10 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_DH_COMFORT_ENTITY, dh): _entity("number"),
                         vol.Optional(
                             CONF_DH_SHIFT_AUTO, default=dh.get(CONF_DH_SHIFT_AUTO, False)
+                        ): selector.BooleanSelector(),
+                        _opt(CONF_DH_SETBACK_ENTITY, dh): _entity("number"),
+                        vol.Optional(
+                            CONF_DH_BASE_CONTROL, default=dh.get(CONF_DH_BASE_CONTROL, False)
                         ): selector.BooleanSelector(),
                         vol.Optional(
                             CONF_DH_SUMMER_LIMIT,

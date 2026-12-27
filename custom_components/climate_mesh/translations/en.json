@@ -44,6 +44,8 @@
               "summer_auto": "Switch summer mode automatically",
               "comfort_entity": "Comfort setpoint of the controller",
               "curve_shift_auto": "Shift the heating curve automatically",
+              "setback_entity": "Setback setpoint of the controller",
+              "base_control": "ClimateMesh sets the controller's setpoints",
               "sun_ahead_auto": "Set back ahead of the sun automatically",
               "sun_ahead_lead": "Floor inertia (sun ahead)",
               "sun_ahead_preset": "Preset for setting back (sun ahead)",
@@ -62,6 +64,8 @@
               "summer_auto": "Off: suggestion only (repair notice).",
               "comfort_entity": "Optional: the controller's comfort temperature (a number entity, e.g. the ECL310's \"Comfort temperature\"). It shifts the whole heating curve up or down. ClimateMesh reads the valves: if the most open one stays below 40 % for 3 h the water is warmer than needed (lower by 0.5 K); if a room is 0.5 K too cold with its valve wide open, raise by 0.5 K. At most one step per 6 h, at most ±3 K from the setpoint you set. Undersized radiators and the bottleneck are left out completely, as are rooms the split heats, open windows and faulty valves.",
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics).",
+              "setback_entity": "Optional: the controller's setback temperature (a number entity, e.g. the ECL310's \"Setback temperature\").",
+              "base_control": "On: the base comfort and setback temperatures are set on ClimateMesh (two number entities on the hub device). ClimateMesh writes the comfort setpoint as base + comfort shift + split lowering, and the setback setpoint as its base; a change at the controller is written over. The heating curve stays the one for district heating alone. Off: the controller's own values are the base.",
               "sun_ahead_auto": "A floor or ceiling heating keeps heating for hours. When the forecast shows a sunny spell within the inertia that warms a room by more than it loses, the circuit goes to the setback preset beforehand and back in time for the evening, at once when the forecast changes or a room gets 0.7 K too cold. Needs the windows of the sunny rooms on the plan. Off: suggestion only (panel, Data → Hydraulics).",
               "sun_ahead_lead": "How long the floor keeps heating after the water is turned down: about 3 h for 65 mm wet screed, 1 h for a ceiling.",
               "sun_ahead_preset": "The controller's preset for setting back, e.g. setback.",
@@ -240,6 +244,8 @@
               "summer_auto": "Switch summer mode automatically",
               "comfort_entity": "Comfort setpoint of the controller",
               "curve_shift_auto": "Shift the heating curve automatically",
+              "setback_entity": "Setback setpoint of the controller",
+              "base_control": "ClimateMesh sets the controller's setpoints",
               "sun_ahead_auto": "Set back ahead of the sun automatically",
               "sun_ahead_lead": "Floor inertia (sun ahead)",
               "sun_ahead_preset": "Preset for setting back (sun ahead)",
@@ -258,6 +264,8 @@
               "summer_auto": "Off: suggestion only (repair notice).",
               "comfort_entity": "Optional: the controller's comfort temperature (a number entity, e.g. the ECL310's \"Comfort temperature\"). It shifts the whole heating curve up or down. ClimateMesh reads the valves: if the most open one stays below 40 % for 3 h the water is warmer than needed (lower by 0.5 K); if a room is 0.5 K too cold with its valve wide open, raise by 0.5 K. At most one step per 6 h, at most ±3 K from the setpoint you set. Undersized radiators and the bottleneck are left out completely, as are rooms the split heats, open windows and faulty valves.",
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics).",
+              "setback_entity": "Optional: the controller's setback temperature (a number entity, e.g. the ECL310's \"Setback temperature\").",
+              "base_control": "On: the base comfort and setback temperatures are set on ClimateMesh (two number entities on the hub device). ClimateMesh writes the comfort setpoint as base + comfort shift + split lowering, and the setback setpoint as its base; a change at the controller is written over. The heating curve stays the one for district heating alone. Off: the controller's own values are the base.",
               "sun_ahead_auto": "A floor or ceiling heating keeps heating for hours. When the forecast shows a sunny spell within the inertia that warms a room by more than it loses, the circuit goes to the setback preset beforehand and back in time for the evening, at once when the forecast changes or a room gets 0.7 K too cold. Needs the windows of the sunny rooms on the plan. Off: suggestion only (panel, Data → Hydraulics).",
               "sun_ahead_lead": "How long the floor keeps heating after the water is turned down: about 3 h for 65 mm wet screed, 1 h for a ceiling.",
               "sun_ahead_preset": "The controller's preset for setting back, e.g. setback.",
@@ -1168,6 +1176,12 @@
       },
       "thermostat_head": {
         "name": "Thermostatic head (level)"
+      },
+      "base_comfort": {
+        "name": "Base comfort temperature (district heating)"
+      },
+      "base_setback": {
+        "name": "Base setback temperature (district heating)"
       }
     },
     "switch": {
