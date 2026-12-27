@@ -1255,7 +1255,7 @@ export class HeatLoadView {
     const kindOf = (e) => this.construction(e.construction)?.kind ?? "wall";
     const lossOf = (list) => list.reduce((sum, e) => sum + (results[e.id]?.loss ?? 0), 0);
     const head = h("div", { class: "hl-el head" }, [t.hl_construction, t.hl_label, t.hl_size, t.hl_adjacent, t.hl_within, t.hl_loss_design, ""].map((c) => h("span", {}, c)));
-    const view = this.elementView ?? "wall";
+    const view = this.elementView ?? "kind";
     const groups = [];
     if (view === "wall") {
       this.collapsed ??= new Set();
@@ -1309,7 +1309,7 @@ export class HeatLoadView {
       }
     }
     const switcher = h("div", { class: "chips hl-view" },
-      [["wall", "wall", t.hl_view_wall], ["kind", "format-list-group", t.hl_view_kind]].map(([v, ic, label]) =>
+      [["kind", "format-list-group", t.hl_view_kind], ["wall", "wall", t.hl_view_wall]].map(([v, ic, label]) =>
         h("button", { class: `chip ${view === v ? "on" : ""}`, "aria-pressed": String(view === v), onclick: () => { this.elementView = v; this.s.rerender(); } }, icon(ic), label)));
     const add = (kind) => {
       const c = cons.find((x) => x.kind === kind);
