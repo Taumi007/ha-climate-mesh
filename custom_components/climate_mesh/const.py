@@ -216,11 +216,10 @@ CONF_ST_AREA: Final = "area"  # m² aperture
 CONF_ST_FLOW: Final = "flow_rate"  # L/min
 CONF_ST_RETURN: Final = "return_temperature"
 
-# Surface heating/cooling: an underfloor or ceiling circuit (core/floor_heating.py).
+# Surface heating/cooling (core/floor_heating.py): underfloor and ceiling
+# heating are two systems, each with its own room section and settings.
 SECTION_FLOOR: Final = "floor_heating"
-# A second surface circuit in the same room (a ceiling over a heated floor).
-SECTION_FLOOR2: Final = "floor_heating_2"
-CONF_FLOOR_KIND: Final = "kind"  # floor | ceiling
+SECTION_CEILING: Final = "ceiling_heating"
 CONF_FLOOR_SURFACE: Final = "surface"  # m² laid
 CONF_FLOOR_COVERING: Final = "covering"
 CONF_FLOOR_SCREED: Final = "screed"  # mm
@@ -235,7 +234,8 @@ CONF_FLOOR_COOLING: Final = "cooling"
 CONF_FLOOR_MAX_SURFACE: Final = "max_surface"  # °C
 CONF_FLOOR_PERIOD: Final = "pwm_period"  # min
 CONF_FLOOR_MIN_CYCLE: Final = "min_cycle"  # min
-FLOOR_KINDS: Final = ["floor", "ceiling"]
+CONF_FLOOR_KP: Final = "kp"  # duty per K
+CONF_FLOOR_TI: Final = "integral_time"  # h
 FLOOR_COVERINGS: Final = ["tiles", "stone", "vinyl", "laminate", "parquet", "carpet"]
 
 SECTION_SHADING: Final = "shading"

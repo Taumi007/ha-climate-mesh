@@ -77,13 +77,14 @@ from .const import (
     CONF_FLOOR_DUTY,
     CONF_FLOOR_DUTY_STATE,
     CONF_FLOOR_FLOW,
-    CONF_FLOOR_KIND,
+    CONF_FLOOR_KP,
     CONF_FLOOR_MAX_SURFACE,
     CONF_FLOOR_MIN_CYCLE,
     CONF_FLOOR_PERIOD,
     CONF_FLOOR_RETURN,
     CONF_FLOOR_SCREED,
     CONF_FLOOR_SURFACE,
+    CONF_FLOOR_TI,
     CONF_FUEL_CLIMATE,
     CONF_FUEL_RATE,
     CONF_FUEL_RATED,
@@ -193,7 +194,6 @@ from .const import (
     DEFAULT_SETBACK_PRESET,
     DOMAIN,
     FLOOR_COVERINGS,
-    FLOOR_KINDS,
     HP_KIND_SPLIT,
     HP_KINDS,
     MANUAL_HEAD,
@@ -205,11 +205,11 @@ from .const import (
     REPORT_CHOICES,
     SECTION_AIR,
     SECTION_BUFFER,
+    SECTION_CEILING,
     SECTION_CENTRAL_HP,
     SECTION_DISTRICT_HEATING,
     SECTION_ENERGY,
     SECTION_FLOOR,
-    SECTION_FLOOR2,
     SECTION_FUEL_HEATER,
     SECTION_HEAT_PUMP,
     SECTION_HEATER,
@@ -229,6 +229,7 @@ from .const import (
     WIRELESS_AUTO,
     WIRELESS_CHOICES,
 )
+from .core import floor_heating as fh
 from .core import heater_pid, presence
 from .core import split_assist as sa
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
@@ -269,15 +270,12 @@ def _price() -> selector.NumberSelector:
 def _number(
     minimum: float, maximum: float, step: float | str, unit: str | None = None
 ) -> selector.NumberSelector:
-    return selector.NumberSelector(
-        selector.NumberSelectorConfig(
-            min=minimum,
-            max=maximum,
-            step=step,
-            unit_of_measurement=unit,
-            mode=selector.NumberSelectorMode.BOX,
-        )
+    config = selector.NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=selector.NumberSelectorMode.BOX
     )
+    if unit is not None:  # the selector wants a string or nothing
+        config["unit_of_measurement"] = unit
+    return selector.NumberSelector(config)
 
 
 def _choice(options: list[str], key: str, multiple: bool = False) -> selector.SelectSelector:
@@ -572,6 +570,8 @@ class ClimateMeshConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create the single ClimateMesh hub."""
 
     VERSION = 1
+    # 2: underfloor and ceiling heating as two room sections (__init__.py).
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         await self.async_set_unique_id(DOMAIN)
@@ -629,15 +629,19 @@ def _with_modules(entry: ConfigEntry) -> dict[str, Any]:
 
 
 def _surface_schema(floor: Mapping[str, Any], kind: str) -> vol.Schema:
-    """Fields of one surface heating circuit."""
-    return vol.Schema(
+    """Fields of one surface heating system (underfloor or ceiling)."""
+    covering: dict[Any, Any] = (
         {
-            vol.Optional(CONF_FLOOR_KIND, default=floor.get(CONF_FLOOR_KIND, kind)): _choice(
-                FLOOR_KINDS, "floor_kind"
-            ),
-            _opt(CONF_FLOOR_SURFACE, floor): _number(1, 500, 0.5, "m²"),
             _opt(CONF_FLOOR_COVERING, floor): _choice(FLOOR_COVERINGS, "floor_covering"),
             _opt(CONF_FLOOR_SCREED, floor): _number(20, 150, 5, "mm"),
+        }
+        if kind == fh.FLOOR
+        else {}
+    )
+    return vol.Schema(
+        {
+            _opt(CONF_FLOOR_SURFACE, floor): _number(1, 500, 0.5, "m²"),
+            **covering,
             _opt(CONF_FLOOR_ACTUATOR, floor): _entity(["switch", "input_boolean"]),
             _opt(CONF_FLOOR_DUTY, floor): _entity(["number", "input_number"]),
             _opt(CONF_FLOOR_DUTY_STATE, floor): _entity(
@@ -651,11 +655,14 @@ def _surface_schema(floor: Mapping[str, Any], kind: str) -> vol.Schema:
             _opt(CONF_FLOOR_MAX_SURFACE, floor): _number(24, 35, 0.5, "°C"),
             _opt(CONF_FLOOR_PERIOD, floor): _number(10, 120, 5, "min"),
             _opt(CONF_FLOOR_MIN_CYCLE, floor): _number(1, 30, 1, "min"),
+            _opt(CONF_FLOOR_KP, floor): _number(0.05, 1.0, 0.05),
+            _opt(CONF_FLOOR_TI, floor): _number(1, 24, 0.5, "h"),
         }
     )
 
 
 def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema:
+    current = fh.split_sections(current) or current
     sensors = current.get(SECTION_SENSORS, {})
     openings = current.get(SECTION_OPENINGS, {})
     hp = current.get(SECTION_HEAT_PUMP, {})
@@ -823,10 +830,10 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
         {"collapsed": True},
     )
     fields[vol.Optional(SECTION_FLOOR, default={})] = section(
-        _surface_schema(floor, FLOOR_KINDS[0]), {"collapsed": True}
+        _surface_schema(floor, fh.FLOOR), {"collapsed": True}
     )
-    fields[vol.Optional(SECTION_FLOOR2, default={})] = section(
-        _surface_schema(current.get(SECTION_FLOOR2, {}), FLOOR_KINDS[1]), {"collapsed": True}
+    fields[vol.Optional(SECTION_CEILING, default={})] = section(
+        _surface_schema(current.get(SECTION_CEILING, {}), fh.CEILING), {"collapsed": True}
     )
     fields[vol.Required(SECTION_AIR)] = section(
         vol.Schema(
@@ -997,7 +1004,7 @@ def validate_room(data: Mapping[str, Any]) -> dict[str, str]:
         errors[SECTION_RADIATOR] = "invalid_radiators"
     elif more and not rad.get(CONF_RAD_NOMINAL_POWER):
         errors[SECTION_RADIATOR] = "nominal_power_required"
-    for sec in (SECTION_FLOOR, SECTION_FLOOR2):
+    for sec in (SECTION_FLOOR, SECTION_CEILING):
         floor = data.get(sec) or {}
         if (floor.get(CONF_FLOOR_ACTUATOR) or floor.get(CONF_FLOOR_DUTY)) and not floor.get(
             CONF_FLOOR_SURFACE

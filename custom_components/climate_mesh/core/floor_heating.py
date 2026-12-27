@@ -30,6 +30,14 @@ Control
     controller around the setpoint plus a feed-forward from the room's
     heat loss and the circuit's full output now.
 
+Systems
+    Underfloor and ceiling heating are two systems of their own, each with
+    its section in the room (``floor_heating``, ``ceiling_heating``) and its
+    own control settings (``DEFAULTS``). They start out alike; either can be
+    tuned without touching the other. ``split_sections`` moves rooms saved
+    before the split (one section with a ``kind`` and an optional second
+    one) to the two sections.
+
 Cooling
     Only with the dew point in mind: the water (and so the surface) must
     stay ``DEW_MARGIN`` above the room's dew point, or condensate forms.
@@ -41,10 +49,17 @@ Pure Python.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 FLOOR, CEILING = "floor", "ceiling"
 KINDS = (FLOOR, CEILING)
+
+# Room sections of the two systems, and the ones used before the split.
+SECTIONS: dict[str, str] = {FLOOR: "floor_heating", CEILING: "ceiling_heating"}
+LEGACY_SECOND = "floor_heating_2"
+LEGACY_KIND = "kind"
 
 # Thermal resistance of the covering, m²K/W (EN 1264-2 typical values).
 COVERINGS: dict[str, float] = {
@@ -76,6 +91,73 @@ TI = 6 * 3600.0  # s
 PERIOD = 30.0  # min, SlowPWM of a thermal actuator
 MIN_CYCLE = 5.0  # min
 DUTY_STEP = 5  # %, what is sent to an ESP (fewer writes)
+
+
+@dataclass(slots=True, frozen=True)
+class Tuning:
+    """Control settings of one system (each room may override them)."""
+
+    kp: float  # duty per K
+    ti_h: float  # integral time, h
+    period: float  # min, SlowPWM
+    min_cycle: float  # min
+
+
+# The same for both for now; tune one without the other here or per room.
+DEFAULTS: dict[str, Tuning] = {
+    FLOOR: Tuning(kp=KP, ti_h=TI / 3600.0, period=PERIOD, min_cycle=MIN_CYCLE),
+    CEILING: Tuning(kp=KP, ti_h=TI / 3600.0, period=PERIOD, min_cycle=MIN_CYCLE),
+}
+
+
+def tuning(kind: str, conf: Mapping[str, Any]) -> Tuning:
+    """A system's control settings: the room's own, else the system default."""
+    base = DEFAULTS.get(kind, DEFAULTS[FLOOR])
+
+    def pick(key: str, default: float) -> float:
+        value = conf.get(key)
+        return float(value) if isinstance(value, int | float) and value > 0 else default
+
+    return Tuning(
+        kp=pick("kp", base.kp),
+        ti_h=pick("integral_time", base.ti_h),
+        period=pick("pwm_period", base.period),
+        min_cycle=pick("min_cycle", base.min_cycle),
+    )
+
+
+def split_sections(room: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Room data with the old surface sections moved to the two systems.
+
+    Before the split a room had ``floor_heating`` with a ``kind`` (floor or
+    ceiling) and maybe ``floor_heating_2`` (a ceiling by default). Returns
+    None when there is nothing to move.
+    """
+    first = dict(room.get(SECTIONS[FLOOR]) or {})
+    second = dict(room.get(LEGACY_SECOND) or {})
+    has_ceiling = SECTIONS[CEILING] in room
+    if LEGACY_SECOND not in room and LEGACY_KIND not in first:
+        return None
+    out = dict(room)
+    out.pop(LEGACY_SECOND, None)
+    if has_ceiling:
+        first.pop(LEGACY_KIND, None)
+        out[SECTIONS[FLOOR]] = first
+        return out
+    slots: dict[str, dict[str, Any]] = {}
+    for conf, default in ((first, FLOOR), (second, CEILING)):
+        if not any(v not in (None, "", [], {}) for k, v in conf.items() if k != LEGACY_KIND):
+            continue
+        kind = conf.pop(LEGACY_KIND, None) or default
+        if kind not in KINDS:
+            kind = default
+        if kind in slots:  # two of a kind: the second takes the other slot
+            kind = CEILING if kind == FLOOR else FLOOR
+        slots[kind] = conf
+    out[SECTIONS[FLOOR]] = slots.get(FLOOR, {})
+    if CEILING in slots:
+        out[SECTIONS[CEILING]] = slots[CEILING]
+    return out
 
 
 def k_heat(kind: str, covering: str | None) -> float:

@@ -33,19 +33,20 @@ const SYS = [
   { key: "buffer", icon: "storage-tank-outline", group: "generation", module: "buffer_tank", section: "buffer", sensor: "buffer_charge" },
   { key: "solar_thermal", icon: "solar-panel", group: "generation", module: "solar_thermal", section: "solar_thermal", sensor: "solar_thermal_power" },
   { key: "radiators", icon: "radiator", group: "distribution", module: "radiators", part: "radiator" },
-  { key: "surface", icon: "heating-coil", group: "distribution", module: "surface_heating", part: "floor_heating" },
+  { key: "floor", icon: "border-bottom-variant", group: "distribution", module: "floor_heating", part: "floor_heating" },
+  { key: "ceiling", icon: "border-top-variant", group: "distribution", module: "ceiling_heating", part: "ceiling_heating" },
   { key: "airing", icon: "window-open-variant", group: "ventilation" },
   { key: "fans", icon: "fan", group: "ventilation", module: "fans", part: "ventilation" },
   { key: "radon", icon: "radioactive", group: "ventilation", module: "radon" },
 ];
 const SYS_GROUPS = ["power", "generation", "distribution", "ventilation"];
-const MODULES = ["pv", "district_heating", "central_heat_pump", "buffer_tank", "solar_thermal", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "surface_heating", "fans", "radon"];
+const MODULES = ["pv", "district_heating", "central_heat_pump", "buffer_tank", "solar_thermal", "split_ac", "electric_heaters", "fuel_heaters", "radiators", "floor_heating", "ceiling_heating", "fans", "radon"];
 const MODULE_ICON = {
   pv: "solar-power", district_heating: "heating-coil", central_heat_pump: "heat-pump-outline", buffer_tank: "storage-tank-outline", solar_thermal: "solar-panel", split_ac: "air-conditioner", electric_heaters: "heat-wave", fuel_heaters: "fire",
-  radiators: "radiator", surface_heating: "heating-coil", fans: "fan", radon: "radioactive",
+  radiators: "radiator", floor_heating: "border-bottom-variant", ceiling_heating: "border-top-variant", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", floor_heating: "surface_heating", ventilation: "fans", radon_fan: "radon", shading: "shading" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", floor_heating: "floor_heating", ceiling_heating: "ceiling_heating", ventilation: "fans", radon_fan: "radon", shading: "shading" };
 // Hub fields shown on a system page instead of their own category.
 const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
@@ -68,8 +69,12 @@ const PARTS = [
     present: (d) => !!d.climate },
   { key: "electric_heater", icon: "heat-wave", sec: "electric_heater", fields: ["heater", "plug", "power", "rated_power", "start_below", "mobile"],
     present: (d) => !!d.heater },
-  { key: "floor_heating", icon: "heating-coil", sec: "floor_heating",
-    fields: ["kind", "surface", "covering", "screed", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle"],
+  // Underfloor and ceiling heating: two systems, each with its own settings.
+  { key: "floor_heating", icon: "border-bottom-variant", sec: "floor_heating",
+    fields: ["surface", "covering", "screed", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
+    present: (d) => !!d.surface },
+  { key: "ceiling_heating", icon: "border-top-variant", sec: "ceiling_heating",
+    fields: ["surface", "actuator", "duty_entity", "duty_state", "flow_temperature", "return_temperature", "cooling", "max_surface", "pwm_period", "min_cycle", "kp", "integral_time"],
     present: (d) => !!d.surface },
   { key: "humidifier", icon: "air-humidifier", sec: "air", fields: ["humidifier", "humidifier_water_low"],
     present: (d) => !!d.humidifier },

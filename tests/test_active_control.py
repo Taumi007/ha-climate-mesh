@@ -1080,8 +1080,13 @@ async def test_floor_and_ceiling_heating_in_one_room(
     await hass.async_block_till_done()
     select = hass.states.get("select.schlafzimmer_control").attributes
     assert select["floor_duty"]["plan"]["state"] > 0
-    assert select["floor2_duty"]["plan"]["state"] > 0
-    assert "ceiling" in select["floor2_duty"]["reason"]
+    assert select["ceiling_duty"]["plan"]["state"] > 0
+    assert "ceiling" in select["ceiling_duty"]["reason"]
+    # Saved before the split: the second circuit moved to its own section.
+    data = next(iter(entry.subentries.values())).data
+    assert "floor_heating_2" not in data
+    assert "kind" not in data["floor_heating"]
+    assert data["ceiling_heating"]["duty_entity"] == "number.bedroom_ceiling_duty"
     freezer.tick(timedelta(hours=2))
     for name in ("floor", "ceiling"):
         hass.states.async_set(f"sensor.bedroom_{name}_valve", "50", {"unit_of_measurement": "%"})

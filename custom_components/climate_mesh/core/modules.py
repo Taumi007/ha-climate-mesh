@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from . import floor_heating as fh
+
 # Supported modules, in the order the panel lists them.
 MODULES: tuple[str, ...] = (
     "pv",
@@ -22,7 +24,8 @@ MODULES: tuple[str, ...] = (
     "electric_heaters",
     "fuel_heaters",
     "radiators",
-    "surface_heating",
+    "floor_heating",
+    "ceiling_heating",
     "fans",
     "radon",
     "shading",
@@ -51,8 +54,11 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
         rad = room.get("radiator") or {}
         if rad.get("climate") or rad.get("valve") or rad.get("nominal_power"):
             found.add("radiators")
-        if any((room.get(k) or {}).get("surface") for k in ("floor_heating", "floor_heating_2")):
-            found.add("surface_heating")
+        surfaces = fh.split_sections(room) or room
+        if (surfaces.get(fh.SECTIONS[fh.FLOOR]) or {}).get("surface"):
+            found.add("floor_heating")
+        if (surfaces.get(fh.SECTIONS[fh.CEILING]) or {}).get("surface"):
+            found.add("ceiling_heating")
         if (room.get("heat_pump") or {}).get("climate"):
             found.add("split_ac")
         if (room.get("electric_heater") or {}).get("heater"):
@@ -77,5 +83,9 @@ def effective(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) ->
     section = options.get("modules")
     if isinstance(section, Mapping) and section.get("enabled"):
         chosen = set(section["enabled"])
+        if "surface_heating" in chosen:  # one module before the split
+            rooms = list(rooms)
+            found = {m for m in derive(options, rooms) if m.endswith("_heating")}
+            chosen |= (found & {"floor_heating", "ceiling_heating"}) or {"floor_heating"}
         return [m for m in MODULES if m in chosen]
     return derive(options, rooms)

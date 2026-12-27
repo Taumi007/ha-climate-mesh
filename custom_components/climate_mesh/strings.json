@@ -528,10 +528,9 @@
               }
             },
             "floor_heating": {
-              "name": "Underfloor / ceiling heating",
-              "description": "A surface heating (or cooling) circuit. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
+              "name": "Underfloor heating",
+              "description": "An underfloor heating (or cooling) circuit, its own system next to a ceiling heating. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
               "data": {
-                "kind": "Kind",
                 "surface": "Heated surface",
                 "covering": "Floor covering",
                 "screed": "Screed thickness",
@@ -543,7 +542,9 @@
                 "cooling": "Cools in summer",
                 "max_surface": "Highest surface temperature",
                 "pwm_period": "PWM period",
-                "min_cycle": "Shortest on/off time"
+                "min_cycle": "Shortest on/off time",
+                "kp": "Control gain",
+                "integral_time": "Integral time"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -557,17 +558,16 @@
                 "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
                 "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
-                "min_cycle": "Default 5 min."
+                "min_cycle": "Default 5 min.",
+                "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
               }
             },
-            "floor_heating_2": {
-              "name": "Second surface heating",
-              "description": "A second circuit in the same room, e.g. a ceiling heating over the underfloor heating. Same fields; ClimateMesh adds both up and splits the loss between them.",
+            "ceiling_heating": {
+              "name": "Ceiling heating",
+              "description": "A ceiling heating (or cooling) circuit, its own system with its own settings. It starts with the same control as the underfloor heating; with both in a room, ClimateMesh splits the loss between them.",
               "data": {
-                "kind": "Kind",
                 "surface": "Heated surface",
-                "covering": "Floor covering",
-                "screed": "Screed thickness",
                 "actuator": "Actuator (switch)",
                 "duty_entity": "Duty for the ESP (number, %)",
                 "duty_state": "Valve state (measured)",
@@ -576,12 +576,12 @@
                 "cooling": "Cools in summer",
                 "max_surface": "Highest surface temperature",
                 "pwm_period": "PWM period",
-                "min_cycle": "Shortest on/off time"
+                "min_cycle": "Shortest on/off time",
+                "kp": "Control gain",
+                "integral_time": "Integral time"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
-                "covering": "Tiles give more heat than parquet or carpet at the same water temperature.",
-                "screed": "Thicker screed stores more and reacts more slowly (65 mm: about 3 h).",
                 "actuator": "Thermal valve actuator; ClimateMesh switches it on for the duty's share of each period.",
                 "duty_entity": "A number entity of an ESP (0–100 %). The ESP runs the valve with its own slow PWM; see docs/esphome-floor-heating.yaml.",
                 "duty_state": "What the valve really gets: a sensor in % or the relay's on/off state, e.g. when the ESP's own controller drives it in shadow mode. Empty: the duty entity or the actuator.",
@@ -590,7 +590,9 @@
                 "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
                 "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
-                "min_cycle": "Default 5 min."
+                "min_cycle": "Default 5 min.",
+                "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
               }
             },
             "air": {
@@ -782,10 +784,9 @@
               }
             },
             "floor_heating": {
-              "name": "Underfloor / ceiling heating",
-              "description": "A surface heating (or cooling) circuit. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
+              "name": "Underfloor heating",
+              "description": "An underfloor heating (or cooling) circuit, its own system next to a ceiling heating. Its valve is either switched by ClimateMesh with SlowPWM (actuator), or ClimateMesh hands a duty in percent to an ESP, which does the timing itself (duty entity).",
               "data": {
-                "kind": "Kind",
                 "surface": "Heated surface",
                 "covering": "Floor covering",
                 "screed": "Screed thickness",
@@ -797,7 +798,9 @@
                 "cooling": "Cools in summer",
                 "max_surface": "Highest surface temperature",
                 "pwm_period": "PWM period",
-                "min_cycle": "Shortest on/off time"
+                "min_cycle": "Shortest on/off time",
+                "kp": "Control gain",
+                "integral_time": "Integral time"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
@@ -811,17 +814,16 @@
                 "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
                 "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
-                "min_cycle": "Default 5 min."
+                "min_cycle": "Default 5 min.",
+                "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
               }
             },
-            "floor_heating_2": {
-              "name": "Second surface heating",
-              "description": "A second circuit in the same room, e.g. a ceiling heating over the underfloor heating. Same fields; ClimateMesh adds both up and splits the loss between them.",
+            "ceiling_heating": {
+              "name": "Ceiling heating",
+              "description": "A ceiling heating (or cooling) circuit, its own system with its own settings. It starts with the same control as the underfloor heating; with both in a room, ClimateMesh splits the loss between them.",
               "data": {
-                "kind": "Kind",
                 "surface": "Heated surface",
-                "covering": "Floor covering",
-                "screed": "Screed thickness",
                 "actuator": "Actuator (switch)",
                 "duty_entity": "Duty for the ESP (number, %)",
                 "duty_state": "Valve state (measured)",
@@ -830,12 +832,12 @@
                 "cooling": "Cools in summer",
                 "max_surface": "Highest surface temperature",
                 "pwm_period": "PWM period",
-                "min_cycle": "Shortest on/off time"
+                "min_cycle": "Shortest on/off time",
+                "kp": "Control gain",
+                "integral_time": "Integral time"
               },
               "data_description": {
                 "surface": "Area the pipes are laid in, m².",
-                "covering": "Tiles give more heat than parquet or carpet at the same water temperature.",
-                "screed": "Thicker screed stores more and reacts more slowly (65 mm: about 3 h).",
                 "actuator": "Thermal valve actuator; ClimateMesh switches it on for the duty's share of each period.",
                 "duty_entity": "A number entity of an ESP (0–100 %). The ESP runs the valve with its own slow PWM; see docs/esphome-floor-heating.yaml.",
                 "duty_state": "What the valve really gets: a sensor in % or the relay's on/off state, e.g. when the ESP's own controller drives it in shadow mode. Empty: the duty entity or the actuator.",
@@ -844,7 +846,9 @@
                 "cooling": "Only when the generator supplies cold water. Stops when the flow comes near the room's dew point.",
                 "max_surface": "Default 29 °C (rooms you stand in); 33 °C in a bathroom.",
                 "pwm_period": "Default 30 min; thermal actuators need a few minutes to open.",
-                "min_cycle": "Default 5 min."
+                "min_cycle": "Default 5 min.",
+                "kp": "Valve share per kelvin below the setpoint. Default 0.25 (25 % per K).",
+                "integral_time": "How fast a lasting gap is closed. Default 6 h; shorter reacts faster but may overshoot."
               }
             },
             "air": {

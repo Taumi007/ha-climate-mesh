@@ -12,6 +12,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_AREA, DOMAIN, SUBENTRY_CONNECTION, SUBENTRY_ROOM
 from .coordinator import ClimateMeshHub
+from .core import floor_heating as fh
 from .entity import hub_device_fields
 from .panel import async_register_panel, async_remove_panel
 from .services import async_register_services
@@ -39,6 +40,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_config_commands(hass)
     async_register_heat_load_commands(hass)
     async_register_services(hass)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) -> bool:
+    """Bring older entries up to date."""
+    if entry.version > 1:
+        return False  # saved by a newer ClimateMesh
+    if entry.minor_version < 2:
+        # Underfloor and ceiling heating became two systems: a room's
+        # second surface circuit (or one marked as a ceiling) moves to its
+        # own ceiling section.
+        for subentry in list(entry.subentries.values()):
+            if subentry.subentry_type != SUBENTRY_ROOM:
+                continue
+            if (moved := fh.split_sections(subentry.data)) is not None:
+                hass.config_entries.async_update_subentry(entry, subentry, data=moved)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
     return True
 
 

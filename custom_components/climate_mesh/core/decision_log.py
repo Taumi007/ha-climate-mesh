@@ -43,6 +43,9 @@ PLAN_AREAS = {
     "blind": "shading",
     "cover": "shading",
     "floor": "floor_heating",
+    "floor_duty": "floor_heating",
+    "ceiling": "ceiling_heating",
+    "ceiling_duty": "ceiling_heating",
 }
 
 
