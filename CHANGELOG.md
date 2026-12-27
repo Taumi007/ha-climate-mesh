@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-beta.22
+
+- Neu unter Daten: **Wärmefluss** als Sankey-Diagramm (Mittel der letzten Stunde).
+  Links die Quellen (Fernwärme, Strom und Umgebungsluft der Splits, Heizlüfter,
+  Diesel), dann die Wege (Heizkörper, Heizungsrohre, am Zähler ungeklärt, Splits),
+  die Räume und rechts der Verlust nach außen, „Raum wärmt auf“ und Rohre außerhalb
+  der Räume. Split-Wärme, die über offene Türen in Nachbarräume geht, erscheint dort.
+  Kleine Räume werden zu „Sonstige Räume“ zusammengefasst; am iPhone lässt sich das
+  Diagramm seitlich wischen.
+
 ## 0.8.0-beta.21
 
 - **Heizungsrohre als Wärmequelle:** Unter Einstellungen → Wärmelast → Haus gibt es eine neue Karte *Heizungsrohre*. Ein Rohrstrang hat diese Angaben:

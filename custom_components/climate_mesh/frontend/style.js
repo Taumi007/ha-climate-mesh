@@ -281,6 +281,9 @@ main { flex: 1; min-height: 0; position: relative; }
 .hl-addopen { display: flex; align-items: center; gap: 6px; padding: 6px 0 2px 18px; color: var(--cm-sub); --mdc-icon-size: 18px; }
 .hl-addopen select.hl-addsel { min-height: 36px; font-size: 13px; max-width: 320px; }
 .hl-view { margin: 4px 0 8px; }
+.hf-chart { width: 100%; overflow-x: auto; padding: 4px 0; }
+.hf-chart path { transition: stroke-opacity .15s; }
+.hf-chart path:hover { stroke-opacity: .7; }
 .pp-run { border: 1px solid var(--cm-div); border-radius: 10px; padding: 8px 10px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
 .pp-run .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pp-run .chip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }

@@ -273,6 +273,7 @@ from .core import coupling as cpl
 from .core import defrost as df
 from .core import floor_heating as fh
 from .core import forecast as fc
+from .core import heat_flow as hf
 from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
@@ -871,6 +872,7 @@ class HubSnapshot:
     radiator_model_total: float | None = None
     radiator_model_coverage: float | None = None
     pipes: dict[str, Any] | None = None  # heat of the heating pipes (core/pipes.py)
+    heat_flow: dict[str, Any] | None = None  # Sankey of the heat (core/heat_flow.py)
     tariffs: Tariffs | None = None
     price_sources: dict[str, str] = field(default_factory=dict)
     # Heat demand of the next 24 h from the weather forecast (core/forecast.py)
@@ -947,6 +949,7 @@ class ClimateMeshHub:
         # Heating pipes: each line's water temperature, and when last stepped.
         self._pipe_water: dict[str, dict[str, float | None]] = {}
         self._pipe_at: float | None = None
+        self._flow_history: list = []  # the heat flow chart's last hour
         # Base comfort and setback setpoints of the district heating
         # controller, set on ClimateMesh's own number entities.
         self.dh_base: dict[str, float | None] = {"comfort": None, "setback": None}
@@ -1985,6 +1988,7 @@ class ClimateMeshHub:
         snap = self.snapshot
         outdoor = snap.outdoor_temperature
         rooms = []
+        losses: dict[str, float | None] = {}
         for rid, r in self.rooms.items():
             s = r.snapshot
             # Loss to outside from the learned room model where there is one
@@ -1995,6 +1999,7 @@ class ClimateMeshHub:
             if load is not None and s.temperature is not None and outdoor is not None:
                 loss = max(load[0] * (s.temperature - outdoor), 0.0)
                 source = load[2]
+            losses[rid] = loss
             rooms.append(
                 bal.RoomHeat(
                     rid,
@@ -2014,6 +2019,63 @@ class ClimateMeshHub:
             history=self._balance_history,
             now=dt_util.utcnow().timestamp(),
         )
+        self._heat_flow_pass(losses)
+
+    def _heat_flow_pass(self, losses: Mapping[str, float | None]) -> None:
+        """Sources, carriers, rooms and losses for the Sankey chart, over an hour."""
+        snap = self.snapshot
+        own: dict[str, dict[str, float]] = {}
+        supply: dict[str, float] = {}
+        demand: dict[str, float | None] = {}
+        for rid, r in self.rooms.items():
+            s = r.snapshot
+            own[rid] = {
+                "radiator": max(s.radiator_power or 0.0, 0.0),
+                "pipe": max(s.pipe_power or 0.0, 0.0),
+                "split": max(s.heat_pump_thermal_power or 0.0, 0.0),
+                "heater": max(s.heater_power or 0.0, 0.0),
+                "fuel": max(s.fuel_heater_power or 0.0, 0.0),
+            }
+            supply[rid] = own[rid]["split"] + own[rid]["heater"] + own[rid]["fuel"]
+            loss = losses.get(rid)
+            demand[rid] = (
+                None if loss is None else max(loss - own[rid]["radiator"] - own[rid]["pipe"], 0.0)
+            )
+        flows = (
+            share_heat(self.graph, supply, demand).flows
+            if self.graph is not None and any(supply.values())
+            else []
+        )
+        per = hf.shared(own, flows)
+        flat: dict[str, float | None] = {
+            "meter": snap.district_heating_power,
+            "elsewhere": (snap.pipes or {}).get("elsewhere"),
+            "electric": sum(
+                r.snapshot.heat_pump_electric_power or 0.0 for r in self.rooms.values()
+            ),
+        }
+        for rid, kinds in per.items():
+            for kind, value in kinds.items():
+                flat[f"{rid}|{kind}"] = value
+            flat[f"{rid}|loss"] = losses.get(rid)
+        mean, covered = bal.average(self._flow_history, dt_util.utcnow().timestamp(), flat)
+        rows = [
+            hf.RoomFlow(
+                rid,
+                r.name,
+                loss=mean.get(f"{rid}|loss"),
+                **{k: mean.get(f"{rid}|{k}") or 0.0 for k in hf.CARRIERS},
+            )
+            for rid, r in self.rooms.items()
+        ]
+        flow = hf.build(
+            rows,
+            meter=mean.get("meter"),
+            pipes_elsewhere=mean.get("elsewhere") or 0.0,
+            split_electric=mean.get("electric"),
+        )
+        flow["averaged_min"] = round(covered / 60)
+        snap.heat_flow = flow
 
     def _fault_pass(self, now: datetime) -> None:
         """Faults of every room and of the radiator circuit."""

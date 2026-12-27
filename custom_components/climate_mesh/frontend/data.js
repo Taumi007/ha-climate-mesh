@@ -9,6 +9,7 @@ const DATA_CATS = [
   { key: "overview", icon: "table" },
   { key: "forecast", icon: "weather-snowy-heavy" },
   { key: "report", icon: "cash-multiple" },
+  { key: "flow", icon: "chart-sankey" },
   { key: "hydraulics", icon: "pipe-valve", hydraulics: true },
   { key: "learning", icon: "school-outline" },
 ];
@@ -129,6 +130,7 @@ export class DataView extends SettingsView {
       this.keepFresh();
       if (this.cat === "learning") page = this.roomPage();
       else if (this.cat === "hydraulics") page = [...hl.head(t.dt_cat_hydraulics, t.dt_cat_hydraulics_sub), this.hydraulicsCard()];
+      else if (this.cat === "flow") page = [...hl.head(t.dt_cat_flow, t.dt_cat_flow_sub), this.flowCard()];
       else if (this.cat === "report") page = [...hl.head(t.dt_cat_report, t.dt_cat_report_sub), this.reportCard()];
       else if (this.cat === "forecast") page = [...hl.head(t.dt_cat_forecast, t.dt_cat_forecast_sub), hl.forecastCard()];
       else page = [...hl.head(t.dt_cat_overview, t.dt_cat_overview_sub), this.panel.balanceCard(), hl.overview()];
@@ -187,6 +189,78 @@ export class DataView extends SettingsView {
           .map(([k, x]) => `${t.rp_sources[k] ?? k} ${v.heat ? fmt((x / v.heat) * 100, 0) : 0} %`).join(", ") || "–", "")))))));
     body.push(h("div", { class: "muted small" }, t.rp_note));
     return this.card("cash-multiple", t.rp_title, body);
+  }
+
+  // Sankey of the heat over the last hour (core/heat_flow.py): sources,
+  // carriers, rooms, losses. Bands are as thick as the power they carry.
+  flowCard() {
+    const t = this.t;
+    const fmt = this.panel.fmt;
+    const f = this.hl.data?.flow;
+    if (!f || !f.links?.length) return this.card("chart-sankey", t.hf_title, [h("p", { class: "empty" }, t.hf_empty)]);
+    const kw = (w) => (Math.abs(w) >= 1000 ? fmt(w / 1000, 1, " kW") : fmt(w, 0, " W"));
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const name = (n) => n.label ?? t.hf_nodes[n.id] ?? t.hf_nodes[n.id.split(":")[1]] ?? n.id;
+    const narrow = this.compact;
+    // Phones scroll the chart sideways rather than squeeze the labels.
+    const W = Math.max(Math.min((this.root?.clientWidth || innerWidth) - (narrow ? 32 : 360), 1100), 640);
+    const cols = [0, 1, 2, 3].map((c) => f.nodes.filter((n) => n.col === c));
+    const SRC_ORDER = ["src:district", "src:electric", "src:air", "src:heater", "src:fuel", "src:unmeasured"];
+    const VIA_ORDER = ["via:radiator", "via:pipe", "via:unexplained", "via:split", "via:heater", "via:fuel"];
+    const SINK_ORDER = ["sink:outside", "sink:storage", "sink:pipes_lost", "sink:unexplained"];
+    const rank = (order) => (a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99);
+    cols[0].sort(rank(SRC_ORDER));
+    cols[1].sort(rank(VIA_ORDER));
+    cols[2].sort((a, b) => (a.id === "room:other") - (b.id === "room:other") || b.value - a.value);
+    cols[3].sort(rank(SINK_ORDER));
+    const GAP = narrow ? 6 : 10;
+    const NODE_W = narrow ? 8 : 12;
+    const maxN = Math.max(...cols.map((c) => c.length));
+    const H = Math.max(260, Math.min(narrow ? 520 : 640, 40 + maxN * (narrow ? 34 : 40)));
+    const total = Math.max(...cols.map((c) => c.reduce((a, n) => a + n.value, 0)), 1);
+    const scale = (H - 20 - GAP * (maxN - 1)) / total;
+    const labelR = narrow ? 175 : 210; // the sinks are labelled to their right
+    const xs = [0, 1, 2, 3].map((c) => (c * (W - labelR - NODE_W)) / 3);
+    const pos = {};
+    cols.forEach((list, c) => {
+      const used = list.reduce((a, n) => a + n.value * scale, 0) + GAP * (list.length - 1);
+      let y = 10 + (H - 20 - used) / 2;
+      for (const n of list) {
+        const hgt = Math.max(n.value * scale, 2);
+        pos[n.id] = { x: xs[c], y, h: hgt, out: y, in: y, n };
+        y += hgt + GAP;
+      }
+    });
+    const COLORS = { district: "var(--cm-heat)", radiator: "var(--cm-heat)", pipe: "color-mix(in srgb, var(--cm-heat) 55%, var(--cm-bad))",
+      electric: "var(--cm-warn)", air: "var(--cm-cool)", split: "var(--cm-cool)", heater: "var(--cm-warn)", fuel: "var(--cm-bad)",
+      unmeasured: "color-mix(in srgb, var(--cm-warn) 60%, var(--cm-ok))", loss: "var(--cm-sub)", storage: "var(--cm-ok)" };
+    const links = [...f.links].sort((a, b) => (pos[a.source]?.y ?? 0) - (pos[b.source]?.y ?? 0) || (pos[a.target]?.y ?? 0) - (pos[b.target]?.y ?? 0));
+    let svg = "";
+    for (const l of links) {
+      const s = pos[l.source], d = pos[l.target];
+      if (!s || !d) continue;
+      const w = Math.max(l.value * scale, 1);
+      const x0 = s.x + NODE_W, x1 = d.x, y0 = s.out + w / 2, y1 = d.in + w / 2;
+      s.out += w; d.in += w;
+      const mx = (x0 + x1) / 2;
+      svg += `<path d="M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}" fill="none" stroke="${COLORS[l.kind] ?? "var(--cm-sub)"}" stroke-opacity=".42" stroke-width="${w}"><title>${esc(name(s.n))} → ${esc(name(d.n))}: ${kw(l.value)}</title></path>`;
+    }
+    for (const p of Object.values(pos)) {
+      const kind = p.n.id.split(":")[1];
+      const color = p.n.kind === "room" ? "var(--cm-accent)" : (COLORS[kind] ?? "var(--cm-sub)");
+      svg += `<rect x="${p.x}" y="${p.y}" width="${NODE_W}" height="${p.h}" rx="2" fill="${color}"><title>${esc(name(p.n))}: ${kw(p.n.value)}</title></rect>`;
+      const fs = narrow ? 11 : 12;
+      {
+        svg += `<text x="${p.x + NODE_W + 4}" y="${p.y + p.h / 2 + 4}" font-size="${fs}" fill="var(--cm-text)" paint-order="stroke" stroke="var(--cm-card)" stroke-width="3">${esc(name(p.n))} <tspan fill="var(--cm-sub)">${kw(p.n.value)}</tspan></text>`;
+      }
+    }
+    const chart = h("div", { class: "hf-chart" });
+    chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${svg}</svg>`;
+    const body = [h("div", { class: "hy-verdict" }, h("span", { class: "pill" }, kw(f.supply)),
+      h("span", {}, t.hf_summary(kw(f.supply), kw(f.loss), f.averaged_min ?? 0))), chart];
+    if (f.other_rooms?.length) body.push(h("div", { class: "muted small" }, t.hf_other(f.other_rooms.join(", "))));
+    body.push(h("div", { class: "muted small" }, t.hf_note));
+    return this.card("chart-sankey", t.hf_title, body);
   }
 
   // Overview and forecast follow the house once a minute.

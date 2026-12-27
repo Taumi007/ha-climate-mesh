@@ -141,6 +141,8 @@ def payload(hub: Any) -> dict[str, Any]:
         # Mould risk of every cold surface (core/mould.py), when known.
         "mould": {rid: r.snapshot.mould for rid, r in hub.rooms.items() if r.snapshot.mould},
         "outdoor": hub.snapshot.outdoor_temperature,
+        # Sankey of the heat over the last hour (core/heat_flow.py).
+        "flow": hub.snapshot.heat_flow,
         "measurements": _measurements(hub),
         "learning": {rid: r.snapshot.learned for rid, r in hub.rooms.items()},
         "cop": {
