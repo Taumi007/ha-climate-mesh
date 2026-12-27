@@ -68,6 +68,11 @@ from .const import (
     CONF_COVERS,
     CONF_CURTAIN,
     CONF_CURTAIN_DRAWN,
+    CONF_DH_ASSIST_AUTO,
+    CONF_DH_ASSIST_COLD,
+    CONF_DH_ASSIST_LIMIT,
+    CONF_DH_ASSIST_LOWER,
+    CONF_DH_ASSIST_RAISE,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -278,6 +283,7 @@ from .core import shading as shade
 from .core import solar as sun_model
 from .core import solar_coast as coast
 from .core import solar_thermal as sol
+from .core import split_assist as sa
 from .core import sun_control as sunc
 from .core import thermostat_offset as tof
 from .core import ventilation as vent
@@ -1436,6 +1442,66 @@ class ClimateMeshHub:
             )
         )
 
+    def _assist_plan(
+        self,
+        assist: dict[str, Any],
+        t: float,
+        hyd_out: Mapping[str, Any],
+        preset: str | None,
+        raw: float | None,
+        active_raw: float | None,
+        name: Mapping[str, str],
+    ) -> sa.AssistAdvice:
+        """Lower the curve while the splits help (core/split_assist.py)."""
+        dh = self.district
+        help_w = 0.0
+        for room in self.rooms.values():
+            rs = room.snapshot
+            if rs.defrosting:
+                help_w += room.help_before_defrost  # minutes: still counts as help
+                continue
+            room.help_before_defrost = max(rs.heat_pump_thermal_power or 0.0, 0.0)
+            help_w += room.help_before_defrost
+        cold_k = float(dh.get(CONF_DH_ASSIST_COLD) or sa.DEFAULT_COLD)
+        cold = []
+        for rid, e in (hyd_out.get("rooms") or {}).items():
+            room = self.rooms.get(rid)
+            if e.get("undersized") or e.get("bottleneck") or room is None:
+                continue
+            if room.snapshot.window_open or self.measurement.running(rid):
+                continue
+            temp, sp = e.get("temperature"), e.get("setpoint")
+            if temp is not None and sp is not None and temp < sp - cold_k:
+                cold.append((sp - temp, name.get(rid, rid)))
+        slope = _setting(self.hass.states.get(dh.get(CONF_DH_CURVE_ENTITY) or ""))
+        advice = sa.plan(
+            assist,
+            now=t,
+            auto=bool(dh.get(CONF_DH_ASSIST_AUTO)) and preset != hc.SUMMER_PRESET,
+            help_w=help_w,
+            flow=None if hyd_out.get("pump_off") else self.snapshot.flow_temperature,
+            required=hyd_out.get("required_flow"),
+            slope=slope,
+            cold=cold,
+            pump_on=self.snapshot.heating_pump_on,
+            setback=raw is not None and active_raw is not None and abs(active_raw - raw) > 0.05,
+            limit=float(dh.get(CONF_DH_ASSIST_LIMIT) or sa.DEFAULT_LIMIT),
+            lower_hold=float(dh.get(CONF_DH_ASSIST_LOWER) or sa.DEFAULT_LOWER_HOLD),
+            raise_hold=float(dh.get(CONF_DH_ASSIST_RAISE) or sa.DEFAULT_RAISE_HOLD),
+        )
+        self.snapshot.heat_curve["assist"] = {
+            "offset": advice.offset,
+            "flow_offset": advice.flow_offset,
+            "direction": advice.direction,
+            "reason": advice.reason,
+            "excess": advice.excess,
+            "help": advice.help,
+            "cold_room": advice.cold_room,
+            "automatic": bool(dh.get(CONF_DH_ASSIST_AUTO)),
+            "limit": float(dh.get(CONF_DH_ASSIST_LIMIT) or sa.DEFAULT_LIMIT),
+        }
+        return advice
+
     def _shift_pass(
         self, curve_state: dict[str, Any], attrs: Mapping[str, Any], t: float, preset: str | None
     ) -> dict[str, Any] | None:
@@ -1444,12 +1510,21 @@ class ClimateMeshHub:
         if not entity_id:
             return None
         state = curve_state.setdefault("shift", hc.new_shift_state())
+        assist = curve_state.setdefault("assist", sa.new_state())
         number = self.hass.states.get(entity_id)
-        comfort = _setting(number)
+        raw = _setting(number)
         try:
-            active = float(attrs["temperature"])
+            active_raw = float(attrs["temperature"])
         except (KeyError, TypeError, ValueError):
-            active = None
+            active_raw = None
+        # The split-assist offset sits on top of the comfort shift; set by
+        # hand since our last write, the value is the new base without it.
+        written = assist.get("written")
+        if raw is not None and written is not None and abs(raw - written) > 0.05:
+            assist.update(offset=0.0, written=None)
+        offset = float(assist.get("offset") or 0.0)
+        comfort = raw - offset if raw is not None else None
+        active = active_raw - offset if active_raw is not None else None
         exclude = set()
         for rid, r in self.rooms.items():
             s = r.snapshot
@@ -1476,12 +1551,18 @@ class ClimateMeshHub:
             max_value=float(n_attrs.get("max", 30.0)),
             step=max(float(n_attrs.get("step", hc.SHIFT_STEP)), hc.SHIFT_STEP),
         )
-        if advice.target is not None:
-            self.learning.stepped()
-            self.hass.async_create_task(
-                self._controller_call("number", "set_value", entity_id, {"value": advice.target})
-            )
         name = {rid: r.name for rid, r in self.rooms.items()}
+        aid = self._assist_plan(assist, t, hyd_out, preset, raw, active_raw, name)
+        base_value = advice.target if advice.target is not None else comfort
+        if raw is not None and base_value is not None:
+            n_min, n_max = float(n_attrs.get("min", 10.0)), float(n_attrs.get("max", 30.0))
+            value = round(min(max(base_value + aid.offset, n_min), n_max), 2)
+            if abs(value - raw) > 0.05 and (advice.target is not None or aid.offset != offset):
+                assist["written"] = value
+                self.learning.stepped()
+                self.hass.async_create_task(
+                    self._controller_call("number", "set_value", entity_id, {"value": value})
+                )
         reason = advice.reason
         for rid, room_name in name.items():
             reason = reason.replace(rid, room_name)
@@ -2736,6 +2817,7 @@ class RoomController:
         self.measurement_cmd: cal.Command | None = None
         # Radiator valve over the last hours, for the hydraulic check.
         self.valve_history: list = []
+        self.help_before_defrost = 0.0  # W the split gave before a defrost
         self.occupancy_state = occupancy.new()
         self.defrost_state = df.new_machine()
         self.fault_state = faults.new_state()

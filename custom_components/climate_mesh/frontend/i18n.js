@@ -556,6 +556,10 @@ const DE = {
     mould_risk: "Schimmelgefahr", mould_condensation: "Tauwasser an einer Fläche", mould_watch: "Feuchte im Auge behalten",
     radon: "Radon hoch", co2: "CO₂ sehr hoch",
   },
+  as_title: "Vorlauf nach Split-Hilfe",
+  as_none: "keine Absenkung",
+  as_offset: (c, f) => `${c} K Komfort (≈ ${f} K Vorlauf)`,
+  as_hint: (help, excess, limit, auto) => `Split-Wärme gerade ${help}; Vorlauf über Bedarf + Reserve: ${excess}; höchstens ${limit} Vorlauf weniger. ${auto ? "Automatik an: ClimateMesh stellt die Komfort-Temperatur des Reglers." : "Automatik aus (Einstellungen → Fernwärme): nur Anzeige."}`,
   le_idle: "Raum, Fenster, Tür oder Möbelstück antippen, um es hier zu bearbeiten.",
   le_tool_hint: {
     select: "Klick auf einen Raum wählt ihn; dann eine Wand ziehen oder eine Maßzahl antippen und eintragen, was das Maßband sagt. Fenster und Türen lassen sich entlang der Wand ziehen. Leere Fläche ziehen verschiebt die Ansicht, Mausrad oder zwei Finger zoomen. Shift: 1 cm statt 5 cm. Tasten: V Auswählen, R Raum, F Fenster, T Tür, M Möbel, Entf löscht, Strg+Z rückgängig, Esc bricht ab.",
@@ -1664,6 +1668,10 @@ const EN = {
     mould_risk: "Mould risk", mould_condensation: "Water condenses on a surface", mould_watch: "Keep an eye on humidity",
     radon: "Radon high", co2: "CO₂ very high",
   },
+  as_title: "Flow after the split's help",
+  as_none: "no lowering",
+  as_offset: (c, f) => `${c} K comfort (≈ ${f} K flow)`,
+  as_hint: (help, excess, limit, auto) => `Split heat now ${help}; flow above need + margin: ${excess}; at most ${limit} less flow. ${auto ? "Automatic on: ClimateMesh sets the controller's comfort setpoint." : "Automatic off (Settings → District heating): shown only."}`,
   le_idle: "Tap a room, window, door or piece of furniture to edit it here.",
   le_tool_hint: {
     select: "Click a room to select it; then drag a wall or tap a dimension and enter what the tape measure says. Windows and doors can be dragged along their wall. Dragging empty space pans, the mouse wheel or two fingers zoom. Shift: 1 cm instead of 5 cm. Keys: V select, R room, F window, T door, M furniture, Del deletes, Ctrl+Z undo, Esc cancels.",

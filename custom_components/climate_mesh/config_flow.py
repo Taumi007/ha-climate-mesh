@@ -42,6 +42,11 @@ from .const import (
     CONF_COVERS,
     CONF_CURTAIN,
     CONF_CURTAIN_DRAWN,
+    CONF_DH_ASSIST_AUTO,
+    CONF_DH_ASSIST_COLD,
+    CONF_DH_ASSIST_LIMIT,
+    CONF_DH_ASSIST_LOWER,
+    CONF_DH_ASSIST_RAISE,
     CONF_DH_COAST_AUTO,
     CONF_DH_COAST_LEAD,
     CONF_DH_COAST_PRESET,
@@ -223,6 +228,7 @@ from .const import (
     WIRELESS_CHOICES,
 )
 from .core import heater_pid, presence
+from .core import split_assist as sa
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
@@ -393,6 +399,25 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                             CONF_DH_COAST_PRESET,
                             default=dh.get(CONF_DH_COAST_PRESET, DEFAULT_COAST_PRESET),
                         ): selector.TextSelector(),
+                        vol.Optional(
+                            CONF_DH_ASSIST_AUTO, default=dh.get(CONF_DH_ASSIST_AUTO, False)
+                        ): selector.BooleanSelector(),
+                        vol.Optional(
+                            CONF_DH_ASSIST_LIMIT,
+                            default=dh.get(CONF_DH_ASSIST_LIMIT, sa.DEFAULT_LIMIT),
+                        ): _number(1, 15, 0.5, "K"),
+                        vol.Optional(
+                            CONF_DH_ASSIST_LOWER,
+                            default=dh.get(CONF_DH_ASSIST_LOWER, sa.DEFAULT_LOWER_HOLD),
+                        ): _number(10, 240, 5, "min"),
+                        vol.Optional(
+                            CONF_DH_ASSIST_RAISE,
+                            default=dh.get(CONF_DH_ASSIST_RAISE, sa.DEFAULT_RAISE_HOLD),
+                        ): _number(5, 120, 5, "min"),
+                        vol.Optional(
+                            CONF_DH_ASSIST_COLD,
+                            default=dh.get(CONF_DH_ASSIST_COLD, sa.DEFAULT_COLD),
+                        ): _number(0.2, 2, 0.1, "K"),
                     }
                 ),
                 {"collapsed": False},

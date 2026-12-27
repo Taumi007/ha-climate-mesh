@@ -46,7 +46,12 @@
               "curve_shift_auto": "Shift the heating curve automatically",
               "sun_ahead_auto": "Set back ahead of the sun automatically",
               "sun_ahead_lead": "Floor inertia (sun ahead)",
-              "sun_ahead_preset": "Preset for setting back (sun ahead)"
+              "sun_ahead_preset": "Preset for setting back (sun ahead)",
+              "split_assist_auto": "Lower the flow while the splits help (automatic)",
+              "split_assist_limit": "Split help: lower the flow by at most",
+              "split_assist_lower_hold": "Split help: lasting before a step down",
+              "split_assist_raise_hold": "Split help: missing before a step up",
+              "split_assist_cold": "Split help: back up when a room is this far below"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -59,7 +64,12 @@
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics).",
               "sun_ahead_auto": "A floor or ceiling heating keeps heating for hours. When the forecast shows a sunny spell within the inertia that warms a room by more than it loses, the circuit goes to the setback preset beforehand and back in time for the evening, at once when the forecast changes or a room gets 0.7 K too cold. Needs the windows of the sunny rooms on the plan. Off: suggestion only (panel, Data → Hydraulics).",
               "sun_ahead_lead": "How long the floor keeps heating after the water is turned down: about 3 h for 65 mm wet screed, 1 h for a ceiling.",
-              "sun_ahead_preset": "The controller's preset for setting back, e.g. setback."
+              "sun_ahead_preset": "The controller's preset for setting back, e.g. setback.",
+              "split_assist_auto": "While splits heat, the radiators need less. Lowers the controller's comfort setpoint step by step towards the flow the hydraulic check needs with the help, and back when the help is gone. A defrost does not count as gone. Off: only shown.",
+              "split_assist_limit": "In K of flow. Default 5 K.",
+              "split_assist_lower_hold": "Default 45 min; then at most one step every 30 min.",
+              "split_assist_raise_hold": "Default 20 min; then one step every 10 min.",
+              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K)."
             }
           },
           "central_heat_pump": {
@@ -232,7 +242,12 @@
               "curve_shift_auto": "Shift the heating curve automatically",
               "sun_ahead_auto": "Set back ahead of the sun automatically",
               "sun_ahead_lead": "Floor inertia (sun ahead)",
-              "sun_ahead_preset": "Preset for setting back (sun ahead)"
+              "sun_ahead_preset": "Preset for setting back (sun ahead)",
+              "split_assist_auto": "Lower the flow while the splits help (automatic)",
+              "split_assist_limit": "Split help: lower the flow by at most",
+              "split_assist_lower_hold": "Split help: lasting before a step down",
+              "split_assist_raise_hold": "Split help: missing before a step up",
+              "split_assist_cold": "Split help: back up when a room is this far below"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -245,7 +260,12 @@
               "curve_shift_auto": "Writes the comfort setpoint itself. Off: only shown as a suggestion in the panel (Data → hydraulics).",
               "sun_ahead_auto": "A floor or ceiling heating keeps heating for hours. When the forecast shows a sunny spell within the inertia that warms a room by more than it loses, the circuit goes to the setback preset beforehand and back in time for the evening, at once when the forecast changes or a room gets 0.7 K too cold. Needs the windows of the sunny rooms on the plan. Off: suggestion only (panel, Data → Hydraulics).",
               "sun_ahead_lead": "How long the floor keeps heating after the water is turned down: about 3 h for 65 mm wet screed, 1 h for a ceiling.",
-              "sun_ahead_preset": "The controller's preset for setting back, e.g. setback."
+              "sun_ahead_preset": "The controller's preset for setting back, e.g. setback.",
+              "split_assist_auto": "While splits heat, the radiators need less. Lowers the controller's comfort setpoint step by step towards the flow the hydraulic check needs with the help, and back when the help is gone. A defrost does not count as gone. Off: only shown.",
+              "split_assist_limit": "In K of flow. Default 5 K.",
+              "split_assist_lower_hold": "Default 45 min; then at most one step every 30 min.",
+              "split_assist_raise_hold": "Default 20 min; then one step every 10 min.",
+              "split_assist_cold": "A room this many K below its setpoint stops lowering and raises again (default 0.5 K)."
             }
           },
           "central_heat_pump": {

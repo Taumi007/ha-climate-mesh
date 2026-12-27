@@ -44,6 +44,11 @@ CONF_DH_SUMMER_AUTO: Final = "summer_auto"
 CONF_DH_COAST_AUTO: Final = "sun_ahead_auto"  # set back ahead of a sunny spell
 CONF_DH_COAST_LEAD: Final = "sun_ahead_lead"  # h, the floor's inertia
 CONF_DH_COAST_PRESET: Final = "sun_ahead_preset"
+CONF_DH_ASSIST_AUTO: Final = "split_assist_auto"  # lower the curve while splits help
+CONF_DH_ASSIST_LIMIT: Final = "split_assist_limit"  # K of flow at most
+CONF_DH_ASSIST_LOWER: Final = "split_assist_lower_hold"  # min help before a step down
+CONF_DH_ASSIST_RAISE: Final = "split_assist_raise_hold"  # min without help before a step up
+CONF_DH_ASSIST_COLD: Final = "split_assist_cold"  # K below setpoint: back up at once
 
 CONF_GRID_POWER: Final = "grid_power"  # + import / - export
 CONF_PV_POWER: Final = "pv_power"

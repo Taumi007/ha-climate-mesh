@@ -831,6 +831,15 @@ export class SettingsView {
           sh.rooms?.length ? h("div", { class: "muted small" }, t.cs_rooms(sh.rooms.join(", "))) : null,
           sh.left_out?.length ? h("div", { class: "muted small" }, t.cs_left_out(sh.left_out.join(", "))) : null);
       }
+      const as = hc.assist;
+      if (as) {
+        const acls = as.offset < 0 ? "warn" : "ok";
+        body.push(h("h4", { class: "hy-sub" }, t.as_title),
+          h("div", { class: "hy-verdict" }, h("span", { class: `pill ${acls}` },
+            as.offset < 0 ? t.as_offset(fmt(as.offset, 1), fmt(as.flow_offset, 1)) : t.as_none),
+          h("span", {}, as.reason)),
+          h("div", { class: "muted small" }, t.as_hint(fmt(as.help, 0, " W"), as.excess === null || as.excess === undefined ? "–" : fmt(as.excess, 1, " K"), fmt(as.limit, 1, " K"), as.automatic)));
+      }
       const scls = hc.summer === true ? "warn" : hc.summer === false ? "bad" : "";
       body.push(h("h4", { class: "hy-sub" }, t.hc_summer_title),
         h("div", { class: "hy-verdict" }, h("span", { class: `pill ${scls}` }, hc.preset ?? "–"), h("span", {}, hc.summer_reason)),

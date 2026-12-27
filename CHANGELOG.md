@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0-beta.15
+
+- **Vorlauf nach Split-Hilfe** (neue Automatik, standardmäßig aus; Einstellungen → Fernwärme): Solange die Splits heizen, senkt ClimateMesh die Komfort-Temperatur der ECL schrittweise. Ziel ist der Vorlauf, den der Hydraulik-Check mit der Split-Hilfe braucht, plus 2,5 K Reserve. Fehlt die Hilfe, stellt es sie wieder zurück.
+  - **Runter:** Erst wenn die Hilfe 45 min anhält, dann höchstens alle 30 min um 0,5 K. Insgesamt höchstens 5 K Vorlauf.
+  - **Rauf:** Erst wenn die Hilfe 20 min fehlt, dann alle 10 min ein Schritt. Abtauen zählt nicht als Fehlen: Es gilt die Leistung von vor dem Abtauen. Ist ein Raum 0,5 K unter seinem Sollwert oder fällt der Vorlauf unter den Bedarf, geht es sofort einen Schritt rauf.
+  - **Einstellbar:** Alle Zeiten, die Grenze und die 0,5 K. Während der Nachtabsenkung der ECL, bei ausgeschalteter Pumpe und im Sommerbetrieb bleibt alles stehen.
+  - **Komfort-Verschiebung:** Die Absenkung kommt zur bestehenden Komfort-Verschiebung dazu. Stellst du den Wert von Hand, gilt er als neue Basis.
+  - **Anzeige:** Unter Daten → Hydraulik siehst du die Absenkung, den Grund und die aktuelle Split-Wärme, auch wenn die Automatik aus ist.
+
 ## 0.8.0-beta.14
 
 - **Hydraulik-Check: Split im Nachbarraum.** Was ein Split mehr liefert, als sein Raum braucht, geht im Hydraulik-Check jetzt über offene Türen, Durchgänge und Treppen in die Nachbarräume. Die Rechnung ist dieselbe wie unter *± Nachbarn* in der Heizlast-Übersicht. Damit sinken auch dort der erwartete Ventilhub und der nötige Vorlauf, wo der Split aus dem Gang mitheizt. Das gilt ebenso für den Heizkurven-Vorschlag, die Parallelverschiebung und die Empfehlung *Vorlauf höher als nötig*.
