@@ -384,6 +384,19 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
         exists_fn=lambda hub: hub.radiator_temperatures_known,
     ),
     HubSensorDescription(
+        key="pipe_heat",
+        icon="mdi:pipe",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=0,
+        value_fn=lambda s: (s.pipes or {}).get("total"),
+        attrs_fn=lambda s: s.pipes or {},
+        exists_fn=lambda hub: (
+            hub.radiator_temperatures_known or bool(hub.heat_load.house.get("pipes"))
+        ),
+    ),
+    HubSensorDescription(
         key="radiator_model_coverage",
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE,

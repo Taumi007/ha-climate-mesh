@@ -31,6 +31,10 @@ const timeMean = (list, start, end) => {
   }
   return span > 0 ? sum / span : null;
 };
+// Outer diameters of common pipes (steel DN, copper), mm.
+const PIPE_SIZES = [["DN10 (17,2)", 17.2], ["DN15 (21,3)", 21.3], ["DN20 (26,9)", 26.9], ["DN25 (33,7)", 33.7],
+  ["DN32 (42,4)", 42.4], ["DN40 (48,3)", 48.3], ["DN50 (60,3)", 60.3],
+  ["Cu 12", 12], ["Cu 15", 15], ["Cu 18", 18], ["Cu 22", 22], ["Cu 28", 28], ["Cu 35", 35]];
 const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
 
 export class HeatLoadView {
@@ -348,6 +352,7 @@ export class HeatLoadView {
       this.s.row(t.hl_ground, this.num(d.ground, set("ground"), { step: 1, min: -5, max: 20, unit: "°C", width: "short", k: "gr" }), t.hl_ground_help),
       this.s.row(t.hl_north, this.num(d.north, set("north"), { step: 1, min: -180, max: 180, unit: "°", width: "short", k: "no" }), t.hl_north_help),
     ]));
+    out.push(this.pipesCard(d));
     // Window insulation behind the shutters: in for the winter, out for the summer.
     const ins = this.s.panel?.desc?.hub?.window_insulation;
     const st = ins && this.s.hass.states[ins];
@@ -361,6 +366,67 @@ export class HeatLoadView {
       ]));
     }
     return out;
+  }
+
+  // Heating pipes as heat sources (core/pipes.py): where they run, how
+  // thick and insulated, which circuit and which rooms they feed. Live heat
+  // from the hub's pipe sensor.
+  pipesCard(d) {
+    const t = this.t;
+    const runs = d.pipes ?? (d.pipes = []);
+    const rooms = this.s.cfg.rooms;
+    const st = this.s.panel?.desc?.hub?.pipe_heat && this.s.hass.states[this.s.panel.desc.hub.pipe_heat];
+    const live = Object.fromEntries((st?.attributes?.items ?? []).map((x) => [x.id, x]));
+    const opt = (value, label, cur) => h("option", { value, selected: value === cur }, label);
+    const seg = (cur, values, labels, set) => h("div", { class: "segment small" },
+      values.map((v, i) => h("button", { class: cur === v ? "active" : "", onclick: () => set(v) }, labels[i])));
+    const body = [h("div", { class: "hint" }, t.pp_hint)];
+    if (st) {
+      const a = st.attributes;
+      body.push(h("div", { class: "hl-inline" }, h("b", {}, this.W(Number(st.state) || 0)),
+        h("span", { class: "muted small" }, t.pp_live(this.W(a.in_rooms ?? 0), this.W(a.elsewhere ?? 0),
+          a.unexplained === null || a.unexplained === undefined ? "–" : this.W(a.unexplained)))));
+    }
+    runs.forEach((p, i) => {
+      const set = (key) => (v) => { if (v === null || v === "") delete p[key]; else p[key] = v; this.change(); };
+      const l = live[p.id];
+      const inRoom = !!p.room;
+      const feeds = new Set(p.feeds ?? []);
+      body.push(h("div", { class: "pp-run" },
+        h("div", { class: "hl-inline" },
+          h("input", { class: "text", value: p.name ?? "", placeholder: t.pp_name, dataset: { k: `pn${i}` }, onchange: (e) => set("name")(e.target.value) }),
+          h("span", { class: "grow" }),
+          l ? h("span", { class: `pill ${l.moving ? "warn" : "ok"}` }, this.W(l.heat)) : null,
+          h("button", { class: "icon-btn", title: t.st_remove, onclick: () => { runs.splice(i, 1); this.change(); } }, icon("close"))),
+        l ? h("div", { class: "muted small" }, t.pp_state(l.reason, l.water?.supply, l.water?.return, l.ambient, this.fmt)) : null,
+        this.s.row(t.pp_room, h("select", { class: "text", dataset: { k: `pr${i}` }, onchange: (e) => set("room")(e.target.value) },
+          opt("", t.pp_room_none, p.room ?? ""), ...rooms.map((r) => opt(r.id, r.name, p.room ?? "")))),
+        inRoom ? null : this.s.row(t.pp_ambient, h("div", { class: "hl-inline" },
+          this.num(p.ambient ?? 15, set("ambient"), { step: 0.5, min: -20, max: 40, unit: "°C", width: "short", k: `pa${i}` }),
+          h("input", { class: "text", value: p.ambient_entity ?? "", placeholder: "sensor.…", dataset: { k: `pe${i}` }, onchange: (e) => set("ambient_entity")(e.target.value.trim()) })), t.pp_ambient_help),
+        this.s.row(t.pp_circuit, seg(p.circuit ?? "heating", ["heating", "primary", "dhw"], [t.pp_heating, t.pp_primary, t.pp_dhw], (v) => {
+          p.circuit = v; if (v === "primary") p.always = true; this.change(); })),
+        (p.circuit ?? "heating") === "heating" ? null : this.s.row(t.pp_sensors, h("div", { class: "hl-inline" },
+          h("input", { class: "text", value: p.supply_entity ?? "", placeholder: t.pp_supply_entity, dataset: { k: `ps${i}` }, onchange: (e) => set("supply_entity")(e.target.value.trim()) }),
+          h("input", { class: "text", value: p.return_entity ?? "", placeholder: t.pp_return_entity, dataset: { k: `pt${i}` }, onchange: (e) => set("return_entity")(e.target.value.trim()) })), t.pp_sensors_help),
+        this.s.row(t.pp_lines, seg(p.lines ?? "both", ["both", "supply", "return"], [t.pp_both, t.pp_supply, t.pp_return], set("lines"))),
+        this.s.row(t.pp_length, this.num(p.length, set("length"), { step: 0.5, min: 0.1, max: 500, unit: "m", width: "short", k: `pl${i}` })),
+        this.s.row(t.pp_size, h("div", { class: "hl-inline" },
+          h("select", { class: "text", dataset: { k: `pd${i}` }, onchange: (e) => set("diameter")(numOrNull(e.target.value)) },
+            ...PIPE_SIZES.map(([label, mm]) => opt(String(mm), label, String(p.diameter ?? 26.9))),
+            PIPE_SIZES.some(([, mm]) => mm === (p.diameter ?? 26.9)) ? null : opt(String(p.diameter), `${this.fmt(p.diameter, 1)} mm`, String(p.diameter))),
+          this.num(p.diameter ?? 26.9, set("diameter"), { step: 0.1, min: 6, max: 160, unit: "mm", width: "short", k: `pm${i}` })), t.pp_size_help),
+        this.s.row(t.pp_insulation, seg(p.insulation ?? "none", ["none", "thin", "good"], [t.pp_ins_none, t.pp_ins_thin, t.pp_ins_good], set("insulation"))),
+        (p.circuit ?? "heating") === "heating" ? this.s.row(t.pp_feeds, h("div", { class: "chips" },
+          rooms.map((r) => h("button", { class: `chip ${feeds.has(r.id) ? "on" : ""}`, onclick: () => {
+            if (feeds.has(r.id)) feeds.delete(r.id); else feeds.add(r.id);
+            p.feeds = [...feeds]; this.change(); } }, r.name))), t.pp_feeds_help) : null,
+        this.s.row(t.pp_always, seg(!!(p.always ?? p.circuit === "primary"), [false, true], [t.pp_always_no, t.pp_always_yes], set("always")), t.pp_always_help)));
+    });
+    body.push(h("button", { class: "chip act", onclick: () => {
+      runs.push({ id: newId("p"), name: "", room: "", circuit: "heating", lines: "both", length: 5, diameter: 26.9, insulation: "none", feeds: [], always: false, ambient: 15 });
+      this.change(); } }, icon("plus"), t.pp_add));
+    return this.s.card("pipe", t.pp_title, body);
   }
 
   // Every room side by side: calculated heat load at design, at today's

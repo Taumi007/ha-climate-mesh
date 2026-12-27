@@ -30,7 +30,17 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 WINDOW = 3600.0  # s averaged over
-TOTALS = ("district", "radiators", "heat", "cooling", "electric", "heaters", "fuel", "loss")
+TOTALS = (
+    "district",
+    "radiators",
+    "pipes",
+    "heat",
+    "cooling",
+    "electric",
+    "heaters",
+    "fuel",
+    "loss",
+)
 
 
 @dataclass(slots=True)
@@ -90,6 +100,7 @@ def balance(
     rooms: list[RoomHeat],
     *,
     meter: float | None,
+    pipes: float | None = None,
     history: list | None = None,
     now: float | None = None,
 ) -> dict:
@@ -98,6 +109,7 @@ def balance(
     current = {
         "district": meter if meter is not None else radiators,
         "radiators": radiators,
+        "pipes": pipes,
         "heat": _sum(max(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None),
         "cooling": _sum(min(r.heat_pump, 0.0) for r in rooms if r.heat_pump is not None),
         "electric": _sum(r.heat_pump_electric for r in rooms),
@@ -146,6 +158,12 @@ def balance(
             "power": _r(district),
             "source": "meter" if meter is not None else ("radiators" if radiators else None),
             "radiators": _r(radiators),
+            # Heating pipes (core/pipes.py), and what the meter gives beyond
+            # both: losses not entered, or radiators giving more than modelled.
+            "pipes": _r(totals.get("pipes")),
+            "unexplained": None
+            if meter is None or district is None or radiators is None
+            else _r(district - radiators - (totals.get("pipes") or 0.0)),
         },
         "heat_pump": {
             "heat": _r(heat),

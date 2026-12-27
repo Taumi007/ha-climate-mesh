@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import furniture
+from . import furniture, pipes
 
 AIR_HEAT = 0.34  # Wh/(m³·K): heat capacity of air per hour
 
@@ -523,6 +523,12 @@ def parse_house(data: Mapping[str, Any] | None) -> dict[str, Any]:
     roof = _parse_roof(data.get("roof"))
     if roof:
         out["roof"] = roof
+    try:
+        runs = pipes.parse(data.get("pipes"))
+    except pipes.PipeError as err:
+        raise HeatLoadError("bad_pipe", str(err)) from err
+    if runs:
+        out["pipes"] = runs
     constructions = data.get("constructions") or []
     if not isinstance(constructions, list) or len(constructions) > MAX_CONSTRUCTIONS:
         raise HeatLoadError("too_many", "constructions")

@@ -14,7 +14,13 @@ def test_meter_splits_heaters_and_loss() -> None:
         bal.RoomHeat("c", loss=None),
     ]
     out = bal.balance(rooms, meter=1600)
-    assert out["district"] == {"power": 1600, "source": "meter", "radiators": 1400}
+    assert out["district"] == {
+        "power": 1600,
+        "source": "meter",
+        "radiators": 1400,
+        "pipes": None,
+        "unexplained": 200,
+    }
     assert out["heat_pump"]["heat"] == 1200 and out["heat_pump"]["cop"] == 3.0
     assert out["heater"]["power"] == 500
     assert out["supply"] == 3300

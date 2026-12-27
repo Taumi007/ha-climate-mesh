@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0-beta.21
+
+- **Heizungsrohre als Wärmequelle:** Unter Einstellungen → Wärmelast → Haus gibt es eine neue Karte *Heizungsrohre*. Ein Rohrstrang hat diese Angaben:
+  - wo er liegt: in einem Raum, oder außerhalb (Heizraum, Keller) mit fester Temperatur oder Sensor;
+  - Kreis: Heizkreis, Primärseite der Station oder Warmwasser, mit eigenen Sensoren;
+  - Vor- und/oder Rücklauf, Länge, Rohr (DN oder Kupfer), Dämmung;
+  - welche Räume er versorgt.
+- **Fließend oder stehend:** Ein Strang führt nur warmes Wasser, solange einer der versorgten Räume ein offenes Ventil hat. Sind alle zu, kühlt das stehende Wasser ab, bei blankem DN20 in rund einer halben Stunde. Eine Abzweigung mit geschlossenen Ventilen zählt also nicht dauernd als Wärmeabgabe. Hauptleitungen fließen, solange irgendein Heizkörper offen ist. „Immer“ gilt für Bypass, Primärseite und Zirkulation.
+- **Wohin die Wärme zählt:** Wärme in einem Raum geht in seine Wärmezufuhr und in den Hydraulik-Check (der Heizkörper muss sie nicht liefern).
+- **Wärmebilanz und Sensor:** Die Bilanz zeigt „davon Heizungsrohre“ und den ungeklärten Rest am Zähler. Neuer Hub-Sensor *Wärme der Heizungsrohre* mit allen Strängen, Wassertemperaturen und Gründen.
+
 ## 0.8.0-beta.20
 
 - **Basis-Sollwerte für die Fernwärme bei ClimateMesh:** Neue Option *ClimateMesh führt die Sollwerte des Reglers* (Einstellungen → Fernwärme), dazu optional der Absenk-Sollwert des Reglers.

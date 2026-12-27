@@ -903,3 +903,34 @@ async def test_heating_report(hass: HomeAssistant) -> None:
     assert "21.12." in title or "Dec 21" in title
     assert "Schlafzimmer" in message and "10 kWh" in message
     assert hass.states.get("sensor.climatemesh_heating_cost_this_month") is not None
+
+
+async def test_heating_pipes_warm_their_room(hass: HomeAssistant) -> None:
+    import pytest
+
+    from custom_components.climate_mesh.core import pipes as pipe_model
+
+    _set_house(hass)
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    hub.heat_load.set_house(
+        {
+            "pipes": [
+                {"id": "in", "room": room_id, "length": 10, "diameter": 26.9},
+                {"id": "shut", "room": "", "ambient": 15, "length": 10, "feeds": ["other"]},
+            ]
+        }
+    )
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    room = hub.rooms[room_id]
+    k = pipe_model.loss_per_metre(26.9)
+    expected = k * 10 * ((49.1 - 20.0) + (43.1 - 20.0))
+    assert room.snapshot.pipe_power == pytest.approx(expected, abs=1)
+    assert room.snapshot.heat_supply >= room.snapshot.pipe_power
+    pipes = hub.snapshot.pipes
+    shut = next(i for i in pipes["items"] if i["id"] == "shut")
+    assert shut["moving"] is False and shut["heat"] == 0  # never warm, it feeds a shut room
+    assert pipes["in_rooms"] == round(expected)
+    assert hub.snapshot.balance["district"]["pipes"] is not None

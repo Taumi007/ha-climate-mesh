@@ -1156,6 +1156,9 @@
       },
       "heating_cost": {
         "name": "Heating cost this month"
+      },
+      "pipe_heat": {
+        "name": "Heat of the heating pipes"
       }
     },
     "select": {

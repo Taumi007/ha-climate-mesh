@@ -1156,6 +1156,9 @@
       },
       "heating_cost": {
         "name": "Heizkosten diesen Monat"
+      },
+      "pipe_heat": {
+        "name": "Wärme der Heizungsrohre"
       }
     },
     "select": {

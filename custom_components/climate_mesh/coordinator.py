@@ -277,6 +277,7 @@ from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import ledger as ldg
+from .core import pipes as pipe_model
 from .core import preheat as ph
 from .core import presence as pres
 from .core import rc_model as rc
@@ -422,6 +423,9 @@ class RoomSnapshot:
     heater_power: float | None = None  # W, electric = heat
     # Fuel heater (diesel): heat from its fuel rate; never switched.
     fuel_heater_power: float | None = None
+    # Heat of the heating pipes in the room (core/pipes.py); part of the
+    # district meter's heat, not of the radiator's.
+    pipe_power: float | None = None
     fuel_heater_load: float | None = None
     fuel_heater_on: bool | None = None
     # Utilisation 0..1 of each source: split output / its capacity, radiator
@@ -866,6 +870,7 @@ class HubSnapshot:
     return_temperature: float | None = None
     radiator_model_total: float | None = None
     radiator_model_coverage: float | None = None
+    pipes: dict[str, Any] | None = None  # heat of the heating pipes (core/pipes.py)
     tariffs: Tariffs | None = None
     price_sources: dict[str, str] = field(default_factory=dict)
     # Heat demand of the next 24 h from the weather forecast (core/forecast.py)
@@ -939,6 +944,9 @@ class ClimateMeshHub:
         self._advice_issue_ids: set[str] = set()
         # Split assist: each room's setpoint and when it was last raised.
         self._assist_setpoints: dict[str, tuple[float, float]] = {}
+        # Heating pipes: each line's water temperature, and when last stepped.
+        self._pipe_water: dict[str, dict[str, float | None]] = {}
+        self._pipe_at: float | None = None
         # Base comfort and setback setpoints of the district heating
         # controller, set on ClimateMesh's own number entities.
         self.dh_base: dict[str, float | None] = {"comfort": None, "setback": None}
@@ -1193,6 +1201,7 @@ class ClimateMeshHub:
                 max(rs.heat_pump_thermal_power or 0.0, 0.0),
                 rs.heater_power or 0.0,
                 rs.fuel_heater_power or 0.0,
+                rs.pipe_power or 0.0,
             )
             mean, _ = bal.average(
                 room.valve_history,
@@ -1665,6 +1674,93 @@ class ClimateMeshHub:
             "limit": hc.SHIFT_LIMIT,
         }
 
+    def _pipe_pass(self, now: datetime) -> None:
+        """Heat the heating pipes give off, into their rooms (core/pipes.py)."""
+        snap = self.snapshot
+        runs = self.heat_load.house.get("pipes") or []
+        for room in self.rooms.values():
+            if room.snapshot.pipe_power is not None:
+                room.snapshot.pipe_power = None
+                room.finish_heat_supply()
+        if not runs:
+            snap.pipes = None
+            self._pipe_water.clear()
+            return
+        t = now.timestamp()
+        dt = 0.0 if self._pipe_at is None else min(t - self._pipe_at, 3600.0)
+        self._pipe_at = t
+        # Rooms whose radiator takes water now: a valve a little open, or a
+        # radiator without a valve reading that gives heat.
+        open_rooms = set()
+        for rid, room in self.rooms.items():
+            rs = room.snapshot
+            if rs.radiator_valve is not None:
+                if rs.radiator_valve * 100.0 >= pipe_model.OPEN_VALVE:  # 0..1
+                    open_rooms.add(rid)
+            elif (rs.radiator_power or 0.0) > 20.0:
+                open_rooms.add(rid)
+        name = {rid: r.name for rid, r in self.rooms.items()}
+        sources = {
+            "heating": (snap.flow_temperature, snap.return_temperature),
+            "primary": (None, None),
+            "dhw": (None, None),
+        }
+        per_room: dict[str, float] = {}
+        items, total = [], 0.0
+        for run in runs:
+            supply, ret = sources[run["circuit"]]
+            if run.get("supply_entity"):
+                supply = _float(self.hass, run["supply_entity"], now)
+            if run.get("return_entity"):
+                ret = _float(self.hass, run["return_entity"], now)
+            room = self.rooms.get(run["room"]) if run["room"] else None
+            if room is not None:
+                ambient = room.snapshot.temperature
+            elif run.get("ambient_entity"):
+                ambient = _float(self.hass, run["ambient_entity"], now)
+                if ambient is None:
+                    ambient = run.get("ambient")
+            else:
+                ambient = run.get("ambient")
+            fed_open = open_rooms & set(run["feeds"]) if run["feeds"] else open_rooms
+            flows = pipe_model.moving(run, pump_on=snap.heating_pump_on, open_rooms=open_rooms)
+            state = self._pipe_water.setdefault(run["id"], {})
+            lines = pipe_model.step(
+                run, state, supply=supply, ret=ret, ambient=ambient, is_moving=flows, dt=dt
+            )
+            heat = sum(line.heat for line in lines)
+            total += heat
+            if room is not None:
+                per_room[run["room"]] = per_room.get(run["room"], 0.0) + heat
+            items.append(
+                {
+                    "id": run["id"],
+                    "name": run["name"] or run["id"],
+                    "room": name.get(run["room"]) if run["room"] else None,
+                    "heat": round(heat),
+                    "moving": flows,
+                    "water": {line.which: line.water for line in lines},
+                    "ambient": None if ambient is None else round(ambient, 1),
+                    "reason": pipe_model.reason(run, flows, [name.get(r, r) for r in fed_open])
+                    if ambient is not None
+                    else "temperature of the surroundings unknown",
+                }
+            )
+        for rid, heat in per_room.items():
+            self.rooms[rid].snapshot.pipe_power = round(heat, 1)
+            self.rooms[rid].finish_heat_supply()
+        meter = snap.district_heating_power
+        radiators = snap.radiator_model_total
+        snap.pipes = {
+            "total": round(total),
+            "in_rooms": round(sum(per_room.values())),
+            "elsewhere": round(total - sum(per_room.values())),
+            "unexplained": None
+            if meter is None or radiators is None
+            else round(meter - radiators - total),
+            "items": items,
+        }
+
     def _own_write(self, entity_id: str, value: float, current: float, t: float) -> None:
         """Write a setpoint ClimateMesh owns, at most every 5 min for the same value."""
         if abs(value - current) <= 0.05:
@@ -1914,6 +2010,7 @@ class ClimateMeshHub:
         snap.balance = bal.balance(
             rooms,
             meter=snap.district_heating_power,
+            pipes=(snap.pipes or {}).get("total"),
             history=self._balance_history,
             now=dt_util.utcnow().timestamp(),
         )
@@ -2841,6 +2938,7 @@ class ClimateMeshHub:
                     snap.radiator_model_total / snap.district_heating_power * 100.0
                 )
 
+        self._pipe_pass(now)
         self._network_pass()
         self._heat_load_pass()
         self._sun_pass(now)
@@ -4707,6 +4805,7 @@ class RoomController:
                 snap.heater_power,
                 snap.fuel_heater_power,
                 snap.floor_power,
+                snap.pipe_power,
             )
             if p is not None
         ]

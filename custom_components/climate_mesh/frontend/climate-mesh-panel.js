@@ -423,6 +423,8 @@ class ClimateMeshPanel extends HTMLElement {
     if (a.district?.power !== null && a.district?.power !== undefined) {
       rows.push(row("radiator", t.bl_district, w(a.district.power),
         a.district.source === "meter" ? t.bl_meter(w(a.district.radiators)) : t.bl_model));
+      if (a.district.pipes) rows.push(row("pipe", t.bl_pipes, w(a.district.pipes),
+        a.district.unexplained === null || a.district.unexplained === undefined ? null : t.bl_unexplained(w(a.district.unexplained))));
     }
     const hp = a.heat_pump ?? {};
     if (hp.heat !== null && hp.heat !== undefined) {
