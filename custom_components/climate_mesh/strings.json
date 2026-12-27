@@ -62,7 +62,10 @@
               "heating_curve_design_flow": "Design flow temperature",
               "heating_curve_foot": "Foot point",
               "heating_curve_design_outdoor": "Design outdoor temperature",
-              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point"
+              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point",
+              "heating_energy": "Heat counter: heating",
+              "hot_water_energy": "Heat counter: warm water",
+              "return_limit_active": "Return limit active"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -91,7 +94,10 @@
               "heating_curve_design_flow": "Design format only (e.g. Hoval): the number entity of the flow at the design outdoor temperature.",
               "heating_curve_foot": "Design format only: the number entity of the flow at the foot point's outdoor temperature.",
               "heating_curve_design_outdoor": "Outdoor temperature of the design flow; empty: the house's design temperature from the heat load.",
-              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C."
+              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C.",
+              "heating_energy": "Energy counter (kWh) of the substation while it heats the rooms, e.g. the ECL's heating register.",
+              "hot_water_energy": "Energy counter (kWh) while the substation charges the warm water. With both, the report splits the heat by the meter.",
+              "return_limit_active": "On while the controller holds the flow back because the primary return is too warm; often on becomes a recommendation."
             }
           },
           "central_heat_pump": {
@@ -286,7 +292,10 @@
               "heating_curve_design_flow": "Design flow temperature",
               "heating_curve_foot": "Foot point",
               "heating_curve_design_outdoor": "Design outdoor temperature",
-              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point"
+              "heating_curve_foot_outdoor": "Outdoor temperature of the foot point",
+              "heating_energy": "Heat counter: heating",
+              "hot_water_energy": "Heat counter: warm water",
+              "return_limit_active": "Return limit active"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "With flow and return temperature, radiator output is computed physically (EN 442).",
@@ -321,7 +330,10 @@
               "heating_curve_design_flow": "Design format only (e.g. Hoval): the number entity of the flow at the design outdoor temperature.",
               "heating_curve_foot": "Design format only: the number entity of the flow at the foot point's outdoor temperature.",
               "heating_curve_design_outdoor": "Outdoor temperature of the design flow; empty: the house's design temperature from the heat load.",
-              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C."
+              "heating_curve_foot_outdoor": "Where the curve starts, by default 20 °C.",
+              "heating_energy": "Energy counter (kWh) of the substation while it heats the rooms, e.g. the ECL's heating register.",
+              "hot_water_energy": "Energy counter (kWh) while the substation charges the warm water. With both, the report splits the heat by the meter.",
+              "return_limit_active": "On while the controller holds the flow back because the primary return is too warm; often on becomes a recommendation."
             }
           },
           "central_heat_pump": {
@@ -1229,6 +1241,12 @@
       },
       "required_flow_temperature_circuit": {
         "name": "Required flow temperature {circuit}"
+      },
+      "hot_water_heat_today": {
+        "name": "Warm water heat today"
+      },
+      "return_limit": {
+        "name": "Return limit active (day)"
       }
     },
     "select": {

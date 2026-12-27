@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfPower,
     UnitOfTemperature,
 )
@@ -489,6 +490,27 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
         ),
     ),
     HubSensorDescription(
+        key="hot_water_heat_today",
+        icon="mdi:water-boiler",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=lambda s: (s.meters_today or {}).get("hot_water"),
+        attrs_fn=lambda s: s.meters_today or {},
+        exists_fn=lambda hub: bool(hub.district.get("hot_water_energy")),
+    ),
+    HubSensorDescription(
+        key="return_limit",
+        icon="mdi:valve",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda s: (s.return_limit or {}).get("share"),
+        attrs_fn=lambda s: s.return_limit or {},
+        exists_fn=lambda hub: bool(hub.district.get("return_limit_active")),
+    ),
+    HubSensorDescription(
         key="advice",
         icon="mdi:lightbulb-on-outline",
         state_class=SensorStateClass.MEASUREMENT,
@@ -515,7 +537,11 @@ async def async_setup_entry(
     for c in hub.circuits[1:]:
         if c.conf.get(CONF_DH_CONTROLLER):
             async_add_entities([CircuitSensor(hub, c, "heating_curve")])
-        if any(r.radiator is not None and r.radiator_circuit == c.id for r in hub.rooms.values()):
+        if any(
+            (r.radiator is not None and r.radiator_circuit == c.id)
+            or any(sf.circuit_id == c.id for sf in r.surfaces)
+            for r in hub.rooms.values()
+        ):
             async_add_entities([CircuitSensor(hub, c, "required_flow_temperature")])
     if hub.has_network:
         async_add_entities([RoomNetworkSensor(hub)])

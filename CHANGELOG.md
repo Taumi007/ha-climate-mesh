@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0-beta.24
+
+- **Heizkurve als Auslegung + Fußpunkt (Hoval):** Vorlauf bei Auslegungs-Außentemperatur und Fußpunkt als Number-Entitäten; die Steilheit wird daraus berechnet, die Heizkurven-Automatik schreibt beide Werte. Auslegungs-Außentemperatur ohne Angabe aus der Heizlast, Fußpunkt bei 20 °C (einstellbar).
+- **Heizkurven-Vorschlag für Fußboden- und Deckenkreise:** Ein Heizkreis ohne Heizkörper bekommt seine nötige Vorlaufkurve aus dem Modell der Flächenheizung.
+- **Empfehlungen für alle Heizkreise:** Heizkurve, Parallelverschiebung, Vorlauf und zu kleine Heizkörper auch für weitere Heizkreise, mit dem Namen des Kreises.
+- **Wärmezähler Heizung und Warmwasser:** Tageswerte, Sensor „Warmwasser-Wärme heute“ mit Anteil, und der Wochen-/Monatsbericht teilt die Wärme nach Zähler auf.
+- **Rücklaufbegrenzung:** Anteil der Heizzeit mit aktiver Begrenzung über 24 h als Sensor; ab 20 % eine Empfehlung.
+
 ## 0.8.0-beta.23
 
 - **Entscheidungsprotokoll** unter Daten: jede Entscheidung mit Begründung, Messwerten und Status, filterbar nach Raum, Bereich und Modus (Schatten/aktiv), mit Verlaufskurven.

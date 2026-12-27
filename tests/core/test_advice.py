@@ -58,3 +58,15 @@ def test_air_and_balance() -> None:
     assert any(i["code"] == "flow_too_high" and "51" in i["reason"] for i in items)
     assert any(i["code"] == "balance" and i["room"] == "kid" for i in items)
     assert not any(i["code"] == "co2" for i in items)
+
+
+def test_further_circuits_have_their_own_items() -> None:
+    hub = {
+        "heat_curve": {"suggested": 0.9, "reason": "fits better", "current": 0.8},
+        "circuits": [
+            {"id": "floor", "tag": "Floor: ", "heat_curve": {"suggested": 0.5, "reason": "low"}}
+        ],
+    }
+    items = adv.collect(adv.new_state(), 0.0, hub, [])
+    keys = {i["key"]: i["reason"] for i in items}
+    assert keys == {"heat_curve": "fits better", "heat_curve:floor": "Floor: low"}

@@ -221,6 +221,29 @@ class Circuit:
         return k * (room - mean) ** EXPONENT_COOL * self.area
 
 
+def required_flow(
+    circuit: Circuit, need: float, room: float, *, spread: float = 5.0, max_flow: float = 60.0
+) -> float | None:
+    """Lowest flow at which the surface, open all the time, gives ``need`` W.
+
+    None when even ``max_flow`` is not enough (the surface is too small or
+    its surface temperature limit caps it); the room's own temperature when
+    it needs nothing.
+    """
+    if need <= 0:
+        return round(room, 1)
+    if circuit.full_heat(max_flow, max_flow - spread, room) < need:
+        return None
+    lo, hi = room, max_flow
+    for _ in range(40):
+        mid = (lo + hi) / 2.0
+        if circuit.full_heat(mid, mid - spread, room) >= need:
+            hi = mid
+        else:
+            lo = mid
+    return round(hi, 1)
+
+
 def lag(state: dict, now: float, target: float, tau_h: float) -> float:
     """The output now, following ``target`` (W) through the screed's lag."""
     last, out = state.get("t"), state.get("out")

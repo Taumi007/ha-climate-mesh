@@ -1079,3 +1079,85 @@ async def test_hoval_curve_from_design_flow(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     # 55 °C at -12 °C with the comfort setpoint of 22 °C: (55 - 22) / 34.
     assert hub.snapshot.heat_curve["current"] == round(33 / 34, 2)
+
+
+async def test_surface_circuit_gets_a_flow_curve(hass: HomeAssistant) -> None:
+    """A circuit of only floor heating: the needed curve from the surface model."""
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    hass.states.async_set("climate.ecl_floor", "heat", {**ECL, "heat_curve": 0.4})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.ecl",
+            "circuits": [
+                {"id": "floor", "name": "Floor", "heating_controller": "climate.ecl_floor"}
+            ],
+        },
+        radiator={},
+        extra={
+            "floor_heating": {
+                "kind": "floor",
+                "surface": 14,
+                "covering": "parquet",
+                "heating_circuit": "floor",
+            },
+        },
+    )
+    hub = entry.runtime_data
+    for _ in range(3):
+        hub.async_evaluate()
+    await hass.async_block_till_done()
+    hub.heat_load.set_house(
+        {
+            "design_outdoor": -12,
+            "constructions": [{"id": "wall", "name": "Wand", "kind": "wall", "u": 0.3}],
+        }
+    )
+    hub.heat_load.set_room(
+        next(iter(hub.rooms)),
+        {"area": 14, "height": 2.5, "elements": [{"id": "w", "construction": "wall", "area": 25}]},
+    )
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    floor = hub.circuits[1]
+    hyd = floor.hydraulics
+    assert hyd is not None and hyd["kind"] == "surface"
+    served = [p["served"] for p in hyd["curve"] if p["served"] is not None]
+    assert served and all(a >= b for a, b in zip(served, served[1:], strict=False))
+    assert max(served) < 45  # a floor needs a low flow
+
+
+async def test_substation_counters_and_return_limit(hass: HomeAssistant) -> None:
+    """Heating and warm water counters per day; the return limit becomes advice."""
+    _set_house(hass)
+    hass.states.async_set("climate.ecl", "heat", ECL)
+    hass.states.async_set("sensor.heat_kwh", "1000.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.water_kwh", "500.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("binary_sensor.limit", "on", {})
+    entry = await _setup(
+        hass,
+        district={
+            "heating_controller": "climate.ecl",
+            "heating_energy": "sensor.heat_kwh",
+            "hot_water_energy": "sensor.water_kwh",
+            "return_limit_active": "binary_sensor.limit",
+        },
+    )
+    hub = entry.runtime_data
+    hub.async_evaluate()
+    hass.states.async_set("sensor.heat_kwh", "1009.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.water_kwh", "501.0", {"unit_of_measurement": "kWh"})
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert hub.snapshot.meters_today == {"heating": 9.0, "hot_water": 1.0, "hot_water_share": 10.0}
+    # Three hours of heating with the limit on: advice.
+    lstate = hub.learning.house["return_limit"]
+    t = lstate["t"]
+    lstate["slots"] = [[int(t // 3600) - 3, 3 * 3600.0, 3 * 3600.0]]
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert hub.snapshot.return_limit["share"] == 100.0
+    assert any(i["code"] == "return_limit" for i in hub.snapshot.advice)
+    summary = hub.report()["this_week"]
+    assert summary["meters"]["hot_water"] == 1.0

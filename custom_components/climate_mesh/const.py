@@ -70,6 +70,11 @@ CONF_DH_CIRCUITS: Final = "circuits"
 # Warm water from the same substation: while it charges, the meter's heat
 # is no room heat (balance, hydraulics and calibration wait).
 CONF_DH_HOT_WATER_ACTIVE: Final = "hot_water_active"
+# Energy counters (kWh) of the substation: rooms and warm water (core/meters.py).
+CONF_DH_HEATING_ENERGY: Final = "heating_energy"
+CONF_DH_HOT_WATER_ENERGY: Final = "hot_water_energy"
+# The substation's return limit is active (core/return_limit.py).
+CONF_DH_RETURN_LIMIT: Final = "return_limit_active"
 CONF_DH_HOT_WATER_TEMP: Final = "hot_water_temperature"
 # Substation: the primary side (from the heating plant) and the secondary
 # "master" circuit that feeds the heating circuits and the hot water boiler.

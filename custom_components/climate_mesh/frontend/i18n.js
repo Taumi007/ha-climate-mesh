@@ -562,7 +562,7 @@ const DE = {
   adv_since_d: (n) => `seit ${n} Tagen`,
   adv_codes: {
     fault: "Störung im Heizkreis", room_fault: "Störung", heat_curve: "Heizkurve anpassen", curve_shift: "Parallelverschiebung",
-    return_high: "Rücklauf zu warm", return_fair: "Rücklauf etwas warm", flow_too_high: "Vorlauf höher als nötig",
+    return_high: "Rücklauf zu warm", return_limit: "Rücklaufbegrenzung oft aktiv", return_fair: "Rücklauf etwas warm", flow_too_high: "Vorlauf höher als nötig",
     flow_too_low: "Vorlauf zu niedrig", undersized: "Heizkörper zu klein", balance: "Ventil voreinstellen (Abgleich)",
     mould_risk: "Schimmelgefahr", mould_condensation: "Tauwasser an einer Fläche", mould_watch: "Feuchte im Auge behalten",
     radon: "Radon hoch", co2: "CO₂ sehr hoch",
@@ -696,6 +696,7 @@ const DE = {
   dh_master_return: "Master-Rücklauf",
   ri_primary_title: "Rücklauf zum Heizwerk",
   ri_primary_text: (flow, spread) => `Primärseite bei ${flow} Vorlauf, ${spread} Spreizung. Je kälter, desto besser für das Netz.`,
+  dh_return_limit: "Rücklaufbegrenzung aktiv (24 h)", dh_water_today: "Warmwasser heute",
   le_idle: "Raum, Fenster, Tür oder Möbelstück antippen, um es hier zu bearbeiten.",
   le_tool_hint: {
     select: "Klick auf einen Raum wählt ihn; dann eine Wand ziehen oder eine Maßzahl antippen und eintragen, was das Maßband sagt. Fenster und Türen lassen sich entlang der Wand ziehen. Leere Fläche ziehen verschiebt die Ansicht, Mausrad oder zwei Finger zoomen. Shift: 1 cm statt 5 cm. Tasten: V Auswählen, R Raum, F Fenster, T Tür, M Möbel, Entf löscht, Strg+Z rückgängig, Esc bricht ab.",
@@ -1818,7 +1819,7 @@ const EN = {
   adv_since_d: (n) => `for ${n} days`,
   adv_codes: {
     fault: "Fault in the heating circuit", room_fault: "Fault", heat_curve: "Adjust the heating curve", curve_shift: "Parallel shift",
-    return_high: "Return too warm", return_fair: "Return a bit warm", flow_too_high: "Flow higher than needed",
+    return_high: "Return too warm", return_limit: "Return limit often active", return_fair: "Return a bit warm", flow_too_high: "Flow higher than needed",
     flow_too_low: "Flow too low", undersized: "Radiator too small", balance: "Preset the valve (balancing)",
     mould_risk: "Mould risk", mould_condensation: "Water condenses on a surface", mould_watch: "Keep an eye on humidity",
     radon: "Radon high", co2: "CO₂ very high",
@@ -1952,6 +1953,7 @@ const EN = {
   dh_master_return: "Master return",
   ri_primary_title: "Return to the heating plant",
   ri_primary_text: (flow, spread) => `Primary side at ${flow} flow, ${spread} spread. The colder, the better for the network.`,
+  dh_return_limit: "Return limit active (24 h)", dh_water_today: "Warm water today",
   le_idle: "Tap a room, window, door or piece of furniture to edit it here.",
   le_tool_hint: {
     select: "Click a room to select it; then drag a wall or tap a dimension and enter what the tape measure says. Windows and doors can be dragged along their wall. Dragging empty space pans, the mouse wheel or two fingers zoom. Shift: 1 cm instead of 5 cm. Keys: V select, R room, F window, T door, M furniture, Del deletes, Ctrl+Z undo, Esc cancels.",

@@ -33,6 +33,9 @@ WET_URGENT_AFTER = 2 * 3600.0
 URGENT_ROOM_FAULTS = frozenset({"cold_radiator", "no_temperature"})
 # Air quality levels (core/air_quality.AirQualityLevel): 2 poor, 3 critical.
 POOR, CRITICAL = 2, 3
+# The return limit holding the flow back this share (%) of the heating time
+# is worth a look.
+RETURN_LIMIT_SHARE = 20.0
 
 
 def new_state() -> dict[str, Any]:
@@ -65,32 +68,65 @@ def _num(value: float | None) -> str:
 def _hub_items(hub: Mapping[str, Any]) -> Iterable[dict[str, Any]]:
     for f in hub.get("faults") or ():
         yield _item("fault", URGENT, f["reason"], sub=f["code"], fault=f["code"])
-    hc = hub.get("heat_curve") or {}
+    yield from _circuit_items(hub.get("heat_curve"), hub.get("hydraulics"))
+    for c in hub.get("circuits") or ():
+        yield from _circuit_items(
+            c.get("heat_curve"), c.get("hydraulics"), circuit=c["id"], tag=c.get("tag") or ""
+        )
+    ri = hub.get("return_index") or {}
+    if ri.get("rating") == "high":
+        yield _item("return_high", ADVICE, ri["reason"], value=ri.get("return"))
+    elif ri.get("rating") == "fair":
+        yield _item("return_fair", INFO, ri["reason"], value=ri.get("return"))
+    rl = hub.get("return_limit") or {}
+    if rl.get("share") is not None and rl["share"] >= RETURN_LIMIT_SHARE:
+        yield _item(
+            "return_limit",
+            ADVICE,
+            f"The return limit held the flow back {rl['share']:.0f} % of the heating time "
+            "in the last day: the rooms give too little heat back (valves too far open, "
+            "a pump too fast or radiators missing the balance)",
+            share=rl["share"],
+        )
+
+
+def _circuit_items(
+    hc: Mapping[str, Any] | None,
+    hyd: Mapping[str, Any] | None,
+    *,
+    circuit: str | None = None,
+    tag: str = "",
+) -> Iterable[dict[str, Any]]:
+    """Heating curve and hydraulics of one heating circuit."""
+    hc = hc or {}
     if hc.get("suggested") is not None:
         yield _item(
             "heat_curve",
             ADVICE,
-            hc.get("reason") or "",
+            tag + (hc.get("reason") or ""),
+            sub=circuit,
             current=hc.get("current"),
             suggested=hc.get("suggested"),
             automatic=bool(hc.get("automatic")),
         )
     shift = hc.get("shift") or {}
     if shift.get("direction"):
-        yield _item("curve_shift", INFO, shift.get("reason") or "", shift=shift.get("shift"))
-    ri = hub.get("return_index") or {}
-    if ri.get("rating") == "high":
-        yield _item("return_high", ADVICE, ri["reason"], value=ri.get("return"))
-    elif ri.get("rating") == "fair":
-        yield _item("return_fair", INFO, ri["reason"], value=ri.get("return"))
-    hyd = hub.get("hydraulics") or {}
+        yield _item(
+            "curve_shift",
+            INFO,
+            tag + (shift.get("reason") or ""),
+            sub=circuit,
+            shift=shift.get("shift"),
+        )
+    hyd = hyd or {}
     verdict = hyd.get("verdict")
     if verdict in ("too_high", "too_low") and hyd.get("required_flow") is not None:
         flow, need = hyd.get("flow"), hyd.get("required_flow")
         yield _item(
             "flow_" + verdict,
             ADVICE,
-            f"Flow {flow} °C, the rooms need about {need} °C",
+            tag + f"Flow {flow} °C, the rooms need about {need} °C",
+            sub=circuit,
             flow=flow,
             required=need,
         )
@@ -100,6 +136,7 @@ def _hub_items(hub: Mapping[str, Any]) -> Iterable[dict[str, Any]]:
             ADVICE,
             "Even fully open, the radiator gives less than the room loses on the coldest day",
             room=rid,
+            sub=circuit,
         )
     for rid, r in ((hyd.get("balance") or {}).get("rooms") or {}).items():
         if not r.get("open") and r.get("share") is not None and r["share"] < 90:

@@ -88,7 +88,9 @@ from .const import (
     CONF_DH_CURVE_FORMAT,
     CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
+    CONF_DH_HEATING_ENERGY,
     CONF_DH_HOT_WATER_ACTIVE,
+    CONF_DH_HOT_WATER_ENERGY,
     CONF_DH_HOT_WATER_TEMP,
     CONF_DH_MASTER_FLOW,
     CONF_DH_MASTER_RETURN,
@@ -96,6 +98,7 @@ from .const import (
     CONF_DH_PRIMARY_FLOW,
     CONF_DH_PRIMARY_RETURN,
     CONF_DH_PUMP,
+    CONF_DH_RETURN_LIMIT,
     CONF_DH_RETURN_TEMP,
     CONF_DH_SETBACK_ENTITY,
     CONF_DH_SHIFT_AUTO,
@@ -290,11 +293,13 @@ from .core import heater_pid as hpid
 from .core import heating_curve as hc
 from .core import hydraulics as hyd
 from .core import ledger as ldg
+from .core import meters as mtr
 from .core import pipes as pipe_model
 from .core import preheat as ph
 from .core import presence as pres
 from .core import rc_model as rc
 from .core import return_index as rix
+from .core import return_limit as rlim
 from .core import shading as shade
 from .core import solar as sun_model
 from .core import solar_coast as coast
@@ -811,6 +816,20 @@ def _report_text(language: str, period: str, s: dict[str, Any]) -> tuple[str, st
             if rooms
             else "",
         ]
+    m = s.get("meters") or {}
+    if m.get("hot_water") is not None:
+        share = m.get("hot_water_share")
+        tail = f" ({num(share)} %)" if share is not None else ""
+        if de:
+            lines.append(
+                f"Laut Zähler: Heizung {num(m.get('heating') or 0)} kWh, "
+                f"Warmwasser {num(m['hot_water'])} kWh{tail}."
+            )
+        else:
+            lines.append(
+                f"By the meter: heating {num(m.get('heating') or 0)} kWh, "
+                f"warm water {num(m['hot_water'])} kWh{tail}."
+            )
     return title, "\n".join(line for line in lines if line)
 
 
@@ -899,6 +918,10 @@ def _cool_summary(cool: dict[str, Any] | None) -> dict[str, Any] | None:
 # --- Hub ----------------------------------------------------------------------
 
 
+# Outdoor temperatures of a surface circuit's flow curve (°C).
+SURFACE_CURVE_OUTDOOR = (-15.0, -10.0, -5.0, 0.0, 5.0, 10.0)
+
+
 @dataclass
 class Circuit:
     """One heating circuit of the substation and what it did this round."""
@@ -935,6 +958,9 @@ class HubSnapshot:
     buffer: dict[str, Any] | None = None
     solar_thermal: dict[str, Any] | None = None
     return_index: dict[str, Any] | None = None  # district heating return (day)
+    # Substation counters today (kWh, core/meters.py) and the return limit.
+    meters_today: dict[str, Any] | None = None
+    return_limit: dict[str, Any] | None = None
     outdoor_temperature: float | None = None
     outdoor_humidity: float | None = None
     outdoor_pm25: float | None = None
@@ -1413,6 +1439,73 @@ class ClimateMeshHub:
                 if r.radiator is not None and r.radiator_circuit == c.id and rid not in out["rooms"]
             ]
             c.hydraulics = out
+        snap.hydraulics = self.circuits[0].hydraulics
+
+    def _surface_curve_pass(self) -> None:
+        """Flow curve a circuit of only surface heating needs (core/floor_heating.py).
+
+        Per outdoor temperature the flow at which the neediest room's surface,
+        open all the time, covers the room's loss at its setpoint: the curve
+        the heating curve is fitted to, as the radiators' check gives it.
+        """
+        snap = self.snapshot
+        for c in self.circuits:
+            if c.hydraulics is not None and c.hydraulics.get("rooms"):
+                continue
+            rooms = []
+            for rid, room in self.rooms.items():
+                surfaces = [sf for sf in room.surfaces if sf.circuit_id == c.id]
+                load = room.heat_loss_coefficient()
+                sp = room.snapshot.heat_setpoint or room.targets.effective_heat_setpoint
+                if surfaces and load is not None and sp is not None:
+                    rooms.append((rid, surfaces, load, sp))
+            if not rooms:
+                continue
+            curve = []
+            for o in SURFACE_CURVE_OUTDOOR:
+                served = []
+                for _rid, surfaces, load, sp in rooms:
+                    # The room's surfaces share its need by their area.
+                    total = sum(sf.circuit.area for sf in surfaces) or 1.0
+                    need = max(load[0] * (sp - o) - load[1], 0.0)
+                    flows = [
+                        fh.required_flow(sf.circuit, need * sf.circuit.area / total, sp)
+                        for sf in surfaces
+                    ]
+                    if all(f is not None for f in flows):
+                        served.append(max(flows))
+                curve.append({"outdoor": o, "served": max(served) if served else None})
+            now_out = snap.outdoor_temperature
+            required = None
+            if now_out is not None:
+                required = max(
+                    (
+                        f
+                        for _rid, surfaces, load, sp in rooms
+                        for sf in surfaces
+                        if (
+                            f := fh.required_flow(
+                                sf.circuit,
+                                max(load[0] * (sp - now_out) - load[1], 0.0)
+                                * sf.circuit.area
+                                / (sum(x.circuit.area for x in surfaces) or 1.0),
+                                sp,
+                            )
+                        )
+                        is not None
+                    ),
+                    default=None,
+                )
+            c.hydraulics = {
+                **(c.hydraulics or {}),
+                "kind": "surface",
+                "curve": curve,
+                "required_flow": required,
+                "flow": c.flow,
+                "rooms": {},
+                "surface_rooms": [rid for rid, *_ in rooms],
+                "pump_off": c.pump_on is False,
+            }
         snap.hydraulics = self.circuits[0].hydraulics
 
     @property
@@ -2485,6 +2578,45 @@ class ClimateMeshHub:
                 snap.return_index = {**(snap.return_index or {}), "primary": primary}
             self.learning.stepped()
 
+    def _substation_pass(self, now: datetime) -> None:
+        """Counters of heating and warm water per day, the return limit's share."""
+        snap, dh = self.snapshot, self.district
+        readings: dict[str, float | None] = {}
+        for name, key in (
+            ("heating", CONF_DH_HEATING_ENERGY),
+            ("hot_water", CONF_DH_HOT_WATER_ENERGY),
+        ):
+            state = self.hass.states.get(dh.get(key) or "")
+            try:
+                readings[name] = float(state.state) if state is not None else None
+            except ValueError:
+                readings[name] = None
+        if any(v is not None for v in readings.values()):
+            mstate = self.learning.house.setdefault("meters", mtr.new_state())
+            today = dt_util.as_local(now).date()
+            if mtr.count(mstate, today.isoformat(), readings):
+                self.learning.stepped()
+            t = mtr.totals(mstate, today, today)
+            snap.meters_today = {
+                "heating": t.get("heating", 0.0) if readings.get("heating") is not None else None,
+                "hot_water": t.get("hot_water", 0.0)
+                if readings.get("hot_water") is not None
+                else None,
+                "hot_water_share": mtr.hot_water_share(t),
+            }
+        limit_id = dh.get(CONF_DH_RETURN_LIMIT)
+        if limit_id:
+            state = self.hass.states.get(limit_id)
+            active = (
+                None
+                if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+                else state.state == STATE_ON
+            )
+            heating = any(c.pump_on for c in self.circuits) or snap.hot_water_on
+            lstate = self.learning.house.setdefault("return_limit", rlim.new_state())
+            rlim.record(lstate, now.timestamp(), heating=heating, active=active)
+            snap.return_limit = {"active": active, "share": rlim.share(lstate)}
+
     def _advice_pass(self, now: datetime) -> None:
         """Collect the recommendations; urgent ones become repair notices."""
         snap = self.snapshot
@@ -2507,6 +2639,11 @@ class ClimateMeshHub:
             "heat_curve": snap.heat_curve,
             "return_index": snap.return_index,
             "hydraulics": snap.hydraulics,
+            "circuits": [
+                {"id": c.id, "tag": c.tag, "heat_curve": c.heat_curve, "hydraulics": c.hydraulics}
+                for c in self.circuits[1:]
+            ],
+            "return_limit": snap.return_limit,
         }
         state = self.learning.house.setdefault("advice", adv.new_state())
         before = dict(state.get("since") or {})
@@ -3241,6 +3378,9 @@ class ClimateMeshHub:
         out: dict[str, Any] = {}
         for name, (start, end) in ldg.periods(today).items():
             s = ldg.summary(self.ledger, start, end)
+            m = mtr.totals(self.learning.house.get("meters") or {}, start, end)
+            if m:
+                s["meters"] = {**m, "hot_water_share": mtr.hot_water_share(m)}
             s["rooms"] = {
                 self.rooms[rid].name if rid in self.rooms else rid: v
                 for rid, v in sorted(s["rooms"].items(), key=lambda kv: -kv[1]["cost"])
@@ -3428,11 +3568,13 @@ class ClimateMeshHub:
         self._assist_pass(now)
         self._forecast_pass(now)
         self._hydraulics_pass()
+        self._surface_curve_pass()
         self._curve_pass(now)
         self._fault_pass(now)
         self._balance_pass()
         self._generation_pass(now)
         self._ledger_pass(now)
+        self._substation_pass(now)
         self._advice_pass(now)
 
         for room in self.rooms.values():

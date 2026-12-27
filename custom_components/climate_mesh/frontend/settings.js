@@ -1135,8 +1135,10 @@ export class SettingsView {
     };
     out.push(this.card("swap-horizontal-bold", t.dh_sec_station, [h("div", { class: "hint" }, t.dh_station_hint),
       sub(t.dh_sub_primary), f("primary_flow_temperature"), f("primary_return_temperature"),
+      f("return_limit_active"),
       sub(t.dh_sub_master), f("master_flow_temperature"), f("master_return_temperature"),
       h("div", { class: "st-kvs" },
+        kv(t.dh_return_limit, live(this.panel.desc?.hub?.return_limit, " %")),
         kv(t.dh_primary_flow, live(dh.primary_flow_temperature, " °C")), kv(t.dh_primary_return, live(dh.primary_return_temperature, " °C")),
         kv(t.dh_primary_spread, spread(dh.primary_flow_temperature, dh.primary_return_temperature)),
         kv(t.dh_master_flow, live(dh.master_flow_temperature, " °C")), kv(t.dh_master_return, live(dh.master_return_temperature, " °C")))]));
@@ -1161,7 +1163,8 @@ export class SettingsView {
     out.push(this.charts.card("chart-areaspline", t.ch_meter, [{ id: meter, label: t.dh_sec_energy }],
       { unit: "kW", scale: unit === "W" ? 0.001 : unit === "MW" ? 1000 : 1, key: "dh_meter" }));
     out.push(this.card("water-boiler", t.dh_sec_water, [f("hot_water_active"), f("hot_water_temperature"), f("hot_water_setpoint"),
-      h("div", { class: "st-kvs" }, kv(t.dh_live_water, live(dh.hot_water_temperature, " °C")), kv(t.dh_live_water_set, live(dh.hot_water_setpoint, " °C")),
+      f("heating_energy"), f("hot_water_energy"),
+      h("div", { class: "st-kvs" }, kv(t.dh_water_today, live(this.panel.desc?.hub?.hot_water_heat_today, " kWh")), kv(t.dh_live_water, live(dh.hot_water_temperature, " °C")), kv(t.dh_live_water_set, live(dh.hot_water_setpoint, " °C")),
         kv(t.dh_live_water_on, live(dh.hot_water_active)))]));
     // Fields this page does not place itself (added later): at the end.
     const placed = new Set(["district_heating_power", "heating_controller", "comfort_entity", "setback_entity", "base_control", "heating_circuit_flow_temperature",
@@ -1169,7 +1172,8 @@ export class SettingsView {
       "curve_shift_auto", "hot_water_active", "hot_water_temperature", "hot_water_setpoint", "summer_limit", "summer_auto", "sun_ahead_auto", "sun_ahead_lead",
       "sun_ahead_preset", "split_assist_auto", "split_assist_limit", "split_assist_lower_hold", "split_assist_raise_hold", "split_assist_cold", "circuits", "circuit_name", "primary_flow_temperature",
       "primary_return_temperature", "master_flow_temperature", "master_return_temperature",
-      "heating_curve_design_flow", "heating_curve_foot", "heating_curve_design_outdoor", "heating_curve_foot_outdoor"]);
+      "heating_curve_design_flow", "heating_curve_foot", "heating_curve_design_outdoor", "heating_curve_foot_outdoor",
+      "return_limit_active", "heating_energy", "hot_water_energy"]);
     const rest = schema.filter((x) => !placed.has(x.name));
     if (rest.length) out.push(this.card("tune-variant", t.st_more, rest.map((x) => f(x.name))));
     out.push(this.priceCard(PRICES.find((x) => x.key === "district_heat_price"), by, energy));

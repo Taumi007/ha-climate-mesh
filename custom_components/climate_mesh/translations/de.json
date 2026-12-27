@@ -62,7 +62,10 @@
               "heating_curve_design_flow": "Auslegungstemperatur (Vorlauf)",
               "heating_curve_foot": "Fußpunkt",
               "heating_curve_design_outdoor": "Auslegungs-Außentemperatur",
-              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts"
+              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts",
+              "heating_energy": "Wärmezähler Heizung",
+              "hot_water_energy": "Wärmezähler Warmwasser",
+              "return_limit_active": "Rücklaufbegrenzung aktiv"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -91,7 +94,10 @@
               "heating_curve_design_flow": "Nur beim Auslegungs-Format (z. B. Hoval): die Number-Entität des Vorlaufs bei der Auslegungs-Außentemperatur.",
               "heating_curve_foot": "Nur beim Auslegungs-Format: die Number-Entität des Vorlaufs bei der Außentemperatur des Fußpunkts.",
               "heating_curve_design_outdoor": "Außentemperatur der Auslegung; leer: die Norm-Außentemperatur des Hauses aus der Heizlast.",
-              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C."
+              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C.",
+              "heating_energy": "Energiezähler (kWh) der Übergabestation, solange sie die Räume heizt, z. B. das Heizungs-Register des ECL.",
+              "hot_water_energy": "Energiezähler (kWh), solange die Station Warmwasser lädt. Mit beiden teilt der Bericht die Wärme nach Zähler auf.",
+              "return_limit_active": "An, solange der Regler den Vorlauf drosselt, weil der Primär-Rücklauf zu warm ist; oft an wird eine Empfehlung."
             }
           },
           "central_heat_pump": {
@@ -286,7 +292,10 @@
               "heating_curve_design_flow": "Auslegungstemperatur (Vorlauf)",
               "heating_curve_foot": "Fußpunkt",
               "heating_curve_design_outdoor": "Auslegungs-Außentemperatur",
-              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts"
+              "heating_curve_foot_outdoor": "Außentemperatur des Fußpunkts",
+              "heating_energy": "Wärmezähler Heizung",
+              "hot_water_energy": "Wärmezähler Warmwasser",
+              "return_limit_active": "Rücklaufbegrenzung aktiv"
             },
             "data_description": {
               "heating_circuit_flow_temperature": "Mit Vor- und Rücklauftemperatur wird die Heizkörperleistung physikalisch berechnet (EN 442).",
@@ -321,7 +330,10 @@
               "heating_curve_design_flow": "Nur beim Auslegungs-Format (z. B. Hoval): die Number-Entität des Vorlaufs bei der Auslegungs-Außentemperatur.",
               "heating_curve_foot": "Nur beim Auslegungs-Format: die Number-Entität des Vorlaufs bei der Außentemperatur des Fußpunkts.",
               "heating_curve_design_outdoor": "Außentemperatur der Auslegung; leer: die Norm-Außentemperatur des Hauses aus der Heizlast.",
-              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C."
+              "heating_curve_foot_outdoor": "Wo die Kurve beginnt, meist 20 °C.",
+              "heating_energy": "Energiezähler (kWh) der Übergabestation, solange sie die Räume heizt, z. B. das Heizungs-Register des ECL.",
+              "hot_water_energy": "Energiezähler (kWh), solange die Station Warmwasser lädt. Mit beiden teilt der Bericht die Wärme nach Zähler auf.",
+              "return_limit_active": "An, solange der Regler den Vorlauf drosselt, weil der Primär-Rücklauf zu warm ist; oft an wird eine Empfehlung."
             }
           },
           "central_heat_pump": {
@@ -1229,6 +1241,12 @@
       },
       "required_flow_temperature_circuit": {
         "name": "Nötige Vorlauftemperatur {circuit}"
+      },
+      "hot_water_heat_today": {
+        "name": "Warmwasser-Wärme heute"
+      },
+      "return_limit": {
+        "name": "Rücklaufbegrenzung aktiv (Tag)"
       }
     },
     "select": {

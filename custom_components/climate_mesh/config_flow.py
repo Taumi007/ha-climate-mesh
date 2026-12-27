@@ -63,7 +63,9 @@ from .const import (
     CONF_DH_CURVE_FORMAT,
     CONF_DH_CURVE_POINTS,
     CONF_DH_FLOW_TEMP,
+    CONF_DH_HEATING_ENERGY,
     CONF_DH_HOT_WATER_ACTIVE,
+    CONF_DH_HOT_WATER_ENERGY,
     CONF_DH_HOT_WATER_SETPOINT,
     CONF_DH_HOT_WATER_TEMP,
     CONF_DH_MASTER_FLOW,
@@ -72,6 +74,7 @@ from .const import (
     CONF_DH_PRIMARY_FLOW,
     CONF_DH_PRIMARY_RETURN,
     CONF_DH_PUMP,
+    CONF_DH_RETURN_LIMIT,
     CONF_DH_RETURN_TEMP,
     CONF_DH_SETBACK_ENTITY,
     CONF_DH_SHIFT_AUTO,
@@ -434,6 +437,9 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_DH_HOT_WATER_SETPOINT, dh): _entity(
                             ["number", "input_number", "climate", "water_heater"]
                         ),
+                        _opt(CONF_DH_HEATING_ENERGY, dh): _sensor("energy"),
+                        _opt(CONF_DH_HOT_WATER_ENERGY, dh): _sensor("energy"),
+                        _opt(CONF_DH_RETURN_LIMIT, dh): _entity(["binary_sensor", "input_boolean"]),
                         vol.Optional(
                             CONF_DH_SUMMER_LIMIT,
                             default=dh.get(CONF_DH_SUMMER_LIMIT, DEFAULT_SUMMER_LIMIT),
