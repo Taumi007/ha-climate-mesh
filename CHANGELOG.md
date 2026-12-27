@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.19
+
+- **Komfort-Verschiebung ohne Split-Räume:** Die automatische Komfort-Verschiebung lässt jetzt auch Räume außen vor, die über eine offene Tür Wärme von einem Split nebenan bekommen. Bisher zählten nur Räume mit eigenem Split als „beheizt“. Die anderen Ventile schlossen wegen der Split-Wärme, und die Verschiebung las daraus „Wasser zu warm“ und senkte den Komfort-Sollwert. Das Absenken bei Split-Hilfe ist Sache der Automatik *Vorlauf nach Split-Hilfe*.
+
 ## 0.8.0-beta.18
 
 - **Heizkurven-Vorschlag wieder ohne Split:** Die Kurvenpunkte, aus denen die passende Steigung berechnet wird, gelten wieder für die Heizkörper allein. Seit beta.14 zogen sie die Split-Wärme des Moments bei jeder Außentemperatur ab. Das hätte eine zu flache Kurve ergeben, die nicht mehr reicht, sobald die Splits einmal nicht helfen. Die Hilfe der Splits übernimmt jetzt die Automatik *Vorlauf nach Split-Hilfe*. Der aktuell nötige Vorlauf und die Empfehlung *Vorlauf höher als nötig* rechnen die Splits weiter mit.

@@ -594,6 +594,7 @@ def _setting(state: State | None) -> float | None:
 
 # s: walls follow the outdoor temperature with about a day's delay.
 OUTDOOR_SLOW_TAU = 24 * 3600.0
+SHIFT_HELP_MIN = 50.0  # W of split or heater help that leave a room out of the comfort shift
 VALVE_WINDOW = 3 * 3600.0  # s the hydraulic check averages the valves over
 
 # A change of a thermostat's offset setting this soon after our command is ours
@@ -1541,10 +1542,14 @@ class ClimateMeshHub:
         comfort = raw - offset if raw is not None else None
         active = active_raw - offset if active_raw is not None else None
         exclude = set()
+        hyd_rooms = (self.snapshot.hydraulics or {}).get("rooms") or {}
         for rid, r in self.rooms.items():
             s = r.snapshot
             if (
                 (s.heat_pump_thermal_power or 0) > 0  # the split heats it
+                # or one next door through an open connection: its valve
+                # closes because of the split, not because the water is warm
+                or ((hyd_rooms.get(rid) or {}).get("other_heat") or 0) >= SHIFT_HELP_MIN
                 or s.radiator_valve_by_hand  # a hand valve is not a measured opening
                 or s.window_open
                 or self.measurement.running(rid)
