@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0-beta.23
+
+- **Entscheidungsprotokoll** unter Daten: jede Entscheidung mit Begründung, Messwerten und Status, filterbar nach Raum, Bereich und Modus (Schatten/aktiv), mit Verlaufskurven.
+- **Fußboden- und Deckenheizung** sind jetzt zwei eigene Anlagen (Module) mit eigenen Einstellungen (Regelparameter kp und Nachstellzeit, PWM-Periode, Mindestlaufzeit). Bestehende Räume werden automatisch übernommen.
+- **Fernwärme in Abschnitten:** Energie, Übergabestation, Heizkreise, Warmwasser und Preis.
+  - **Übergabestation:** Primär-Vorlauf und -Rücklauf (Heizwerk), Master-Vorlauf und -Rücklauf. Der Rücklauf zum Heizwerk bekommt eine eigene Tagesbewertung; Rohrleitungen können am Master-Kreis hängen.
+  - **Mehrere Heizkreise:** jeder mit Namen, eigenem Regler, Sollwerten, Vorlauf, Rücklauf, Pumpe, Heizkurve, Sommerbetrieb, Sonne und Split-Hilfe. Heizkörper, Fußboden- und Deckenheizung werden in ihrer Karte einem Heizkreis zugeordnet (ohne Wahl der erste). Hydraulik und Automatiken laufen je Heizkreis; weitere Heizkreise bekommen eigene Entitäten.
+  - **Heizkurve als Dezimalwert oder als ECL-Punkte Y1–Y6.**
+  - **Komfort- und Absenktemperatur** können auch ein Climate-Gerät sein.
+  - **Warmwasser:** Solange es bereitet wird, zählt die Wärme am Zähler nicht als Raumwärme.
+- **Geräte direkt auf den Anlagen-Seiten bearbeiten** (Klimaanlagen, Heizkörper, Fußboden- und Deckenheizung, Heizlüfter, Lüfter), mit derselben Karte wie im Raum.
+- **Diagramme:** Vorlauf/Rücklauf und Wärmezähler bei der Fernwärme, Verlauf der Erzeuger, Leistung je Raum auf den Geräte-Seiten.
+- **Feinschliff:** Netz als Baum je Etage, Bilanz dreispaltig, sortierbare Tabellen, Hydraulik mit Werten und Zustand, Gelerntes als Karten, ✋ vor dem Ventilwert, Heizlast-Seite in voller Breite, „Nach Art“ zuerst.
+
 ## 0.8.0-beta.22
 
 - Neu unter Daten: **Wärmefluss** als Sankey-Diagramm (Mittel der letzten Stunde).
