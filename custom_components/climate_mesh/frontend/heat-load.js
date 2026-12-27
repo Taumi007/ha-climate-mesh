@@ -520,7 +520,7 @@ export class HeatLoadView {
         const ys = yP(x.power + x.sun);
         svg += `<rect x="${left + i * bw + 1}" y="${ys}" width="${bw - 2}" height="${y - ys}" rx="2" fill="var(--warning-color, #f4b400)" opacity=".45"><title>${this.hour(x.time)} · ☀ ${this.fmt(x.sun, 0)} W</title></rect>`;
       }
-      if (i % 3 === 0) svg += `<text x="${left + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${this.hour(x.time)}</text>`;
+      if (i % 3 === 0) svg += `<text x="${left + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--cm-sub)">${this.hour(x.time)}</text>`;
     });
     svg += `<polyline fill="none" stroke="var(--primary-color)" stroke-width="2" points="${hours.map((x, i) => `${left + i * bw + bw / 2},${yT(x.outdoor)}`).join(" ")}"/>`;
     const chart = h("div", { class: "fc-chart" });

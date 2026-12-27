@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.17
+
+- **Besser lesbare Nebentexte:** Graue Hinweise, Untertitel und Achsenbeschriftungen liegen jetzt näher an der normalen Textfarbe des Themes. Im dunklen Theme sind sie heller, im hellen dunkler. Hinweise sind etwas größer (13 px), die Tabs weniger blass.
+
 ## 0.8.0-beta.16
 
 - **Vorlauf nach Split-Hilfe: Aufheizzeit.** Stellt jemand einen Sollwert höher, von Hand oder morgens durch den Zeitplan, darf der Raum 90 min lang aufheizen. In dieser Zeit wird nicht weiter abgesenkt, aber auch nicht gleich wieder hochgestellt. Erst wenn er danach immer noch 0,5 K unter dem Sollwert ist, greift die Notbremse. Bisher hätte jede Sollwert-Erhöhung die ganze Absenkung zurückgedreht.

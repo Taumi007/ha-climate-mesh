@@ -783,9 +783,9 @@ export class SettingsView {
       let svg = "";
       for (let v = y0; v <= y1; v += 10) {
         svg += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--divider-color)" stroke-width="1"/>`;
-        svg += `<text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--secondary-text-color)">${v}</text>`;
+        svg += `<text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" font-size="10" fill="var(--cm-sub)">${v}</text>`;
       }
-      for (const p of pts) svg += `<text x="${X(p.outdoor)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--secondary-text-color)">${fmt(p.outdoor, 0)}</text>`;
+      for (const p of pts) svg += `<text x="${X(p.outdoor)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--cm-sub)">${fmt(p.outdoor, 0)}</text>`;
       svg += `<polyline fill="none" stroke="var(--cm-heat)" stroke-width="2.5" points="${pts.map((p) => `${X(p.outdoor)},${Y(p.flow)}`).join(" ")}"/>`;
       for (const p of pts) svg += `<circle cx="${X(p.outdoor)}" cy="${Y(p.flow)}" r="3" fill="var(--cm-heat)"><title>${fmt(p.outdoor, 0)} °C → ${fmt(p.flow, 1)} °C</title></circle>`;
       svg += line(served, "served", "var(--cm-heat)", "5 4");

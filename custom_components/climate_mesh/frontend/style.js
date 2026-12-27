@@ -19,7 +19,8 @@ export const STYLE = `
   --cm-bg: var(--primary-background-color);
   --cm-card: var(--card-background-color, var(--ha-card-background, #fff));
   --cm-text: var(--primary-text-color);
-  --cm-sub: var(--secondary-text-color);
+  /* Secondary text a bit closer to the main text: the theme's own grey is hard to read. */
+  --cm-sub: color-mix(in srgb, var(--secondary-text-color) 60%, var(--primary-text-color));
   --cm-div: var(--divider-color);
   --cm-accent: var(--primary-color);
   --cm-raised: color-mix(in srgb, var(--cm-card) 88%, var(--cm-text) 12%);
@@ -39,7 +40,7 @@ export const STYLE = `
 button { font: inherit; color: inherit; cursor: pointer; }
 .ico { flex: none; --mdc-icon-size: 20px; display: inline-flex; }
 .muted { color: var(--cm-sub); }
-.small { font-size: 12px; }
+.small { font-size: 12.5px; }
 .grow { flex: 1; min-width: 0; }
 .row { display: flex; align-items: center; gap: 8px; }
 .empty { padding: 32px; color: var(--cm-sub); line-height: 1.5; }
@@ -53,7 +54,7 @@ header { flex: none; display: flex; align-items: center; gap: 8px; height: var(-
 .brand { display: flex; align-items: center; gap: 8px; font-size: 20px; padding-left: 8px; white-space: nowrap; }
 .tabs { display: flex; align-self: stretch; margin-left: 8px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; min-width: 56px; color: inherit; opacity: .7; font-weight: 500; }
+.tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; min-width: 56px; color: inherit; opacity: .85; font-weight: 500; }
 .tab.active { opacity: 1; border-bottom-color: currentColor; }
 .tab .tico { display: none; --mdc-icon-size: 22px; }
 @media (max-width: 560px) { .tab .tl { display: none; } .tab .tico { display: inline-flex; } .tab { min-width: 48px; padding: 0 10px; } }
@@ -539,7 +540,7 @@ span.hl-wall-t { cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips .chip { min-height: 40px; padding: 0 14px; border-radius: 20px; }
 .chips .chip.active { background: var(--cm-sel); border-color: var(--cm-accent); }
-.hint { font-size: 12px; color: var(--cm-sub); line-height: 1.4; }
+.hint { font-size: 13px; color: var(--cm-sub); line-height: 1.45; }
 .reason { padding: 10px 12px; border-radius: 10px; background: var(--cm-raised); line-height: 1.4; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--cm-div); border-radius: 12px; overflow: hidden; }
 .item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; text-align: left; width: 100%; }
