@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.14
+
+- **Hydraulik-Check: Split im Nachbarraum.** Was ein Split mehr liefert, als sein Raum braucht, geht im Hydraulik-Check jetzt über offene Türen, Durchgänge und Treppen in die Nachbarräume. Die Rechnung ist dieselbe wie unter *± Nachbarn* in der Heizlast-Übersicht. Damit sinken auch dort der erwartete Ventilhub und der nötige Vorlauf, wo der Split aus dem Gang mitheizt. Das gilt ebenso für den Heizkurven-Vorschlag, die Parallelverschiebung und die Empfehlung *Vorlauf höher als nötig*.
+
 ## 0.8.0-beta.13
 
 - **Hydraulik-Check mit Split:** Die Wärme von Split, Heizlüfter oder Ofen im Raum (Mittel der letzten 3 Stunden) wird jetzt vom aktuellen Bedarf des Heizkörpers abgezogen. Bisher erwartete der Check zu viel vom Heizkörper, während der Split mitheizte. Dadurch wirkten die Ventile zu weit geschlossen, und der nötige Vorlauf kam zu hoch heraus. In der Tabelle steht der Abzug klein unter dem Bedarf.

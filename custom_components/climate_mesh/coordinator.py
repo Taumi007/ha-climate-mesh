@@ -13,7 +13,7 @@ import logging
 import math
 import time as _time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -286,6 +286,7 @@ from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_pri
 from .core.graph import Edge, EdgeKind, RoomGraph
 from .core.heat_load import calculate, design_load
 from .core.heat_pump import PORTABLE_EFFICIENCY, HeatPumpModel, thermal_power
+from .core.heat_share import share_heat
 from .core.hvac_mode import Demand, ModeDecision, ModeInputs, decide
 from .core.radiator import (
     Advice,
@@ -1164,7 +1165,10 @@ class ClimateMeshHub:
             return
         snap = self.snapshot
         ts = dt_util.utcnow().timestamp()
+        outdoor = snap.outdoor_temperature
         inputs = []
+        own: dict[str, float] = {}  # W from split, heater, fuel heater (3 h)
+        need: dict[str, float] = {}  # W the room needs now, before those
         for rid, room in self.rooms.items():
             rs = room.snapshot
             # The valve over the last hours: a thermostat opens and closes.
@@ -1183,11 +1187,11 @@ class ClimateMeshHub:
             )
             valve = mean.get("v") if rs.radiator_valve is not None else None
             other_heat = mean.get("o") or 0.0
+            own[rid] = other_heat
             load = room.heat_loss_coefficient()
             setpoint = rs.heat_setpoint or room.targets.effective_heat_setpoint
-            if room.radiator is None or load is None or setpoint is None:
+            if load is None or setpoint is None:
                 continue
-            design = rs.heat_loss_design or {}
             # Through the inner walls from the neighbours, at the setpoint.
             neighbours = 0.0
             for other_id, h in ((rs.heat_loss_now or {}).get("h_rooms") or {}).items():
@@ -1195,6 +1199,11 @@ class ClimateMeshHub:
                 t = other.snapshot.temperature if other else None
                 if t is not None:
                     neighbours += h * (t - setpoint)
+            if outdoor is not None:
+                need[rid] = max(load[0] * (setpoint - outdoor) - load[1] - neighbours, 0.0)
+            if room.radiator is None:
+                continue
+            design = rs.heat_loss_design or {}
             head = (rs.thermostat_offset or {}).get("thermostat")
             inputs.append(
                 hyd.RoomInput(
@@ -1209,9 +1218,18 @@ class ClimateMeshHub:
                     temperature=rs.temperature,
                     valve_now=rs.radiator_valve,
                     thermostat=head,
-                    other_heat=other_heat,
                 )
             )
+        # A split warms the rooms it opens into too: what its room does not
+        # need goes through the open connections (core/heat_share.py).
+        net = dict(own)
+        if self.graph is not None and need:
+            shared = share_heat(self.graph, own, need)
+            net = {rid: r.net for rid, r in shared.rooms.items()}
+        inputs = [
+            replace(r, other_heat=max(net.get(r.room_id, own.get(r.room_id, 0.0)), 0.0))
+            for r in inputs
+        ]
         pump_off = snap.heating_pump_on is False
         out = hyd.check(
             inputs,

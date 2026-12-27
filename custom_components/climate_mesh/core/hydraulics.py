@@ -35,8 +35,9 @@ losses of the pipes, not through the radiators.
 
 Heat through the inner walls from warmer neighbours (``neighbours``, W, as
 the heat-load calculation has the walls) is taken off the demand; a colder
-neighbour adds to it. Heat from the room's split, heater or fuel heater
-(``other_heat``, W, averaged like the valve) comes off too: the radiator
+neighbour adds to it. Heat from splits, heaters or fuel heaters
+(``other_heat``, W, averaged like the valve; the hub spreads a split's
+surplus over the open connections, core/heat_share.py) comes off too: the radiator
 need not give it now. The balancing at design does not take it off, there
 the radiator must manage alone.
 
