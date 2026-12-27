@@ -110,13 +110,13 @@ class RoomInput:
     # defrosting or short of power), so the balancing ignores it.
     other_heat: float = 0.0
 
-    def demand(self, outdoor: float, design: bool = False) -> float:
+    def demand(self, outdoor: float, design: bool = False, alone: bool = False) -> float:
+        """Heat the radiator must give; ``alone``: without the splits' help."""
         inside = self.design_setpoint if design and self.design_setpoint else self.setpoint
         if design:
             return max(self.ua * (inside - outdoor), 0.0)
-        return max(
-            self.ua * (inside - outdoor) - self.gains - self.neighbours - self.other_heat, 0.0
-        )
+        other = 0.0 if alone else self.other_heat
+        return max(self.ua * (inside - outdoor) - self.gains - self.neighbours - other, 0.0)
 
     def note(self) -> str | None:
         """Why the valve may differ from the demand (see the module docstring)."""
@@ -419,7 +419,10 @@ def check(
     for t_out in sorted({*CURVE_OUTDOOR, design_outdoor}):
         needs, served = [], []
         for r in rooms:
-            n = needed_flow(r.radiator, r.demand(t_out), r.setpoint, spread)
+            # The controller's curve is for the radiators alone: the splits'
+            # help now says nothing about another outdoor temperature (the
+            # split assist, core/split_assist.py, lowers it while they help).
+            n = needed_flow(r.radiator, r.demand(t_out, alone=True), r.setpoint, spread)
             if n is None:
                 continue
             needs.append(n)

@@ -183,3 +183,18 @@ def test_split_heat_lowers_the_need_now_not_at_design() -> None:
     out = hyd.check([helped], outdoor=0, flow=50, ret=40, design_outdoor=-12)
     assert out["rooms"]["r"]["other_heat"] == 400
     assert out["rooms"]["r"]["demand"] == round(40 * 21 - 400)
+
+
+def test_curve_points_are_for_the_radiators_alone() -> None:
+    alone = hyd.check(
+        [hyd.RoomInput("r", Radiator(1500), 40, 21)], outdoor=0, flow=50, ret=40, design_outdoor=-12
+    )
+    helped = hyd.check(
+        [hyd.RoomInput("r", Radiator(1500), 40, 21, other_heat=500)],
+        outdoor=0,
+        flow=50,
+        ret=40,
+        design_outdoor=-12,
+    )
+    assert helped["curve"] == alone["curve"]
+    assert helped["required_flow"] < alone["required_flow"]
