@@ -170,10 +170,14 @@ from .const import (
     CONF_QUIET_START,
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
+    CONF_RAD_KP,
     CONF_RAD_MANUAL,
+    CONF_RAD_MANUAL_MODE,
     CONF_RAD_MORE,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
+    CONF_RAD_POSITION,
+    CONF_RAD_TI,
     CONF_RAD_VALVE,
     CONF_RAD_WIRELESS,
     CONF_RADON,
@@ -307,6 +311,7 @@ from .core import solar_thermal as sol
 from .core import split_assist as sa
 from .core import sun_control as sunc
 from .core import thermostat_offset as tof
+from .core import valve_control as vctl
 from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
@@ -3686,6 +3691,8 @@ class RoomController:
             ("split", self.heat_pump.get(CONF_HP_CLIMATE), climate_calls),
             ("radiator", self.radiator_conf.get(CONF_RAD_CLIMATE), climate_calls),
             ("radiator_offset", offset_id, number_calls),
+            ("radiator_position", self.radiator_conf.get(CONF_RAD_POSITION), number_calls),
+            ("radiator_manual", self.radiator_conf.get(CONF_RAD_MANUAL_MODE), switch_calls),
             ("humidifier", self.air.get(CONF_HUMIDIFIER), humidifier_calls),
             ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
             ("heater", self.heater_conf.get(CONF_HEATER), None),
@@ -3811,7 +3818,8 @@ class RoomController:
     @property
     def manual_kind(self) -> str | None:
         """How a radiator without a valve sensor is set: by hand or by its head."""
-        if self.radiator is None or self.radiator_conf.get(CONF_RAD_VALVE):
+        conf = self.radiator_conf
+        if self.radiator is None or conf.get(CONF_RAD_VALVE) or conf.get(CONF_RAD_POSITION):
             return None
         return self.radiator_conf.get(CONF_RAD_MANUAL, MANUAL_VALVE)
 
@@ -3865,6 +3873,8 @@ class RoomController:
                 self.radiator_conf.get(CONF_RAD_CLIMATE),
                 self.radiator_conf.get(CONF_RAD_VALVE),
                 self.radiator_conf.get(CONF_RAD_OFFSET),
+                self.radiator_conf.get(CONF_RAD_POSITION),
+                self.radiator_conf.get(CONF_RAD_MANUAL_MODE),
                 self.air.get(CONF_HUMIDIFIER),
                 self.air.get(CONF_HUMIDIFIER_WATER_LOW),
                 self.air.get(CONF_PURIFIER),
@@ -4014,7 +4024,12 @@ class RoomController:
         elif self.has_manual_valve:
             valve_pct = self.manual_valve
         else:
-            valve_pct = _float(hass, self.radiator_conf.get(CONF_RAD_VALVE), now)
+            # A valve that takes its position reports it on the same number.
+            valve_pct = _float(
+                hass,
+                self.radiator_conf.get(CONF_RAD_VALVE) or self.radiator_conf.get(CONF_RAD_POSITION),
+                now,
+            )
         if valve_pct is not None:
             snap.radiator_valve = min(max(valve_pct / 100.0, 0.0), 1.0)
             snap.radiator_valve_by_hand = self.manual_kind is not None
@@ -4817,7 +4832,9 @@ class RoomController:
                 cmd.reason,
             )
 
-        if (control := self.controls.get("radiator")) is not None:
+        if "radiator_position" in self.controls:
+            plan.update(self._plan_valve(demand, source, master_off, window, split_heating))
+        elif (control := self.controls.get("radiator")) is not None:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
             rad = actuation.plan_radiator(
@@ -5332,6 +5349,80 @@ class RoomController:
         learning.reset_thermostat(self.room_id)
         learning.stepped()
         return record
+
+    def valve_state(self) -> dict[str, Any]:
+        """PI state of the directly positioned radiator valve (kept with the learning)."""
+        states = self.hub.learning.house.setdefault("radiator_pid", {})
+        return states.setdefault(self.room_id, vctl.new_state())
+
+    def _plan_valve(
+        self,
+        demand: Demand,
+        source: Source,
+        master_off: bool,
+        window: bool,
+        split_heating: bool,
+    ) -> dict[str, tuple[Desired, str]]:
+        """Radiator valve position from ClimateMesh's own PI (core/valve_control.py)."""
+        snap, targets, conf = self.snapshot, self.targets, self.radiator_conf
+        now = dt_util.utcnow()
+        setpoint = (
+            snap.heat_setpoint
+            if snap.away and snap.heat_setpoint is not None
+            else targets.effective_heat_setpoint
+        )
+        supply = snap.neighbour_supply
+        backup = (split_heating or source is Source.NEIGHBOUR_SPLIT) and not (
+            source is Source.NEIGHBOUR_SPLIT and not split_heating and supply and supply["short"]
+        )
+        water = self.hub.circuit(self.radiator_circuit)
+        blocked = (
+            "master thermostat off"
+            if master_off
+            else "window open"
+            if window
+            else "cooling"
+            if demand is Demand.COOL
+            else "circulation pump off"
+            if water.pump_on is False
+            else None
+        )
+        full = None
+        if (
+            self.radiator is not None
+            and water.flow is not None
+            and water.ret is not None
+            and snap.temperature is not None
+        ):
+            full = self.radiator.full_output(water.flow, water.ret, snap.temperature)
+        if backup:
+            setpoint -= actuation.BACKUP_OFFSET
+        result = vctl.plan(
+            self.valve_state(),
+            now=now.timestamp(),
+            temperature=snap.temperature,
+            setpoint=setpoint,
+            blocked=blocked,
+            # While the split heats it covers the loss; the valve only backs up.
+            loss=None if backup else snap.heat_loss,
+            full=full,
+            kp=float(conf.get(CONF_RAD_KP) or vctl.DEFAULT_KP),
+            ti_h=float(conf.get(CONF_RAD_TI) or vctl.DEFAULT_TI_H),
+            learn=self.control_mode == CONTROL_ACTIVE,
+        )
+        reason = result.reason
+        if backup and blocked is None:
+            off = actuation.BACKUP_OFFSET
+            reason = f"backup {off:.0f} K below setpoint while the split heats: {reason}"
+        plan: dict[str, tuple[Desired, str]] = {
+            "radiator_position": ({"state": result.position}, reason)
+        }
+        if "radiator_manual" in self.controls:
+            plan["radiator_manual"] = (
+                {"state": STATE_ON},
+                "manual mode, so the valve takes ClimateMesh's position",
+            )
+        return plan
 
     def _plan_offset(self, control: DeviceControl, now: datetime) -> dict[str, tuple[Desired, str]]:
         """Move a settled offset into the thermostat's own offset setting."""

@@ -1192,3 +1192,53 @@ async def test_heated_room_too_cold_to_air(
     attrs = hass.states.get("select.schlafzimmer_control").attributes
     assert attrs["fan:fan.bath"]["plan"] == {"state": "off"}
     assert "too cold" in attrs["fan:fan.bath"]["reason"]
+
+
+POSITION = "number.bedroom_radiator_valve_position"
+MANUAL = "switch.bedroom_radiator_manual_mode"
+
+
+async def test_valve_position_from_own_pi(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set(POSITION, "10", {"min": 0, "max": 100, "step": 1})
+    hass.states.async_set(MANUAL, "off")
+    entry = await _setup(
+        hass,
+        radiator={
+            "climate": "climate.bedroom_radiator",
+            "nominal_power": 2350,
+            "exponent": 1.3,
+            "position_entity": POSITION,
+            "manual_mode_entity": MANUAL,
+        },
+    )
+    room = next(iter(entry.runtime_data.rooms.values()))
+    services = _mock_services(hass)
+    set_value = async_mock_service(hass, "number", "set_value")
+    turn_on = async_mock_service(hass, "switch", "turn_on")
+    # The number is read as the valve opening
+    assert room.snapshot.radiator_valve == 0.1
+    # Shadow mode: planned, nothing sent
+    select = hass.states.get("select.schlafzimmer_control")
+    assert "valve" in select.attributes["radiator_position"]["reason"]
+    assert not set_value and not turn_on
+
+    await _activate(hass)
+    assert [c.data["entity_id"] for c in turn_on] == [MANUAL]
+    assert set_value and set_value[-1].data["entity_id"] == POSITION
+    assert 0 <= set_value[-1].data["value"] <= 100
+    # The thermostat's setpoint is left alone: the valve is positioned
+    assert _sent(services, "climate.bedroom_radiator") == {}
+
+    # Window open: closed at once
+    hass.states.async_set(POSITION, str(set_value[-1].data["value"]))
+    hass.states.async_set("binary_sensor.bedroom_window", "on")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert set_value[-1].data["value"] == 0

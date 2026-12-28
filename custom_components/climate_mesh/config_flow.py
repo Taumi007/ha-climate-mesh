@@ -154,11 +154,15 @@ from .const import (
     CONF_RAD_CLIMATE,
     CONF_RAD_EXPONENT,
     CONF_RAD_HEIGHT,
+    CONF_RAD_KP,
     CONF_RAD_LENGTH,
     CONF_RAD_MANUAL,
+    CONF_RAD_MANUAL_MODE,
     CONF_RAD_MORE,
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
+    CONF_RAD_POSITION,
+    CONF_RAD_TI,
     CONF_RAD_TYPE,
     CONF_RAD_VALVE,
     CONF_RAD_WIRELESS,
@@ -803,6 +807,22 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_RAD_CLIMATE, rad): _entity("climate"),
                 _opt(CONF_RAD_VALVE, rad): _sensor(),
                 _opt(CONF_RAD_OFFSET, rad): _entity("number"),
+                _opt(CONF_RAD_POSITION, rad): _entity(["number", "input_number"]),
+                _opt(CONF_RAD_MANUAL_MODE, rad): _entity(["switch", "input_boolean"]),
+                _opt(CONF_RAD_KP, rad): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.05, max=3, step=0.05, mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
+                _opt(CONF_RAD_TI, rad): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.1,
+                        max=10,
+                        step=0.1,
+                        unit_of_measurement="h",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
                 _opt(cm.FIELD, rad): selector.TextSelector(),
                 vol.Optional(
                     CONF_RAD_WIRELESS, default=rad.get(CONF_RAD_WIRELESS, WIRELESS_AUTO)

@@ -165,6 +165,13 @@ CONF_RAD_MANUAL: Final = "manual_valve"
 # The thermostat's own temperature offset (a number entity, e.g. Tado's): a
 # settled learned offset is moved into it (core/thermostat_offset.py).
 CONF_RAD_OFFSET: Final = "offset_entity"
+# Direct valve position (a number in %, e.g. Zigbee2MQTT's valve_position of a
+# Shelly BLU TRV): in active mode ClimateMesh's PI drives the valve instead of
+# a setpoint (core/valve_control.py). The switch puts the valve in manual mode.
+CONF_RAD_POSITION: Final = "position_entity"
+CONF_RAD_MANUAL_MODE: Final = "manual_mode_entity"
+CONF_RAD_KP: Final = "position_kp"  # valve share per K
+CONF_RAD_TI: Final = "position_ti"  # h
 # Does the thermostat regulate on a wireless room thermostat (tado Smart
 # Thermostat, a wall unit)? Then its own reading is not the valve's and the
 # offset is not moved into the valve. auto: found from the room's devices.
