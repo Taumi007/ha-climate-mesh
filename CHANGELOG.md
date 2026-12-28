@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.26
+
+- **Ventil direkt stellen (z. B. Shelly BLU TRV über Zigbee2MQTT):** Beim Heizkörper lassen sich „Ventilstellung (setzen)“ und „Handbetrieb des Ventils“ eintragen. Im aktiven Modus regelt ClimateMesh das Ventil dann mit eigenem PI-Regler nach dem Raumsensor: Grundöffnung aus dem Wärmeverlust plus PI-Anteil, zu bei offenem Fenster, Kühlen, Hauptthermostat aus oder stehender Pumpe, 2 K tiefer als Reserve, während der Split heizt. Änderungen unter 5 % werden erst nach 30 Minuten geschickt, um die Batterie zu schonen. Anteil je K und Nachstellzeit sind einstellbar.
+
 ## 0.8.0-beta.25
 
 - **Seitlich scrollbare Tabellen und Diagramme** springen bei einer Aktualisierung der Werte nicht mehr an den Anfang zurück.
