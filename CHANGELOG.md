@@ -3,6 +3,7 @@
 ## 0.8.0-beta.25
 
 - **Seitlich scrollbare Tabellen und Diagramme** springen bei einer Aktualisierung der Werte nicht mehr an den Anfang zurück.
+- **Erste Spalte fixiert:** In breiten Tabellen (Heizlast, Hydraulik, Anlagen) bleibt der Raum- bzw. Gerätename beim seitlichen Scrollen stehen.
 
 ## 0.8.0-beta.24
 
