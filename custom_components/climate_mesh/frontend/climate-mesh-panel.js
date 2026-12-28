@@ -10,7 +10,7 @@ import { SchedulesView } from "./schedules.js";
 import { SettingsView } from "./settings.js";
 import { RoomSheet } from "./sheet.js";
 import { STYLE } from "./style.js";
-import { debounce, fireEvent, h, icon, moreInfo, num } from "./util.js";
+import { debounce, fireEvent, h, icon, keepScroll, moreInfo, num } from "./util.js";
 
 const WEATHER_ICONS = {
   "clear-night": "weather-night", cloudy: "weather-cloudy", fog: "weather-fog", hail: "weather-hail",
@@ -273,6 +273,7 @@ class ClimateMeshPanel extends HTMLElement {
     }
     const scroller = this.main.firstElementChild;
     const scroll = scroller?.classList.contains("view") ? scroller.scrollTop : 0;
+    const restore = keepScroll(this.main);
     // A tap on empty space closes the room sheet.
     const view = h("div", { class: "view", onclick: (e) => {
       if (!this.selected && !this.overlay) return;
@@ -288,6 +289,7 @@ class ClimateMeshPanel extends HTMLElement {
     else view.append(...this.roomsView());
     this.main.replaceChildren(view);
     view.scrollTop = scroll;
+    restore();
     if (!this.overlay?.static) this.renderSheet();
   }
 
@@ -298,9 +300,13 @@ class ClimateMeshPanel extends HTMLElement {
     // Do not rebuild while someone types in the sheet.
     if (this.overlay && this.sheetBody.contains(this.shadowRoot.activeElement) && this.shadowRoot.activeElement.tagName === "INPUT") return;
     const scroll = this.sheetBody.scrollTop;
+    const restoreHead = keepScroll(this.sheetHead);
+    const restoreBody = keepScroll(this.sheetBody);
     this.sheetHead.replaceChildren(...editor.header());
     this.sheetBody.replaceChildren(...editor.body());
     this.sheetBody.scrollTop = scroll;
+    restoreHead();
+    restoreBody();
   }
 
   // Schedules and presets: what normal users change, outside the settings.

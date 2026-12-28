@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0-beta.25
+
+- **Seitlich scrollbare Tabellen und Diagramme** springen bei einer Aktualisierung der Werte nicht mehr an den Anfang zurück.
+
 ## 0.8.0-beta.24
 
 - **Heizkurve als Auslegung + Fußpunkt (Hoval):** Vorlauf bei Auslegungs-Außentemperatur und Fußpunkt als Number-Entitäten; die Steilheit wird daraus berechnet, die Heizkurven-Automatik schreibt beide Werte. Auslegungs-Außentemperatur ohne Angabe aus der Heizlast, Fußpunkt bei 20 °C (einstellbar).

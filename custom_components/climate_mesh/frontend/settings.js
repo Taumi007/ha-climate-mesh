@@ -7,7 +7,7 @@
 import { HistoryChart } from "./chart.js";
 import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
-import { h, icon, moreInfo, sortable } from "./util.js";
+import { h, icon, keepScroll, moreInfo, sortable } from "./util.js";
 
 // Settings hold what belongs to the building. Devices are edited in their
 // room; "Energy and systems" holds the house-wide parts of each system and an
@@ -368,6 +368,7 @@ export class SettingsView {
   rerender() {
     if (!this.root?.isConnected) return;
     const scrolls = [...this.root.querySelectorAll(".st-col")].map((el) => el.scrollTop);
+    const restore = keepScroll(this.root);
     // Inputs with a data-k keep the focus across a redraw (live previews).
     const active = this.root.getRootNode().activeElement;
     const focusKey = this.root.contains(active) ? active.dataset?.k : null;
@@ -375,6 +376,7 @@ export class SettingsView {
     this.root.replaceChildren();
     this.fill();
     [...this.root.querySelectorAll(".st-col")].forEach((el, i) => (el.scrollTop = scrolls[i] ?? 0));
+    restore();
     if (focusKey) this.root.querySelector(`[data-k="${focusKey}"]`)?.focus({ preventScroll: true });
   }
 

@@ -102,3 +102,26 @@ export function sortable(table, key) {
   apply();
   return table;
 }
+
+// Scroll positions of the scrolled boxes inside `root` (wide tables, chip
+// rows, charts): a redraw replaces them, so each position is kept by the
+// box's classes and its index among the boxes with those classes. Returns
+// a function that restores them in the new content.
+export function keepScroll(root) {
+  if (!root) return () => {};
+  const selector = (el) => (el.classList.length ? [...el.classList].map((c) => `.${CSS.escape(c)}`).join("") : el.tagName);
+  const saved = [];
+  for (const el of root.querySelectorAll("*")) {
+    if (!el.scrollLeft && !el.scrollTop) continue;
+    const sel = selector(el);
+    saved.push({ sel, i: [...root.querySelectorAll(sel)].indexOf(el), left: el.scrollLeft, top: el.scrollTop });
+  }
+  return () => {
+    for (const s of saved) {
+      const el = root.querySelectorAll(s.sel)[s.i];
+      if (!el) continue;
+      el.scrollLeft = s.left;
+      el.scrollTop = s.top;
+    }
+  };
+}
