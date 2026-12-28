@@ -194,7 +194,10 @@ th.sorted[data-dir="desc"]::after { content: "▼"; opacity: .9; }
 .hl-table tfoot td { font-weight: 600; border-bottom: 0; }
 .hl-table tr.click { cursor: pointer; }
 .hl-tools { display: flex; justify-content: flex-end; margin-bottom: 4px; }
-.hl-scroll { overflow-x: auto; }
+.hl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* The first column (the room or device) stays while the rest scrolls sideways. */
+.hl-scroll > table > * > tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; background: var(--cm-card); }
+.hl-scroll > table > * > tr > :first-child:not([colspan])::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: var(--cm-div); }
 .hl-ov th, .hl-ov td { padding-left: 6px; padding-right: 6px; }
 .hl-zones .hl-ov { width: auto; min-width: 60%; }
 .cop-bands { width: auto; min-width: 50%; margin-top: 8px; }

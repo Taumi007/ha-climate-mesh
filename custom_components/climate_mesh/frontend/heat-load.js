@@ -608,7 +608,7 @@ export class HeatLoadView {
     const tone = (v) => (v === null ? "" : v < 0 ? "under" : "over");
     return h("div", { class: "hl-zones" },
       h("h4", { class: "ms-h" }, t.hl_zones),
-      h("table", { class: "hl-table hl-ov" },
+      h("div", { class: "hl-scroll" }, h("table", { class: "hl-table hl-ov" },
         h("thead", {}, h("tr", {},
           h("th", {}, t.hl_zone_rooms), h("th", { class: "n gs" }, t.hl_c_supply, h("span", { class: "thsub" }, t.hl_avg_1h)),
           h("th", { class: "n" }, t.hl_zone_demand, h("span", { class: "thsub" }, "W")),
@@ -618,7 +618,7 @@ export class HeatLoadView {
             z.missing.length ? h("div", { class: "muted small" }, `${t.hl_zone_missing}: ${z.missing.map((id) => this.roomName(id)).join(", ")}`) : null),
           h("td", { class: "n meas gs" }, W(z.supply)),
           h("td", { class: "n calc" }, W(z.demand)),
-          h("td", { class: `n dev gs ${tone(z.balance)}` }, z.balance === null ? "–" : (z.balance > 0 ? "+" : z.balance < 0 ? "−" : "±") + this.fmt(Math.abs(z.balance), 0)))))));
+          h("td", { class: `n dev gs ${tone(z.balance)}` }, z.balance === null ? "–" : (z.balance > 0 ? "+" : z.balance < 0 ? "−" : "±") + this.fmt(Math.abs(z.balance), 0))))))));
   }
 
   roomName(id) {
