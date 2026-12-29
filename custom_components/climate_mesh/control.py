@@ -332,6 +332,19 @@ def fan_calls(
 ) -> list[ServiceCall]:
     if desired.get("state") == STATE_OFF:
         return [ServiceCall("fan", "turn_off", {})] if "state" in diff else []
+    calls = _fan_speed_calls(state, desired, diff)
+    # Oscillation and air direction follow once the fan runs.
+    if state.state == STATE_ON or calls:
+        if "oscillating" in diff:
+            calls.append(
+                ServiceCall("fan", "oscillate", {"oscillating": bool(desired["oscillating"])})
+            )
+        if "direction" in diff:
+            calls.append(ServiceCall("fan", "set_direction", {"direction": desired["direction"]}))
+    return calls
+
+
+def _fan_speed_calls(state: State, desired: Desired, diff: dict[str, Any]) -> list[ServiceCall]:
     if desired.get("preset_mode") is not None:
         if "preset_mode" in diff or "state" in diff:
             return [ServiceCall("fan", "turn_on", {"preset_mode": desired["preset_mode"]})]

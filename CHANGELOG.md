@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0-beta.28
+
+- **Zeitpläne für Lüftung, Luftfeuchte und Luftreiniger:** Ein Zeitplan kann neben den Temperatur-Schaltpunkten Zeitblöcke für Lüftung, Luftfeuchte und Luftreiniger setzen, auch nur einzelne davon.
+  - **Lüftung:** Richtung (Abluft, Zuluft, beides), Stufe (0 % = gesperrt), optional ein Intervall, eine Geräte-Voreinstellung, Schwenken und Luftrichtung. Gesetzt wird nur, was das Gerät kann.
+  - **Luftfeuchte:** Zielwert 30–70 % für Befeuchter und Entfeuchter.
+  - **Luftreiniger:** Auto, feste Stufe oder Nacht.
+  - **Außerhalb der Blöcke** ist das Gerät aus. Bedarf wie Duschen, schlechte Luft oder Radon darf weiterhin einschalten; das lässt sich je Zeitplan und je Block abschalten. Radon und der Timer laufen immer. Hat ein Raum Zuluft, läuft sie bei Abluft immer mit.
+- **Mehrere Zeitpläne je Raum:** Ein Raum kann in mehreren Zeitplänen sein, z. B. „Bäder“ und einem eigenen. Je Bereich (Temperatur, Lüftung, Feuchte, Reiniger) gilt der speziellere Zeitplan mit weniger Räumen.
+  - Im Raum-Sheet wählst du die Zeitpläne per Chip. Eine Wochenansicht zeigt je Tag eine Linie pro Bereich: Feuchte in hellen Blautönen, Lüftung rot für Abluft, blau für Zuluft, violett für beides, Reiniger grün.
+- **Befeuchter vor Luftreiniger:** Läuft der Befeuchter, bleibt der Luftreiniger auf der Nachtstufe gedrosselt, auch bei schlechter Luft oder staubiger Außenluft.
+- Räume ohne Lüftungszeitplan lüften wie bisher (Intervall und Ruhezeiten aus den Raum- und Hauseinstellungen).
+
 ## 0.8.0-beta.27
 
 - **Ventil bei stehender Pumpe einstellbar:** Neue Einstellung beim Heizkörper mit direkt gestelltem Ventil. „Stellung halten“ (Standard) schickt nichts, solange die Umwälzpumpe steht, und friert den Regler ein. „Schließen“ macht wie bisher zu. „Ganz öffnen“ öffnet, damit beim Anlaufen sofort Wasser fließt. Offenes Fenster, Kühlen und Hauptthermostat aus schließen weiterhin.

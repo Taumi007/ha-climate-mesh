@@ -459,20 +459,21 @@ export class RoomSheet {
     const sched = this.p.schedules;
     const presets = this.p.presets;
     const plans = sched.plans;
-    const mine = plans.find((p) => p.enabled && p.rooms.includes(room.id)) ?? plans.find((p) => p.rooms.includes(room.id));
-    const assign = async (planId) => {
-      // A room follows one plan: leave the old one, join the new one.
-      if (mine && mine.id !== planId) {
-        if (!(await sched.ws({ type: "climate_mesh/schedule/save", plan: { ...mine, rooms: mine.rooms.filter((r) => r !== room.id) } }))) return;
-      }
-      const next = sched.plans.find((p) => p.id === planId);
-      if (next && !next.rooms.includes(room.id)) {
-        await sched.ws({ type: "climate_mesh/schedule/save", plan: { ...next, rooms: [...next.rooms, room.id] } });
-      }
+    // A room can follow several plans; per track the most specific one wins.
+    const toggle = (plan) => {
+      const rooms = plan.rooms.includes(room.id) ? plan.rooms.filter((r) => r !== room.id) : [...plan.rooms, room.id];
+      sched.ws({ type: "climate_mesh/schedule/save", plan: { ...plan, rooms } });
     };
-    const select = h("select", { class: "text grow", onchange: (e) => assign(e.target.value || null) },
-      h("option", { value: "", selected: !mine }, t.plan_none),
-      plans.map((p) => h("option", { value: p.id, selected: mine?.id === p.id }, p.name + (p.enabled ? "" : ` (${t.schedule_paused})`))));
+    const { tracks, from } = sched.roomTracks(room.id);
+    const chips = h("div", { class: "chips" },
+      plans.map((p) => {
+        const on = p.rooms.includes(room.id);
+        return h("button", { class: `chip act ${on ? "active" : ""}`, onclick: () => toggle(p) },
+          on ? icon("check") : null, p.name, p.enabled ? null : h("span", { class: "muted small" }, ` (${t.schedule_paused})`));
+      }),
+      h("button", { class: "chip act", onclick: () => this.p.openOverlay(sched.editor({ id: null, name: room.name, enabled: true, rooms: [room.id], points: [] })) },
+        icon("plus"), t.sch_own_plan));
+    const used = Object.entries(from).map(([k, name]) => `${t.sch_track[k]}: ${name}`);
     const rows = this.p.desc.presets.names.map((n) => {
       const v = presets.values(room, n);
       const active = info.preset === n;
@@ -484,8 +485,9 @@ export class RoomSheet {
     });
     return h("div", { class: "section" },
       h("h3", {}, t.plans_room),
-      h("div", { class: "prow" }, icon("calendar-clock"), select,
-        mine ? h("button", { class: "icon-btn", title: t.plan_open, onclick: () => this.p.openOverlay(sched.editor(mine)) }, icon("pencil-outline")) : null),
+      chips,
+      used.length ? h("div", { class: "muted small" }, used.join(" · ")) : h("div", { class: "muted small" }, t.plan_none),
+      Object.keys(tracks).length ? sched.chart(tracks) : null,
       h("div", { class: "list" }, rows),
       h("button", { class: "hint linkish", onclick: () => this.p.openPlans("presets") }, icon("table"), ` ${t.plans_all}`));
   }

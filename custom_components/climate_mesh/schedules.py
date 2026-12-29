@@ -1,6 +1,8 @@
 """Weekly plans edited in the panel, stored in ``.storage``.
 
-Each plan switches a group of rooms to a preset at its switch points. The
+Each plan switches a group of rooms to a preset at its switch points and may
+carry blocks for ventilation, humidity and purifiers (``core/air_schedule``).
+A room can be in several plans; per track the most specific plan wins. The
 store remembers which switch it applied last per plan, so a preset chosen by
 hand holds until the next switch point, and a switch missed while Home
 Assistant was down is caught up after the start.
@@ -17,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .core.air_schedule import MAX_BLOCKS, TRACKS, clean_block, plan_for
 from .core.week import Switch, format_minute, last_switch, next_switch, parse_minute, points_from
 
 STORAGE_VERSION = 1
@@ -58,12 +61,9 @@ class ScheduleStore:
 
     # --- Reading -------------------------------------------------------------
 
-    def plan_of(self, room_id: str) -> dict[str, Any] | None:
-        """The enabled plan a room belongs to, if any."""
-        for plan in self.plans:
-            if plan.get("enabled", True) and room_id in plan.get("rooms", []):
-                return plan
-        return None
+    def plan_of(self, room_id: str, track: str = "temperature") -> dict[str, Any] | None:
+        """The enabled plan that sets ``track`` for a room (most specific), if any."""
+        return plan_for(self.plans, room_id, track)  # type: ignore[return-value]
 
     def current(self, plan: dict[str, Any], now: datetime) -> Switch | None:
         return last_switch(points_from(plan.get("points", [])), now)
@@ -96,13 +96,6 @@ class ScheduleStore:
         plan_id = str(raw.get("id") or uuid.uuid4().hex)
         enabled = bool(raw.get("enabled", True))
         room_ids = [r for r in dict.fromkeys(raw.get("rooms", [])) if r in rooms]
-        if enabled:
-            for other in self.plans:
-                if other["id"] == plan_id or not other.get("enabled", True):
-                    continue
-                taken = [rooms[r] for r in room_ids if r in other.get("rooms", [])]
-                if taken:
-                    raise ScheduleError(f"{', '.join(taken)} already in plan {other['name']}")
         points = []
         for point in raw.get("points", []):
             try:
@@ -125,6 +118,21 @@ class ScheduleStore:
             "rooms": room_ids,
             "points": points,
         }
+        for track in TRACKS:
+            blocks = raw.get(track)
+            if blocks is None:
+                continue  # the plan does not set this track
+            if len(blocks) > MAX_BLOCKS:
+                raise ScheduleError(f"at most {MAX_BLOCKS} blocks")
+            cleaned = []
+            for block in blocks:
+                try:
+                    cleaned.append(clean_block(track, block))
+                except (KeyError, TypeError, ValueError) as err:
+                    raise ScheduleError(f"{track}: {err}") from err
+            cleaned.sort(key=lambda b: (b["start"], b["days"]))
+            plan[track] = cleaned
+            plan[f"{track}_demand"] = bool(raw.get(f"{track}_demand", True))
         existing = [i for i, p in enumerate(self.plans) if p["id"] == plan_id]
         if existing:
             self.plans[existing[0]] = plan

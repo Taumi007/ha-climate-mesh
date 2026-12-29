@@ -284,6 +284,7 @@ from .control import (
 )
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
 from .core import advice as adv
+from .core import air_schedule as asch
 from .core import assist as ast
 from .core import balance as bal
 from .core import bivalence as biv
@@ -3318,6 +3319,10 @@ class ClimateMeshHub:
         """Switch the rooms of every plan whose next switch point has come."""
         for plan, switch in self.schedules.due(dt_util.as_local(now)):
             for room_id in plan.get("rooms", []):
+                # A more specific plan of the room (its own) wins over this one.
+                mine = self.schedules.plan_of(room_id)
+                if mine is not None and mine.get("id") != plan.get("id"):
+                    continue
                 if (room := self.rooms.get(room_id)) is not None:
                     room.select_preset(switch.preset)
 
@@ -4881,30 +4886,49 @@ class RoomController:
         fan_drying = self._plan_fans(plan, now, window)
         self._plan_shading(plan, now)
 
+        hum_track = self.air_track("humidity", now)
+        hum_target = (
+            float(hum_track.block["target"])
+            if hum_track is not None and hum_track.block is not None
+            else None
+        )
         if (control := self.controls.get("humidifier")) is not None and self.dehumidifier:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
+            limit = self.humidity_limit
+            if hum_target is not None:
+                limit = min(limit, hum_target)
             dry = vent.plan_dehumidifier(
-                enabled=targets.humidity_on,
+                enabled=targets.humidity_on
+                and (hum_track is None or hum_target is not None or hum_track.demand),
                 humidity=snap.humidity,
-                limit=self.humidity_limit,
+                limit=limit,
                 window_open=window,
                 currently_on=state is not None and state.state == STATE_ON,
                 fan_drying=fan_drying,
                 min_humidity=int(attrs.get("min_humidity", 30)),
                 max_humidity_device=int(attrs.get("max_humidity", 80)),
             )
+            reason = dry.reason
+            if hum_track is not None:
+                reason = (
+                    f"schedule {hum_track.plan}: {hum_target:.0f} % until {hum_track.until}; "
+                    if hum_target is not None
+                    else f"schedule {hum_track.plan}: no block, only the wall limit; "
+                    if hum_track.demand
+                    else f"schedule {hum_track.plan}: no block now, off; "
+                ) + reason
             plan["humidifier"] = (
                 {"state": "on" if dry.on else "off", "humidity": dry.humidity},
-                dry.reason,
+                reason,
             )
         elif (control := self.controls.get("humidifier")) is not None:
             state = hass.states.get(control.entity_id)
             attrs = state.attributes if state is not None else {}
             hum = actuation.plan_humidifier(
-                enabled=targets.humidity_on,
+                enabled=targets.humidity_on and (hum_track is None or hum_target is not None),
                 humidity=snap.humidity,
-                target=targets.target_humidity,
+                target=hum_target if hum_target is not None else targets.target_humidity,
                 max_humidity=snap.max_humidity,
                 window_open=window,
                 quiet_hours=snap.quiet_hours,
@@ -4917,16 +4941,29 @@ class RoomController:
                     and _is_on(hass, self.air[CONF_HUMIDIFIER_WATER_LOW])
                 ),
             )
+            reason = hum.reason
+            if hum_track is not None:
+                reason = (
+                    f"schedule {hum_track.plan}: until {hum_track.until}; {reason}"
+                    if hum_target is not None
+                    else f"schedule {hum_track.plan}: no block now, off"
+                )
             plan["humidifier"] = (
                 {
                     "state": "on" if hum.on else "off",
                     "humidity": hum.humidity,
                     "mode": hum.mode,
                 },
-                hum.reason,
+                reason,
             )
 
-        if (control := self.controls.get("purifier")) is not None and (
+        humidifying = (
+            not self.dehumidifier and plan.get("humidifier", ({}, ""))[0].get("state") == "on"
+        )
+        pur_track = self.air_track("purifier", now)
+        if (control := self.controls.get("purifier")) is not None and pur_track is not None:
+            plan.update(self._plan_scheduled_purifier(control, pur_track, humidifying))
+        elif (control := self.controls.get("purifier")) is not None and (
             snap.air_quality
             or snap.pm25_raw_level is not None
             or self.hub.snapshot.outdoor_pm25 is not None
@@ -4945,7 +4982,7 @@ class RoomController:
                             {"pm25": snap.pm25_raw_level} if snap.pm25_raw_level is not None else {}
                         ),
                     },
-                    droplets=snap.pm25_ignored,
+                    droplets=snap.pm25_ignored or humidifying,
                     outdoor_pm25=self.hub.snapshot.outdoor_pm25,
                     quiet_hours=snap.quiet_hours,
                     currently_on=state is not None and state.state == STATE_ON,
@@ -4974,6 +5011,60 @@ class RoomController:
             if (control := self.controls.get("heater")) is not None:
                 plan.update(self._plan_heater(control, demand, master_off, window, force=m))
         self.plan = plan
+
+    def _purifier_inputs(self, state: Any, humidifying: bool) -> actuation.PurifierInputs:
+        snap = self.snapshot
+        attrs = state.attributes if state is not None else {}
+        levels = (
+            {k: int(v) for k, v in snap.air_quality.by_pollutant.items()}
+            if snap.air_quality
+            else {}
+        )
+        if snap.pm25_raw_level is not None:
+            levels["pm25"] = snap.pm25_raw_level
+        return actuation.PurifierInputs(
+            levels=levels,
+            droplets=snap.pm25_ignored or humidifying,
+            outdoor_pm25=self.hub.snapshot.outdoor_pm25,
+            quiet_hours=snap.quiet_hours,
+            currently_on=state is not None and state.state == STATE_ON,
+            presets=tuple(attrs.get("preset_modes") or ()),
+            night_max_percentage=self._night_percentage(attrs),
+        )
+
+    def _night_percentage(self, attrs: Any) -> int:
+        return min(100, int(self.purifier_night_level * float(attrs.get("percentage_step") or 10)))
+
+    def _plan_scheduled_purifier(
+        self, control: DeviceControl, track: asch.TrackState, humidifying: bool
+    ) -> dict[str, tuple[Desired, str]]:
+        """The purifier under a weekly plan; the humidifier wins a conflict."""
+        state = self.hub.hass.states.get(control.entity_id)
+        attrs = state.attributes if state is not None else {}
+        night = self._night_percentage(attrs)
+        sched = asch.scheduled_purifier(
+            track, night_percentage=night, presets=tuple(attrs.get("preset_modes") or ())
+        )
+        if sched.use_auto:
+            pur = actuation.plan_purifier(self._purifier_inputs(state, humidifying))
+            on, pct, preset = pur.on, pur.percentage, pur.preset
+            reason = f"{sched.reason}; {pur.reason}"
+        else:
+            on, pct, preset, reason = sched.on, sched.percentage, sched.preset, sched.reason
+        if on and humidifying:
+            # Humidifier first: the purifier would filter its droplets away.
+            capped = min(pct if pct is not None else night, night)
+            if pct != capped or preset is not None:
+                reason += f"; humidifier running, max {capped} %"
+            pct, preset = capped, None
+        desired: Desired = {
+            "state": "on" if on else "off",
+            "percentage": pct if on else None,
+            "preset_mode": preset if on else None,
+        }
+        if on and sched.oscillate is not None and "oscillating" in attrs:
+            desired["oscillating"] = sched.oscillate
+        return {"purifier": (desired, reason)}
 
     @property
     def dehumidifier(self) -> bool:
@@ -5054,6 +5145,10 @@ class RoomController:
         local = dt_util.as_local(now)
         interval = self.air.get(CONF_VENT_INTERVAL)
         interval_run = self.air.get(CONF_VENT_INTERVAL_RUN)
+        track = self.air_track("ventilation", now)
+        if track is not None:
+            # The schedule sets the interval; demand still counts.
+            purposes = [p for p in purposes if p != "interval"]
         cmd = vent.plan_fan(
             vent.FanInputs(
                 purposes=frozenset(purposes),
@@ -5094,10 +5189,37 @@ class RoomController:
                 cool_limit=snap.cool_setpoint or targets.effective_cool_setpoint,
             )
         )
+        if track is not None:
+            sched = asch.scheduled_fans(
+                track,
+                demand_on=cmd.on,
+                demand_reason=cmd.reason,
+                demand_purposes=cmd.purposes,
+                window_open=window,
+                has_supply=bool(supply),
+                supply_missing=tuple(missing),
+            )
+            for keys, on in ((exhaust, sched.exhaust), (supply, sched.supply)):
+                for key in keys:
+                    st = hass.states.get(self.controls[key].entity_id)
+                    extras = (
+                        asch.fan_extras(st.attributes, sched, on)
+                        if st is not None and key.split(":", 1)[1].startswith("fan.")
+                        else {}
+                    )
+                    plan[key] = ({"state": "on" if on else "off", **extras}, sched.reason)
+            return sched.exhaust and cmd.on and "humidity" in cmd.purposes
         desired = {"state": "on" if cmd.on else "off"}
         for key in exhaust + supply:
             plan[key] = (dict(desired), cmd.reason)
         return cmd.on and "humidity" in cmd.purposes
+
+    def air_track(self, track: str, now: datetime) -> asch.TrackState | None:
+        """The weekly plan's block for a ventilation, humidity or purifier track."""
+        plan = self.hub.schedules.plan_of(self.room_id, track)
+        if plan is None:
+            return None
+        return asch.track_state(plan, track, dt_util.as_local(now))
 
     @property
     def has_fans(self) -> bool:

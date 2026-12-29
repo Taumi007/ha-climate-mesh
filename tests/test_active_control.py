@@ -1242,3 +1242,66 @@ async def test_valve_position_from_own_pi(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert set_value[-1].data["value"] == 0
+
+
+async def test_ventilation_and_purifier_follow_weekly_plan_blocks(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    hass.states.async_set("fan.bath", "off", {"percentage": 0, "oscillating": False})
+    await _setup(
+        hass,
+        extra={"air": {"ventilation": ["fan.bath"], "purifier": "fan.bedroom_purifier"}},
+    )
+    hub = hass.config_entries.async_entries("climate_mesh")[0].runtime_data
+    room_id = next(iter(hub.rooms))
+    local = dt_util.now()
+    start = (local - timedelta(minutes=5)).strftime("%H:%M")
+    end = (local + timedelta(minutes=25)).strftime("%H:%M")
+    day = local.weekday()
+    hub.schedules.save(
+        {
+            "name": "Bäder",
+            "rooms": [room_id],
+            "ventilation": [
+                {
+                    "start": start,
+                    "end": end,
+                    "days": [day],
+                    "direction": "exhaust",
+                    "level": 40,
+                    "oscillate": True,
+                }
+            ],
+            "purifier": [],
+            "purifier_demand": False,
+        },
+        {room_id: "Schlafzimmer"},
+        hub.presets.names,
+    )
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.bath"]["plan"] == {"state": "on", "percentage": 40, "oscillating": True}
+    assert "schedule Bäder: exhaust 40 %" in attrs["fan:fan.bath"]["reason"]
+    assert attrs["purifier"]["plan"]["state"] == "off"
+    assert "no block now, off" in attrs["purifier"]["reason"]
+
+    services = _mock_services(hass)
+    oscillate = async_mock_service(hass, "fan", "oscillate")
+    await _activate(hass)
+    assert _sent(services, "fan.bath") == {"fan.turn_on": {"percentage": 40}}
+    hass.states.async_set("fan.bath", "on", {"percentage": 40, "oscillating": False})
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert oscillate and oscillate[-1].data["oscillating"] is True
+
+    # After the block the fan goes off
+    freezer.tick(timedelta(minutes=40))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["fan:fan.bath"]["plan"]["state"] == "off"
+    assert "no block now" in attrs["fan:fan.bath"]["reason"]

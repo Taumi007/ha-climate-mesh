@@ -632,6 +632,13 @@ input.text { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px
 .wday.today { color: var(--cm-text); font-weight: 700; }
 .wbar { position: relative; flex: 1; height: 12px; border-radius: 4px; overflow: hidden; background: var(--cm-raised); }
 .wbar .seg { position: absolute; top: 0; bottom: 0; opacity: .85; }
+.wbars { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wbars .wbar { flex: none; }
+.week.multi { gap: 6px; }
+.wbar.thin { height: 7px; border-radius: 3px; }
+.bfields { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); align-items: end; }
+.bfield { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+input.num { width: 72px; flex: none; }
 .wbar .now { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--cm-text); }
 .wscale { display: flex; justify-content: space-between; margin-left: 36px; font-size: 10px; color: var(--cm-sub); }
 .legend2 { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--cm-sub); margin-top: 2px; }

@@ -1,9 +1,11 @@
-// Weekly plans: switch points that set a preset for a group of rooms.
-// The list shows each plan as a week chart; tapping one opens the editor in
-// the sheet (name, rooms, switch points, live preview).
+// Weekly plans. A plan has up to four tracks: temperature switch points
+// (presets) and blocks for ventilation, humidity and the purifier. A room can
+// be in several plans; per track the most specific plan (fewest rooms) wins.
+// The list shows each plan as a week chart, one line per track; tapping one
+// opens the editor in the sheet.
 import { h, icon } from "./util.js";
 
-const WEEK = 7 * 1440;
+const TRACKS = ["ventilation", "humidity", "purifier"];
 const PALETTE = ["#00acc1", "#ab47bc", "#8d6e63", "#fdd835", "#26a69a", "#ec407a"];
 const COLOURS = {
   comfort: "var(--state-climate-heat-color, #ff8100)",
@@ -12,12 +14,34 @@ const COLOURS = {
   away: "#9e9e9e",
   boost: "#e53935",
 };
+const VENT = { exhaust: "#e53935", supply: "#1e88e5", both: "#8e24aa" };
+const PURIFIER = "#2e7d32";
+const LEVELS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const TARGETS = [30, 35, 40, 45, 50, 55, 60, 65, 70];
 
 const minuteOf = (time) => {
   const [hh, mm] = String(time).split(":").map(Number);
   return hh * 60 + mm;
 };
 const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+// Humidity: lighter blue for drier air (40 %), deeper for 60 %.
+export function humidityColour(target) {
+  const x = Math.min(1, Math.max(0, (Number(target) - 40) / 20));
+  return `hsl(195, 70%, ${Math.round(88 - x * 24)}%)`;
+}
+
+export function blockColour(track, b) {
+  if (track === "humidity") return humidityColour(b.target);
+  if (track === "ventilation") return VENT[b.direction ?? "both"];
+  return PURIFIER;
+}
+
+function blockOpacity(track, b) {
+  if (track === "ventilation") return b.level === 0 ? 0.15 : 0.35 + 0.65 * ((b.level ?? 100) / 100);
+  if (track === "purifier") return b.mode === "night" ? 0.45 : b.mode === "level" ? 0.35 + 0.65 * ((b.level ?? 40) / 100) : 0.9;
+  return 0.95;
+}
 
 // All switches of a week, as [week minute (Monday 00:00 = 0), preset], sorted.
 function occurrences(points) {
@@ -33,8 +57,28 @@ function presetAt(occ, minute) {
   return current;
 }
 
+// Pieces of the blocks on weekday d: [from, to, block] in minutes of that day.
+function blockPieces(blocks, d) {
+  const out = [];
+  for (const b of blocks) {
+    const s = minuteOf(b.start);
+    const len = ((minuteOf(b.end) - s + 1440) % 1440) || 1440;
+    if (b.days.includes(d)) out.push([s, Math.min(1440, s + len), b]);
+    if (b.days.includes((d + 6) % 7) && s + len > 1440) out.push([0, s + len - 1440, b]);
+  }
+  return out;
+}
+
 function weekMinute(date = new Date()) {
   return ((date.getDay() + 6) % 7) * 1440 + date.getHours() * 60 + date.getMinutes();
+}
+
+// The plan that sets a track for a room: the most specific one.
+export function planFor(plans, roomId, track) {
+  const has = (p) => (track === "temperature" ? (p.points ?? []).length > 0 : Array.isArray(p[track]));
+  return plans
+    .filter((p) => p.enabled && p.rooms.includes(roomId) && has(p))
+    .sort((a, b) => a.rooms.length - b.rooms.length || a.name.localeCompare(b.name))[0] ?? null;
 }
 
 export class SchedulesView {
@@ -74,14 +118,35 @@ export class SchedulesView {
           h("b", {}, plan.name),
           plan.enabled ? null : h("span", { class: "pill" }, t.schedule_paused)),
         h("div", { class: "muted small" }, rooms.length ? rooms.join(" · ") : t.schedule_no_rooms),
-        this.chart(plan.points, plan.enabled),
-        plan.enabled ? this.next(plan.points) : null);
+        this.chart(this.tracksOf(plan), plan.enabled),
+        plan.enabled && (plan.points ?? []).length ? this.next(plan.points) : null);
     });
     return [
       h("p", { class: "hint" }, t.schedules_hint),
       cards.length ? h("div", { class: "plans" }, cards) : h("p", { class: "empty" }, t.schedule_none),
       h("button", { class: "chip act", onclick: () => this.p.openOverlay(this.editor(null)) }, icon("plus"), t.schedule_new),
     ];
+  }
+
+  // The tracks a plan sets, as {track: data}.
+  tracksOf(plan) {
+    const out = {};
+    if ((plan.points ?? []).length) out.temperature = plan.points;
+    for (const k of TRACKS) if (Array.isArray(plan[k])) out[k] = plan[k];
+    return out;
+  }
+
+  // The tracks in force for a room, each from its most specific plan.
+  roomTracks(roomId) {
+    const out = {};
+    const from = {};
+    for (const k of ["temperature", ...TRACKS]) {
+      const plan = planFor(this.plans, roomId, k);
+      if (!plan) continue;
+      out[k] = k === "temperature" ? plan.points : plan[k];
+      from[k] = plan.name;
+    }
+    return { tracks: out, from };
   }
 
   next(points) {
@@ -96,36 +161,77 @@ export class SchedulesView {
       this.label(preset));
   }
 
-  // Seven bars, one per weekday, coloured by the preset in force.
-  chart(points, live = true) {
+  blockTitle(track, b) {
     const t = this.p.t;
-    const occ = occurrences(points);
+    const span = `${b.start}–${b.end}`;
+    if (track === "humidity") return `${span} ${b.target} %`;
+    if (track === "ventilation") return `${span} ${t.sch_dir[b.direction ?? "both"]} ${b.level ?? 100} %`;
+    return `${span} ${t.sch_pmode[b.mode ?? "auto"]}${b.mode === "level" ? ` ${b.level} %` : ""}`;
+  }
+
+  // One row per weekday with a line per track: temperature (presets),
+  // humidity (light blues), ventilation (red exhaust, blue supply, violet
+  // both) and the purifier (green). No block: the device is off.
+  chart(tracks, live = true) {
+    const t = this.p.t;
+    const kinds = ["temperature", ...TRACKS].filter((k) => tracks[k]);
+    if (!kinds.length) return h("div", { class: "muted small" }, t.sch_no_tracks);
+    const occ = tracks.temperature ? occurrences(tracks.temperature) : [];
     const now = weekMinute();
-    const rows = t.days.map((day, d) => {
+    const many = kinds.length > 1;
+    const bar = (kind, d) => {
       const start = d * 1440;
-      const marks = [[start, presetAt(occ, start)], ...occ.filter(([m]) => m > start && m < start + 1440)];
-      const segs = marks.map(([m, preset], i) => {
-        const end = i + 1 < marks.length ? marks[i + 1][0] : start + 1440;
-        if (!preset) return null;
-        return h("span", {
-          class: "seg",
-          title: `${clock(m - start)} ${this.label(preset)}`,
-          style: { left: `${((m - start) / 1440) * 100}%`, width: `${((end - m) / 1440) * 100}%`, background: this.colour(preset) },
+      let segs;
+      if (kind === "temperature") {
+        const marks = [[start, presetAt(occ, start)], ...occ.filter(([m]) => m > start && m < start + 1440)];
+        segs = marks.map(([m, preset], i) => {
+          const end = i + 1 < marks.length ? marks[i + 1][0] : start + 1440;
+          if (!preset) return null;
+          return h("span", {
+            class: "seg",
+            title: `${clock(m - start)} ${this.label(preset)}`,
+            style: { left: `${((m - start) / 1440) * 100}%`, width: `${((end - m) / 1440) * 100}%`, background: this.colour(preset) },
+          });
         });
-      });
+      } else {
+        segs = blockPieces(tracks[kind], d).map(([a, b, blk]) => h("span", {
+          class: "seg",
+          title: this.blockTitle(kind, blk),
+          style: {
+            left: `${(a / 1440) * 100}%`,
+            width: `${((b - a) / 1440) * 100}%`,
+            background: blockColour(kind, blk),
+            opacity: blockOpacity(kind, blk),
+          },
+        }));
+      }
       const isToday = live && now >= start && now < start + 1440;
+      return h("div", { class: `wbar ${many && kind !== "temperature" ? "thin" : ""}`, title: t.sch_track[kind] }, segs,
+        isToday ? h("span", { class: "now", style: { left: `${((now - start) / 1440) * 100}%` } }) : null);
+    };
+    const rows = t.days.map((day, d) => {
+      const isToday = live && now >= d * 1440 && now < (d + 1) * 1440;
       return h("div", { class: "wrow" },
         h("span", { class: `wday ${isToday ? "today" : ""}` }, day),
-        h("div", { class: "wbar" }, segs,
-          isToday ? h("span", { class: "now", style: { left: `${((now - start) / 1440) * 100}%` } }) : null));
+        h("div", { class: "wbars" }, kinds.map((k) => bar(k, d))));
     });
-    const used = [...new Set(points.map((p) => p.preset))];
-    return h("div", { class: "week" },
+    const legend = [];
+    if (tracks.temperature) {
+      for (const p of [...new Set(tracks.temperature.map((x) => x.preset))]) {
+        legend.push(h("span", {}, h("span", { class: "dot", style: { background: this.colour(p) } }), this.label(p)));
+      }
+    }
+    if (tracks.humidity) legend.push(h("span", {}, h("span", { class: "dot", style: { background: humidityColour(50) } }), t.sch_track.humidity));
+    if (tracks.ventilation) {
+      for (const dir of [...new Set(tracks.ventilation.map((b) => b.direction ?? "both"))]) {
+        legend.push(h("span", {}, h("span", { class: "dot", style: { background: VENT[dir] } }), t.sch_dir[dir]));
+      }
+    }
+    if (tracks.purifier) legend.push(h("span", {}, h("span", { class: "dot", style: { background: PURIFIER } }), t.sch_track.purifier));
+    return h("div", { class: `week ${many ? "multi" : ""}` },
       rows,
       h("div", { class: "wscale" }, ["0", "6", "12", "18", "24"].map((x) => h("span", {}, x))),
-      used.length
-        ? h("div", { class: "legend2" }, used.map((p) => h("span", {}, h("span", { class: "dot", style: { background: this.colour(p) } }), this.label(p))))
-        : null);
+      legend.length ? h("div", { class: "legend2" }, legend) : null);
   }
 
   // ── Editor ────────────────────────────────────────────────────────────
@@ -144,13 +250,24 @@ export class SchedulesView {
             { time: "22:00", days: [0, 1, 2, 3, 4, 5, 6], preset: "sleep" },
           ],
         };
+    draft.points ??= [];
     let confirm = false;
+    let tempOn = draft.points.length > 0;
     const rerender = () => this.p.renderSheet();
     const name = h("input", {
       class: "text grow", type: "text", maxlength: 32, value: draft.name, placeholder: t.schedule_name, enterkeyhint: "done",
       oninput: (e) => { draft.name = e.target.value; },
     });
-    const owner = (roomId) => this.plans.find((p) => p.id !== draft.id && p.enabled && p.rooms.includes(roomId));
+    const others = (roomId) => this.plans.filter((p) => p.id !== draft.id && p.enabled && p.rooms.includes(roomId));
+
+    const dayChips = (item) => h("div", { class: "days" },
+      t.days.map((day, d) => h("button", {
+        class: `daychip ${item.days.includes(d) ? "on" : ""}`,
+        onclick: () => {
+          item.days = item.days.includes(d) ? item.days.filter((x) => x !== d) : [...item.days, d].sort();
+          rerender();
+        },
+      }, day)));
 
     const pointRow = (point, i) => h("div", { class: "point" },
       h("div", { class: "prow" },
@@ -161,14 +278,118 @@ export class SchedulesView {
         h("select", { class: "text grow", onchange: (e) => { point.preset = e.target.value; rerender(); } },
           this.p.desc.presets.names.map((n) => h("option", { value: n, selected: n === point.preset }, this.label(n)))),
         h("button", { class: "icon-btn", title: t.schedule_remove_point, onclick: () => { draft.points.splice(i, 1); rerender(); } }, icon("delete-outline"))),
-      h("div", { class: "days" },
-        t.days.map((day, d) => h("button", {
-          class: `daychip ${point.days.includes(d) ? "on" : ""}`,
-          onclick: () => {
-            point.days = point.days.includes(d) ? point.days.filter((x) => x !== d) : [...point.days, d].sort();
-            rerender();
-          },
-        }, day))));
+      dayChips(point));
+
+    const choose = (value, options, set, labelOf = (x) => x) => h("select", {
+      class: "text grow",
+      onchange: (e) => { set(e.target.value); rerender(); },
+    }, options.map((o) => h("option", { value: String(o), selected: String(o) === String(value ?? "") }, labelOf(o))));
+
+    const field = (label, control) => h("label", { class: "bfield" }, h("span", { class: "muted small" }, label), control);
+
+    const triState = (value, set) => choose(
+      value === true ? "on" : value === false ? "off" : "",
+      ["", "on", "off"],
+      (v) => set(v === "" ? undefined : v === "on"),
+      (v) => t.sch_tri[v || "keep"]);
+
+    const blockFields = (track, b) => {
+      if (track === "humidity") {
+        return [field(t.sch_target, choose(b.target ?? 50, TARGETS, (v) => { b.target = Number(v); }, (v) => `${v} %`))];
+      }
+      if (track === "ventilation") {
+        return [
+          field(t.sch_direction, choose(b.direction ?? "both", ["exhaust", "supply", "both"], (v) => { b.direction = v; }, (v) => t.sch_dir[v])),
+          field(t.sch_level, choose(b.level ?? 100, LEVELS, (v) => { b.level = Number(v); }, (v) => (Number(v) === 0 ? t.sch_locked : `${v} %`))),
+          field(t.sch_interval, h("div", { class: "prow" },
+            h("input", {
+              class: "text num", type: "number", min: 1, max: 1440, inputmode: "numeric", value: b.run ?? "", placeholder: "–",
+              onchange: (e) => { b.run = e.target.value ? Number(e.target.value) : undefined; rerender(); },
+            }),
+            h("span", { class: "muted small" }, t.sch_every),
+            h("input", {
+              class: "text num", type: "number", min: 1, max: 1440, inputmode: "numeric", value: b.every ?? "", placeholder: "–",
+              onchange: (e) => { b.every = e.target.value ? Number(e.target.value) : undefined; rerender(); },
+            }),
+            h("span", { class: "muted small" }, "min"))),
+          field(t.sch_preset, h("input", {
+            class: "text grow", type: "text", value: b.preset ?? "", placeholder: t.sch_preset_hint,
+            onchange: (e) => { b.preset = e.target.value.trim() || undefined; },
+          })),
+          field(t.sch_oscillate, triState(b.oscillate, (v) => { b.oscillate = v; })),
+          field(t.sch_air_direction, choose(b.air_direction ?? "", ["", "forward", "reverse"], (v) => { b.air_direction = v || undefined; }, (v) => t.sch_airdir[v || "keep"])),
+          demandChip(b, "demand", t.sch_block_demand),
+        ];
+      }
+      return [
+        field(t.sch_mode, choose(b.mode ?? "auto", ["auto", "level", "night"], (v) => { b.mode = v; }, (v) => t.sch_pmode[v])),
+        b.mode === "level"
+          ? field(t.sch_level, choose(b.level ?? 40, LEVELS, (v) => { b.level = Number(v); }, (v) => (Number(v) === 0 ? t.sch_off : `${v} %`)))
+          : null,
+        field(t.sch_preset, h("input", {
+          class: "text grow", type: "text", value: b.preset ?? "", placeholder: t.sch_preset_hint,
+          onchange: (e) => { b.preset = e.target.value.trim() || undefined; },
+        })),
+        field(t.sch_oscillate, triState(b.oscillate, (v) => { b.oscillate = v; })),
+        demandChip(b, "demand", t.sch_block_demand),
+      ];
+    };
+
+    const demandChip = (obj, key, label) => h("button", {
+      class: `chip act ${obj[key] !== false ? "active" : ""}`,
+      onclick: () => { obj[key] = obj[key] === false; rerender(); },
+    }, icon(obj[key] !== false ? "check" : "close"), label);
+
+    const blockRow = (track, b, i) => h("div", { class: "point" },
+      h("div", { class: "prow" },
+        h("span", { class: "dot", style: { background: blockColour(track, b), opacity: blockOpacity(track, b) } }),
+        h("input", {
+          class: "text time", type: "time", value: b.start, required: true,
+          onchange: (e) => { if (e.target.value) { b.start = e.target.value.slice(0, 5); rerender(); } },
+        }),
+        h("span", { class: "muted" }, "–"),
+        h("input", {
+          class: "text time", type: "time", value: b.end, required: true,
+          onchange: (e) => { if (e.target.value) { b.end = e.target.value.slice(0, 5); rerender(); } },
+        }),
+        h("span", { class: "grow" }),
+        h("button", { class: "icon-btn", title: t.sch_remove_block, onclick: () => { draft[track].splice(i, 1); rerender(); } }, icon("delete-outline"))),
+      dayChips(b),
+      h("div", { class: "bfields" }, blockFields(track, b)));
+
+    const NEW = {
+      ventilation: { direction: "exhaust", level: 60 },
+      humidity: { target: 50 },
+      purifier: { mode: "auto" },
+    };
+    const trackSection = (track) => {
+      const on = Array.isArray(draft[track]);
+      return h("div", { class: "section" },
+        h("div", { class: "phead2" },
+          h("h3", { class: "grow" }, t.sch_track[track]),
+          h("button", {
+            class: `chip act ${on ? "active" : ""}`,
+            onclick: () => {
+              if (on) delete draft[track];
+              else draft[track] = [];
+              rerender();
+            },
+          }, icon(on ? "check" : "plus"), on ? t.sch_track_on : t.sch_track_off)),
+        on
+          ? [
+              draft[track]
+                .map((b, i) => [b, i])
+                .sort((a, b) => a[0].start.localeCompare(b[0].start))
+                .map(([b, i]) => blockRow(track, b, i)),
+              h("button", {
+                class: "chip act",
+                onclick: () => { draft[track].push({ start: "07:00", end: "08:00", days: [0, 1, 2, 3, 4, 5, 6], ...NEW[track] }); rerender(); },
+              }, icon("plus"), t.sch_add_block),
+              track === "humidity" ? null : demandChip(draft, `${track}_demand`, t.sch_demand_outside),
+              h("div", { class: "hint" }, t.sch_track_hint[track]),
+            ]
+          : h("div", { class: "hint" }, t.sch_track_unset));
+    };
 
     const save = async () => {
       draft.name = name.value.trim();
@@ -177,8 +398,20 @@ export class SchedulesView {
         name.focus();
         return;
       }
-      const points = draft.points.filter((p) => p.days.length);
-      if (await this.ws({ type: "climate_mesh/schedule/save", plan: { ...draft, id: draft.id ?? undefined, points } })) this.p.select(null);
+      const points = tempOn ? draft.points.filter((p) => p.days.length) : [];
+      const out = { ...draft, id: draft.id ?? undefined, points };
+      for (const k of TRACKS) {
+        if (Array.isArray(draft[k])) out[k] = draft[k].filter((b) => b.days.length);
+        if (Array.isArray(draft[k]) && draft[`${k}_demand`] === undefined) out[`${k}_demand`] = true;
+      }
+      if (await this.ws({ type: "climate_mesh/schedule/save", plan: out })) this.p.select(null);
+    };
+
+    const preview = () => {
+      const tracks = {};
+      if (tempOn) tracks.temperature = draft.points.filter((p) => p.days.length);
+      for (const k of TRACKS) if (Array.isArray(draft[k])) tracks[k] = draft[k].filter((b) => b.days.length);
+      return this.chart(tracks);
     };
 
     return {
@@ -195,32 +428,46 @@ export class SchedulesView {
           h("h3", {}, t.schedule_rooms),
           h("div", { class: "chips" },
             this.p.desc.rooms.map((room) => {
-              const other = owner(room.id);
+              const also = others(room.id);
               const on = draft.rooms.includes(room.id);
               return h("button", {
                 class: `chip act ${on ? "active" : ""}`,
-                disabled: Boolean(other) && draft.enabled,
-                title: other ? `${t.schedule_in} ${other.name}` : null,
+                title: also.length ? `${t.sch_also_in} ${also.map((p) => p.name).join(", ")}` : null,
                 onclick: () => {
                   draft.rooms = on ? draft.rooms.filter((r) => r !== room.id) : [...draft.rooms, room.id];
                   rerender();
                 },
-              }, on ? icon("check") : null, room.name, other ? h("span", { class: "muted small" }, ` · ${other.name}`) : null);
-            }))),
-        h("div", { class: "section" },
-          h("h3", {}, t.schedule_points),
-          draft.points
-            .map((p, i) => [p, i])
-            .sort((a, b) => a[0].time.localeCompare(b[0].time))
-            .map(([p, i]) => pointRow(p, i)),
-          h("button", {
-            class: "chip act",
-            onclick: () => { draft.points.push({ time: "12:00", days: [0, 1, 2, 3, 4, 5, 6], preset: "comfort" }); rerender(); },
-          }, icon("plus"), t.schedule_add_point),
-          h("div", { class: "hint" }, t.schedule_hold_hint)),
+              }, on ? icon("check") : null, room.name, also.length ? h("span", { class: "muted small" }, ` · ${also.map((p) => p.name).join(", ")}`) : null);
+            })),
+          h("div", { class: "hint" }, t.sch_rooms_hint)),
         h("div", { class: "section" },
           h("h3", {}, t.schedule_preview),
-          this.chart(draft.points.filter((p) => p.days.length))),
+          preview()),
+        h("div", { class: "section" },
+          h("div", { class: "phead2" },
+            h("h3", { class: "grow" }, t.sch_track.temperature),
+            h("button", {
+              class: `chip act ${tempOn ? "active" : ""}`,
+              onclick: () => {
+                tempOn = !tempOn;
+                if (tempOn && !draft.points.length) draft.points.push({ time: "06:00", days: [0, 1, 2, 3, 4, 5, 6], preset: "comfort" });
+                rerender();
+              },
+            }, icon(tempOn ? "check" : "plus"), tempOn ? t.sch_track_on : t.sch_track_off)),
+          tempOn
+            ? [
+                draft.points
+                  .map((p, i) => [p, i])
+                  .sort((a, b) => a[0].time.localeCompare(b[0].time))
+                  .map(([p, i]) => pointRow(p, i)),
+                h("button", {
+                  class: "chip act",
+                  onclick: () => { draft.points.push({ time: "12:00", days: [0, 1, 2, 3, 4, 5, 6], preset: "comfort" }); rerender(); },
+                }, icon("plus"), t.schedule_add_point),
+                h("div", { class: "hint" }, t.schedule_hold_hint),
+              ]
+            : h("div", { class: "hint" }, t.sch_track_unset)),
+        ...TRACKS.map((k) => trackSection(k)),
         h("div", { class: "section actions" },
           h("button", { class: "chip act primary", onclick: save }, icon("content-save-outline"), t.schedule_save),
           plan
@@ -260,3 +507,4 @@ export class SchedulesView {
     }
   }
 }
+

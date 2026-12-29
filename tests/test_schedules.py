@@ -57,13 +57,36 @@ async def test_plan_switches_and_manual_holds(hass: HomeAssistant, hass_ws_clien
     await hass.async_block_till_done()
     assert hass.states.get(THERMOSTAT).attributes["preset_mode"] == "boost"
 
-    # A room can only be in one enabled plan
+    # A room can be in several plans; one without switch points (here only
+    # ventilation) leaves the temperature plan alone
     reply = await ws(
         type="climate_mesh/schedule/save",
-        plan={"name": "Zweiter", "rooms": [room_id], "points": []},
+        plan={
+            "name": "Lüften",
+            "rooms": [room_id],
+            "points": [],
+            "ventilation": [
+                {"start": "07:00", "end": "07:30", "days": [0, 1, 2, 3, 4], "direction": "exhaust"}
+            ],
+        },
+    )
+    assert reply["success"], reply
+    assert reply["result"][-1]["ventilation"][0]["level"] == 100
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    assert hass.states.get(THERMOSTAT).attributes["plan"] == "Werktag"
+
+    # A broken block is refused with a reason
+    reply = await ws(
+        type="climate_mesh/schedule/save",
+        plan={
+            "name": "Kaputt",
+            "rooms": [],
+            "humidity": [{"start": "07:00", "end": "08:00", "target": 90}],
+        },
     )
     assert not reply["success"]
-    assert "Werktag" in reply["error"]["message"]
+    assert "humidity" in reply["error"]["message"]
 
     # Unknown presets are refused
     reply = await ws(
@@ -76,4 +99,4 @@ async def test_plan_switches_and_manual_holds(hass: HomeAssistant, hass_ws_clien
     assert desc["schedules"][0]["name"] == "Werktag"
 
     reply = await ws(type="climate_mesh/schedule/remove", plan_id=saved["id"])
-    assert reply["success"] and reply["result"] == []
+    assert reply["success"] and [p["name"] for p in reply["result"]] == ["Lüften"]

@@ -29,6 +29,7 @@ from .const import (
     OUTSIDE,
     SECTION_OUTDOOR,
 )
+from .core.air_schedule import TRACKS
 from .presets import BUILTIN, PresetError
 from .schedules import ScheduleError
 
@@ -234,6 +235,9 @@ POINT = vol.Schema(
             vol.Optional("enabled", default=True): bool,
             vol.Optional("rooms", default=list): [str],
             vol.Optional("points", default=list): [POINT],
+            # Blocks of the other tracks (core/air_schedule.py checks them)
+            **{vol.Optional(track): vol.Any(None, [dict]) for track in TRACKS},
+            **{vol.Optional(f"{track}_demand"): bool for track in TRACKS},
         },
     }
 )
