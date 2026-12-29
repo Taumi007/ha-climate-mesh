@@ -1305,3 +1305,78 @@ async def test_ventilation_and_purifier_follow_weekly_plan_blocks(
     attrs = hass.states.get("select.schlafzimmer_control").attributes
     assert attrs["fan:fan.bath"]["plan"]["state"] == "off"
     assert "no block now" in attrs["fan:fan.bath"]["reason"]
+
+
+async def test_ventilation_unit_zone_heat_and_plan_preset(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOON)
+    _set_house(hass)
+    _devices(hass)
+    zone = {"hvac_modes": ["off", "fan_only"], "preset_modes": ["eco", "comfort"]}
+    hass.states.async_set("climate.unit_zone", "fan_only", {**zone, "preset_mode": "eco"})
+    hass.states.async_set("sensor.unit_supply", "26.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.unit_airflow", "150", {"unit_of_measurement": "m³/h"})
+    hass.states.async_set("sensor.unit_heater", "600", {"unit_of_measurement": "W"})
+    await _setup(
+        hass,
+        extra={
+            "ventilation_unit": {
+                "climate": "climate.unit_zone",
+                "supply_temperature": "sensor.unit_supply",
+                "airflow": "sensor.unit_airflow",
+                "heating_power": "sensor.unit_heater",
+                "idle": "off",
+            }
+        },
+    )
+    hub = hass.config_entries.async_entries("climate_mesh")[0].runtime_data
+    room = next(iter(hub.rooms.values()))
+    # 0.34 × 150 m³/h × (26 − 20 °C)
+    assert room.snapshot.vent_unit_power == pytest.approx(306.0)
+    assert room.snapshot.vent_unit_electric == pytest.approx(600.0)
+    supply = hass.states.get("sensor.schlafzimmer_heat_supply")
+    assert supply.attributes["sources"]["ventilation_unit"]["power"] == 306
+    assert supply.attributes["ventilation_unit"]["airflow"] == 150
+    # No weekly plan: the zone is left alone
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["vent_unit"]["plan"] == {}
+
+    local = dt_util.now()
+    hub.schedules.save(
+        {
+            "name": "Daytime",
+            "rooms": [room.room_id],
+            "ventilation": [
+                {
+                    "start": (local - timedelta(minutes=5)).strftime("%H:%M"),
+                    "end": (local + timedelta(minutes=25)).strftime("%H:%M"),
+                    "days": [local.weekday()],
+                    "preset": "comfort",
+                }
+            ],
+        },
+        {room.room_id: "Schlafzimmer"},
+        hub.presets.names,
+    )
+    hub.async_evaluate()
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["vent_unit"]["plan"] == {"preset_mode": "comfort"}
+    assert "schedule Daytime: block until" in attrs["vent_unit"]["reason"]
+
+    services = _mock_services(hass)
+    preset = async_mock_service(hass, "climate", "set_preset_mode")
+    assert not preset  # shadow mode sends nothing
+    await _activate(hass)
+    assert preset and preset[-1].data["preset_mode"] == "comfort"
+
+    # After the block: off, as configured
+    hass.states.async_set("climate.unit_zone", "fan_only", {**zone, "preset_mode": "comfort"})
+    freezer.tick(timedelta(minutes=40))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    attrs = hass.states.get("select.schlafzimmer_control").attributes
+    assert attrs["vent_unit"]["plan"] == {"state": "off"}
+    assert "no block now, off" in attrs["vent_unit"]["reason"]
+    assert _sent(services, "climate.unit_zone")["climate.set_hvac_mode"] == {"hvac_mode": "off"}

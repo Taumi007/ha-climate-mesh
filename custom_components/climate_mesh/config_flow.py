@@ -142,6 +142,7 @@ from .const import (
     CONF_PREHEAT,
     CONF_PREHEAT_MAX,
     CONF_PRESENCE,
+    CONF_PRESENCE_AWAY,
     CONF_PRESENCE_LEAVE,
     CONF_PRESENCE_PERSONS,
     CONF_PRESENCE_RETURN_KM,
@@ -196,6 +197,12 @@ from .const import (
     CONF_VENT_SUPPLY,
     CONF_VENTILATION,
     CONF_VOC,
+    CONF_VU_AIRFLOW,
+    CONF_VU_CLIMATE,
+    CONF_VU_HEAT_POWER,
+    CONF_VU_IDLE,
+    CONF_VU_RUNNING,
+    CONF_VU_SUPPLY_TEMP,
     CONF_WEATHER,
     CONF_WIND_SPEED,
     CONF_WINDOWS,
@@ -248,6 +255,7 @@ from .const import (
     SECTION_SENSORS,
     SECTION_SHADING,
     SECTION_SOLAR_THERMAL,
+    SECTION_VENT_UNIT,
     SETBACK_PRESETS,
     SUBENTRY_CONNECTION,
     SUBENTRY_ROOM,
@@ -258,6 +266,7 @@ from .core import circuits as cm
 from .core import floor_heating as fh
 from .core import heater_pid, presence
 from .core import split_assist as sa
+from .core import vent_unit as vu
 from .core.heating_curve import DEFAULT_SUMMER_LIMIT
 from .core.modules import MODULES, effective
 from .core.preheat import DEFAULT_MAX_LEAD as DEFAULT_PREHEAT_MAX
@@ -592,6 +601,9 @@ def hub_schema(current: Mapping[str, Any]) -> vol.Schema:
                         _opt(CONF_PRESENCE_PERSONS, pres): _entity(
                             ["person", "device_tracker"], multiple=True
                         ),
+                        _opt(CONF_PRESENCE_AWAY, pres): _entity(
+                            ["input_boolean", "binary_sensor", "schedule"]
+                        ),
                         vol.Optional(
                             CONF_PRESENCE_LEAVE,
                             default=pres.get(CONF_PRESENCE_LEAVE, presence.DEFAULT_LEAVE_AFTER),
@@ -733,6 +745,7 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
     air = current.get(SECTION_AIR, {})
     heater = current.get(SECTION_HEATER, {})
     fuel = current.get(SECTION_FUEL_HEATER, {})
+    vunit = current.get(SECTION_VENT_UNIT, {})
     floor = current.get(SECTION_FLOOR, {})
     sched = current.get(SECTION_SCHEDULE, {})
 
@@ -908,6 +921,21 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                 _opt(CONF_FUEL_CLIMATE, fuel): _entity(["climate", "switch", "binary_sensor"]),
                 _opt(CONF_FUEL_RATE, fuel): _sensor(),
                 _opt(CONF_FUEL_RATED, fuel): _number(100, 20000, 50, "W"),
+            }
+        ),
+        {"collapsed": True},
+    )
+    fields[vol.Optional(SECTION_VENT_UNIT, default={})] = section(
+        vol.Schema(
+            {
+                _opt(CONF_VU_CLIMATE, vunit): _entity("climate"),
+                _opt(CONF_VU_SUPPLY_TEMP, vunit): _sensor("temperature"),
+                _opt(CONF_VU_AIRFLOW, vunit): _sensor(),
+                _opt(CONF_VU_HEAT_POWER, vunit): _sensor("power"),
+                _opt(CONF_VU_RUNNING, vunit): _entity(["binary_sensor", "switch", "fan"]),
+                vol.Optional(CONF_VU_IDLE, default=vunit.get(CONF_VU_IDLE, vu.IDLE_OFF)): _choice(
+                    list(vu.IDLE_CHOICES), "vent_unit_idle"
+                ),
             }
         ),
         {"collapsed": True},

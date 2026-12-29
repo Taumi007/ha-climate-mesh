@@ -7,7 +7,9 @@ Every evaluation adds what each room's sources gave since the last one
 * ``radiator`` and ``floor``: heat at the price of the circuit's heat
   (district heating, or a central heat pump's when there is one);
 * ``heater``: electric heater, its heat is its electricity;
-* ``fuel``: diesel or oil heater, heat only (the fuel's price is not known).
+* ``fuel``: diesel or oil heater, heat only (the fuel's price is not known);
+* ``ventilation``: warm supply air of a central ventilation unit, its
+  heater's electricity (shared by airflow) at the electricity price.
 
 The comparison: the same heat (without the fuel heater) at the circuit's
 price, as if the radiators had done it all. The difference is what the
@@ -23,9 +25,9 @@ from datetime import date, timedelta
 
 MAX_STEP = 600.0  # s counted at most between two evaluations
 KEEP_DAYS = 400
-SOURCES = ("split", "radiator", "floor", "heater", "fuel")
+SOURCES = ("split", "radiator", "floor", "heater", "fuel", "ventilation")
 PRICED_BY_HEAT = ("radiator", "floor")
-ELECTRIC = ("split", "heater")
+ELECTRIC = ("split", "heater", "ventilation")
 
 
 def new_state() -> dict:
@@ -44,7 +46,8 @@ def add(
     """Count the time since the last call.
 
     ``rooms``: room id -> source -> (heat W, electricity W); electricity is
-    only used for the split (a heater's electricity is its heat).
+    only used for the split and the ventilation unit (a heater's
+    electricity is its heat).
     """
     last = state.get("last")
     state["last"] = now
@@ -60,7 +63,7 @@ def add(
             heat = heat_w / 1000.0 * hours
             elec = None
             cost = None
-            if source == "split":
+            if source in ("split", "ventilation"):
                 elec = (elec_w or 0.0) / 1000.0 * hours if elec_w and elec_w > 0 else None
                 if elec is not None and electricity_price is not None:
                     cost = elec * electricity_price

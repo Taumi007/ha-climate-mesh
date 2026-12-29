@@ -204,11 +204,13 @@
             "name": "Anwesenheit",
             "data": {
               "persons": "Personen",
+              "away_entity": "Schalter Haus abwesend",
               "leave_after": "Abwesend nach",
               "return_distance": "Rückkehr ab"
             },
             "data_description": {
               "persons": "Personen oder Handys (Home Assistant Companion App). Sind alle weg, hält jeder Raum sein Preset Abwesend.",
+              "away_entity": "Optional. Solange diese Entität an ist (z. B. Betriebsurlaub), hält jeder Raum sein Preset Abwesend, egal wer da ist.",
               "leave_after": "So viele Minuten müssen alle weg sein, bevor die Räume absenken.",
               "return_distance": "Kommt jemand innerhalb dieser Entfernung näher, endet die Abwesenheit früher – die Räume heizen schon auf dem Heimweg. 0 = erst bei Ankunft."
             }
@@ -440,11 +442,13 @@
             "name": "Anwesenheit",
             "data": {
               "persons": "Personen",
+              "away_entity": "Schalter Haus abwesend",
               "leave_after": "Abwesend nach",
               "return_distance": "Rückkehr ab"
             },
             "data_description": {
               "persons": "Personen oder Handys (Home Assistant Companion App). Sind alle weg, hält jeder Raum sein Preset Abwesend.",
+              "away_entity": "Optional. Solange diese Entität an ist (z. B. Betriebsurlaub), hält jeder Raum sein Preset Abwesend, egal wer da ist.",
               "leave_after": "So viele Minuten müssen alle weg sein, bevor die Räume absenken.",
               "return_distance": "Kommt jemand innerhalb dieser Entfernung näher, endet die Abwesenheit früher – die Räume heizen schon auf dem Heimweg. 0 = erst bei Ankunft."
             }
@@ -597,6 +601,26 @@
                 "climate": "Ihre Climate-Entität (oder ein Schalter / Binärsensor, der zeigt, dass sie brennt). Wird nur gelesen.",
                 "fuel_rate": "Sensor in L/h. 1 L/h Diesel ergibt etwa 8,9 kW Wärme.",
                 "rated_power": "Für die Auslastung, und als Wärme während sie brennt, wenn kein Verbrauchssensor da ist."
+              }
+            },
+            "ventilation_unit": {
+              "name": "Lüftungsgerät (Zone)",
+              "description": "Ein zentrales Lüftungsgerät, das Zuluft in diesen Raum bläst. ClimateMesh zählt die Wärme der Zuluft (0,34 Wh/(m³·K) × Luftmenge × (Zuluft − Raum)) und setzt im aktiven Modus das Preset der Zone nach den Lüftungsblöcken des Wochenplans. Der Außenluftfühler des Geräts wird nicht als Außentemperatur verwendet.",
+              "data": {
+                "climate": "Zone",
+                "supply_temperature": "Zulufttemperatur",
+                "airflow": "Zuluftmenge",
+                "heating_power": "Heizleistung des Geräts",
+                "running": "Lüfter laufen",
+                "idle": "Außerhalb der Planblöcke"
+              },
+              "data_description": {
+                "climate": "Die Klima-Entität der Zone des Geräts.",
+                "supply_temperature": "Temperatur der Luft, die in diesen Raum geblasen wird.",
+                "airflow": "Sensor in m³/h: die Zuluft in diesen Raum.",
+                "heating_power": "Optional, W des Heizregisters. Der Strom wird nach Luftmenge auf die Zonen aufgeteilt.",
+                "running": "Optional: aus heißt keine Luft, also keine Wärme.",
+                "idle": "Was die Zone tut, wenn der Wochenplan keinen Lüftungsblock hat (nur im aktiven Modus)."
               }
             },
             "floor_heating": {
@@ -869,6 +893,26 @@
                 "climate": "Ihre Climate-Entität (oder ein Schalter / Binärsensor, der zeigt, dass sie brennt). Wird nur gelesen.",
                 "fuel_rate": "Sensor in L/h. 1 L/h Diesel ergibt etwa 8,9 kW Wärme.",
                 "rated_power": "Für die Auslastung, und als Wärme während sie brennt, wenn kein Verbrauchssensor da ist."
+              }
+            },
+            "ventilation_unit": {
+              "name": "Lüftungsgerät (Zone)",
+              "description": "Ein zentrales Lüftungsgerät, das Zuluft in diesen Raum bläst. ClimateMesh zählt die Wärme der Zuluft (0,34 Wh/(m³·K) × Luftmenge × (Zuluft − Raum)) und setzt im aktiven Modus das Preset der Zone nach den Lüftungsblöcken des Wochenplans. Der Außenluftfühler des Geräts wird nicht als Außentemperatur verwendet.",
+              "data": {
+                "climate": "Zone",
+                "supply_temperature": "Zulufttemperatur",
+                "airflow": "Zuluftmenge",
+                "heating_power": "Heizleistung des Geräts",
+                "running": "Lüfter laufen",
+                "idle": "Außerhalb der Planblöcke"
+              },
+              "data_description": {
+                "climate": "Die Klima-Entität der Zone des Geräts.",
+                "supply_temperature": "Temperatur der Luft, die in diesen Raum geblasen wird.",
+                "airflow": "Sensor in m³/h: die Zuluft in diesen Raum.",
+                "heating_power": "Optional, W des Heizregisters. Der Strom wird nach Luftmenge auf die Zonen aufgeteilt.",
+                "running": "Optional: aus heißt keine Luft, also keine Wärme.",
+                "idle": "Was die Zone tut, wenn der Wochenplan keinen Lüftungsblock hat (nur im aktiven Modus)."
               }
             },
             "floor_heating": {
@@ -1459,6 +1503,12 @@
         "hold": "Stellung halten",
         "close": "Schließen",
         "open": "Ganz öffnen"
+      }
+    },
+    "vent_unit_idle": {
+      "options": {
+        "off": "Aus",
+        "eco": "Eco"
       }
     }
   },

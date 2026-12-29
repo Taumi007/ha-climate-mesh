@@ -119,6 +119,8 @@ SECTION_PRESENCE: Final = "presence"
 CONF_PRESENCE_PERSONS: Final = "persons"
 CONF_PRESENCE_LEAVE: Final = "leave_after"  # min
 CONF_PRESENCE_RETURN_KM: Final = "return_distance"  # km
+# On (e.g. a company holiday switch): the whole house is away, whoever is home
+CONF_PRESENCE_AWAY: Final = "away_entity"
 SECTION_MODULES: Final = "modules"
 CONF_MODULES: Final = "enabled"
 
@@ -234,6 +236,15 @@ CONF_FUEL_RATED: Final = "rated_power"  # W, nameplate heat output
 # Useful heat per litre of diesel: ~9.9 kWh/L lower heating value, ~90 %
 # of it reaches the room (the exhaust leaves outside).
 FUEL_HEAT_PER_LITRE: Final = 8900.0  # Wh/L
+
+# Central ventilation unit feeding the room as a zone (core/vent_unit.py).
+SECTION_VENT_UNIT: Final = "ventilation_unit"
+CONF_VU_CLIMATE: Final = "climate"  # the zone's climate entity
+CONF_VU_SUPPLY_TEMP: Final = "supply_temperature"  # sensor, °C
+CONF_VU_AIRFLOW: Final = "airflow"  # sensor, m³/h into this zone
+CONF_VU_HEAT_POWER: Final = "heating_power"  # sensor, W of the unit's heater
+CONF_VU_RUNNING: Final = "running"  # binary sensor: fans run
+CONF_VU_IDLE: Final = "idle"  # outside plan blocks: "off" or "eco"
 
 # Central generators of the water circuit (phase 13), hub options.
 SECTION_CENTRAL_HP: Final = "central_heat_pump"

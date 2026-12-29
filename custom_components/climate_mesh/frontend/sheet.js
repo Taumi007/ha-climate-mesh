@@ -35,6 +35,7 @@ const SOURCES = [
   ["radiator", "radiator", "radiator"],
   ["heater", "heater", "heat-wave"],
   ["fuel_heater", "fuel_heater", "fire"],
+  ["ventilation_unit", "ventilation_unit", "hvac"],
 ];
 
 // Same scale as core/radiator.py: * (0) = 7 °C, 1 = 12, 2 = 16, 3 = 20, 4 = 24, 5 = 28.
@@ -592,6 +593,11 @@ export class RoomSheet {
       radiator: t.rad_methods[a.radiator_method] ?? "",
       heater: t.measured,
       fuel_heater: t.fuel_from_rate,
+      ventilation_unit: a.ventilation_unit ? [
+        a.ventilation_unit.airflow !== null ? fmt(a.ventilation_unit.airflow, 0, " m³/h") : null,
+        a.ventilation_unit.supply !== null ? t.vu_supply(fmt(a.ventilation_unit.supply, 1, " °C")) : null,
+        a.ventilation_unit.electric ? `${fmt(a.ventilation_unit.electric, 0, " W")} ${t.electric}` : null,
+      ].filter(Boolean).join(" · ") : "",
     };
     const active = present.filter(([key]) => sources[key].power);
     const cooling = total !== null && total < 0;

@@ -75,6 +75,7 @@ def _heat_sources(s: RoomSnapshot) -> dict[str, Any]:
         "radiator": (s.radiator_power, s.radiator_load),
         "heater": (s.heater_power, s.heater_load),
         "fuel_heater": (s.fuel_heater_power, s.fuel_heater_load),
+        "ventilation_unit": (s.vent_unit_power, None),
     }
     total = sum(abs(w) for w, _ in parts.values() if w)
     return {
@@ -89,6 +90,18 @@ def _heat_sources(s: RoomSnapshot) -> dict[str, Any]:
         },
         "radiator_method": s.radiator_method,
         "neighbour": s.neighbour_heat,
+        **(
+            {
+                "ventilation_unit": {
+                    "airflow": _round(s.vent_unit_airflow, 0),
+                    "supply": _round(s.vent_unit_supply),
+                    "running": s.vent_unit_running,
+                    "electric": _round(s.vent_unit_electric, 0),
+                }
+            }
+            if s.vent_unit_airflow is not None or s.vent_unit_power is not None
+            else {}
+        ),
     }
 
 

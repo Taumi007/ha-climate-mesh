@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 MIN_SHARE = 0.04  # of the total: smaller rooms become "other rooms"
 MIN_LINK = 5.0  # W; smaller links are left out
-CARRIERS = ("radiator", "pipe", "split", "heater", "fuel")
+CARRIERS = ("radiator", "pipe", "split", "heater", "fuel", "ventilation")
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class RoomFlow:
     split: float = 0.0
     heater: float = 0.0
     fuel: float = 0.0
+    ventilation: float = 0.0
     loss: float | None = None
 
 
@@ -125,7 +126,7 @@ def build(
         if electric:
             link(node("src:electric", "source", 0), "via:split", electric, "electric")
         link(node("src:air", "source", 0), "via:split", sums["split"] - electric, "air")
-    for kind in ("heater", "fuel"):
+    for kind in ("heater", "fuel", "ventilation"):
         if sums[kind]:
             src = node(f"src:{kind}", "source", 0)
             link(src, node(f"via:{kind}", "carrier", 1), sums[kind], kind)
@@ -172,7 +173,9 @@ def build(
     return {
         "nodes": out_nodes,
         "links": links,
-        "supply": round(district + sums["split"] + sums["heater"] + sums["fuel"]),
+        "supply": round(
+            district + sums["split"] + sums["heater"] + sums["fuel"] + sums["ventilation"]
+        ),
         "loss": round(loss_total),
         "other_rooms": sorted(r.name for r in rooms if r.room_id in small)
         if len(small) > 1

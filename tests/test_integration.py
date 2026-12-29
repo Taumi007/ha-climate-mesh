@@ -1161,3 +1161,18 @@ async def test_substation_counters_and_return_limit(hass: HomeAssistant) -> None
     assert any(i["code"] == "return_limit" for i in hub.snapshot.advice)
     summary = hub.report()["this_week"]
     assert summary["meters"]["hot_water"] == 1.0
+
+
+async def test_house_away_switch(hass: HomeAssistant) -> None:
+    """A holiday switch on: every room is away, whoever is home."""
+    _set_house(hass)
+    hass.states.async_set("input_boolean.holiday", "off", {"friendly_name": "Holiday"})
+    entry = await _setup(hass, hub_extra={"presence": {"away_entity": "input_boolean.holiday"}})
+    hub = entry.runtime_data
+    room = next(iter(hub.rooms.values()))
+    assert not hub.away
+    hass.states.async_set("input_boolean.holiday", "on", {"friendly_name": "Holiday"})
+    await hass.async_block_till_done()
+    assert hub.away
+    assert "Holiday on" in room.snapshot.away
+    assert room.snapshot.heat_setpoint == hub.presets.get(room.room_id, "away")[0]

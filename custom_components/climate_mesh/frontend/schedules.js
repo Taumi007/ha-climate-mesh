@@ -73,11 +73,20 @@ function weekMinute(date = new Date()) {
   return ((date.getDay() + 6) % 7) * 1440 + date.getHours() * 60 + date.getMinutes();
 }
 
-// The plan that sets a track for a room: the most specific one.
-export function planFor(plans, roomId, track) {
+// Whether a plan's condition holds now (true without one; unknown counts as on).
+export function conditionHolds(plan, hass) {
+  const c = plan.condition;
+  if (!c?.entity) return true;
+  const st = hass?.states?.[c.entity]?.state;
+  if (st !== "on" && st !== "off") return null;
+  return (st === "on") !== Boolean(c.invert);
+}
+
+// The plan that sets a track for a room: the most specific active one.
+export function planFor(plans, roomId, track, hass = null) {
   const has = (p) => (track === "temperature" ? (p.points ?? []).length > 0 : Array.isArray(p[track]));
   return plans
-    .filter((p) => p.enabled && p.rooms.includes(roomId) && has(p))
+    .filter((p) => p.enabled && conditionHolds(p, hass) !== false && p.rooms.includes(roomId) && has(p))
     .sort((a, b) => a.rooms.length - b.rooms.length || a.name.localeCompare(b.name))[0] ?? null;
 }
 
@@ -113,11 +122,15 @@ export class SchedulesView {
     const t = this.p.t;
     const cards = this.plans.map((plan) => {
       const rooms = plan.rooms.map((id) => this.roomName(id)).filter(Boolean);
-      return h("button", { class: `card plan ${plan.enabled ? "" : "off"}`, onclick: () => this.p.openOverlay(this.editor(plan)) },
+      const holds = conditionHolds(plan, this.hass);
+      const live = plan.enabled && holds !== false;
+      return h("button", { class: `card plan ${live ? "" : "off"}`, onclick: () => this.p.openOverlay(this.editor(plan)) },
         h("div", { class: "phead2" },
           h("b", {}, plan.name),
-          plan.enabled ? null : h("span", { class: "pill" }, t.schedule_paused)),
+          plan.enabled ? null : h("span", { class: "pill" }, t.schedule_paused),
+          plan.enabled && holds === false ? h("span", { class: "pill" }, t.sch_cond_waiting) : null),
         h("div", { class: "muted small" }, rooms.length ? rooms.join(" · ") : t.schedule_no_rooms),
+        plan.condition?.entity ? h("div", { class: "muted small" }, icon("link-variant"), " ", this.conditionText(plan)) : null,
         this.chart(this.tracksOf(plan), plan.enabled),
         plan.enabled && (plan.points ?? []).length ? this.next(plan.points) : null);
     });
@@ -141,12 +154,19 @@ export class SchedulesView {
     const out = {};
     const from = {};
     for (const k of ["temperature", ...TRACKS]) {
-      const plan = planFor(this.plans, roomId, k);
+      const plan = planFor(this.plans, roomId, k, this.hass);
       if (!plan) continue;
       out[k] = k === "temperature" ? plan.points : plan[k];
       from[k] = plan.name;
     }
     return { tracks: out, from };
+  }
+
+  conditionText(plan) {
+    const t = this.p.t;
+    const c = plan.condition;
+    const name = this.hass?.states?.[c.entity]?.attributes?.friendly_name ?? c.entity;
+    return c.invert ? t.sch_cond_off(name) : t.sch_cond_on(name);
   }
 
   next(points) {
@@ -440,6 +460,29 @@ export class SchedulesView {
               }, on ? icon("check") : null, room.name, also.length ? h("span", { class: "muted small" }, ` · ${also.map((p) => p.name).join(", ")}`) : null);
             })),
           h("div", { class: "hint" }, t.sch_rooms_hint)),
+        h("div", { class: "section" },
+          h("h3", {}, t.sch_condition),
+          h("div", { class: "prow" },
+            h("input", {
+              class: "text grow", type: "text", list: "cm-cond-ids", value: draft.condition?.entity ?? "", placeholder: t.sch_cond_none,
+              onchange: (e) => {
+                const v = e.target.value.trim();
+                draft.condition = v ? { entity: v, invert: Boolean(draft.condition?.invert) } : null;
+                rerender();
+              },
+            }),
+            h("datalist", { id: "cm-cond-ids" },
+              Object.keys(this.hass?.states ?? {})
+                .filter((id) => /^(binary_sensor|input_boolean|schedule)\./.test(id))
+                .sort()
+                .map((id) => h("option", { value: id }, this.hass.states[id].attributes?.friendly_name ?? id)))),
+          draft.condition?.entity
+            ? h("button", {
+                class: `chip act ${draft.condition.invert ? "active" : ""}`,
+                onclick: () => { draft.condition.invert = !draft.condition.invert; rerender(); },
+              }, icon(draft.condition.invert ? "check" : "close"), t.sch_cond_invert)
+            : null,
+          h("div", { class: "hint" }, draft.condition?.entity ? this.conditionText(draft) : t.sch_cond_hint)),
         h("div", { class: "section" },
           h("h3", {}, t.schedule_preview),
           preview()),

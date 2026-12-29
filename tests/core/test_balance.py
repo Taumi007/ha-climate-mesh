@@ -72,3 +72,14 @@ def test_a_value_unknown_for_a_while_is_averaged_over_the_known_time() -> None:
         [bal.RoomHeat("a", heater=800.0, loss=500.0)], meter=None, history=history, now=600.0
     )
     assert out["heater"]["power"] == 800
+
+
+def test_ventilation_unit_heats_and_cools() -> None:
+    rooms = [
+        bal.RoomHeat("a", radiator=1000, ventilation=300, loss=1000),
+        bal.RoomHeat("b", ventilation=-200, loss=500),
+    ]
+    out = bal.balance(rooms, meter=None)
+    assert out["ventilation"] == {"heat": 300, "cooling": -200, "power": 100}
+    assert out["supply"] == 1300
+    assert out["balance"] == 1300 - 200 - 1500

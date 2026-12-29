@@ -211,8 +211,8 @@ export class DataView extends SettingsView {
     // Phones scroll the chart sideways rather than squeeze the labels.
     const W = Math.max(Math.min((this.root?.clientWidth || innerWidth) - (narrow ? 32 : 360), 1100), 640);
     const cols = [0, 1, 2, 3].map((c) => f.nodes.filter((n) => n.col === c));
-    const SRC_ORDER = ["src:district", "src:electric", "src:air", "src:heater", "src:fuel", "src:unmeasured"];
-    const VIA_ORDER = ["via:radiator", "via:pipe", "via:unexplained", "via:split", "via:heater", "via:fuel"];
+    const SRC_ORDER = ["src:district", "src:electric", "src:air", "src:heater", "src:fuel", "src:ventilation", "src:unmeasured"];
+    const VIA_ORDER = ["via:radiator", "via:pipe", "via:unexplained", "via:split", "via:heater", "via:fuel", "via:ventilation"];
     const SINK_ORDER = ["sink:unexplained", "sink:storage", "sink:pipes_lost", "sink:outside"];
     const rank = (order) => (a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99);
     cols[0].sort(rank(SRC_ORDER));
@@ -238,7 +238,7 @@ export class DataView extends SettingsView {
       }
     });
     const COLORS = { district: "var(--cm-heat)", radiator: "var(--cm-heat)", pipe: "color-mix(in srgb, var(--cm-heat) 55%, var(--cm-bad))",
-      electric: "var(--cm-warn)", air: "var(--cm-cool)", split: "var(--cm-cool)", heater: "var(--cm-warn)", fuel: "var(--cm-bad)",
+      electric: "var(--cm-warn)", air: "var(--cm-cool)", split: "var(--cm-cool)", heater: "var(--cm-warn)", fuel: "var(--cm-bad)", ventilation: "color-mix(in srgb, var(--cm-cool) 60%, var(--cm-ok))",
       unmeasured: "color-mix(in srgb, var(--cm-warn) 60%, var(--cm-ok))", loss: "var(--cm-sub)", storage: "var(--cm-ok)" };
     const links = [...f.links].sort((a, b) => (pos[a.source]?.y ?? 0) - (pos[b.source]?.y ?? 0) || (pos[a.target]?.y ?? 0) - (pos[b.target]?.y ?? 0));
     let svg = "";

@@ -296,6 +296,8 @@ def climate_calls(
         return [ServiceCall("climate", "set_temperature", {"temperature": desired["temperature"]})]
     if "fan_mode" in diff:
         return [ServiceCall("climate", "set_fan_mode", {"fan_mode": desired["fan_mode"]})]
+    if "preset_mode" in diff and mode != STATE_OFF:
+        return [ServiceCall("climate", "set_preset_mode", {"preset_mode": desired["preset_mode"]})]
     return []
 
 

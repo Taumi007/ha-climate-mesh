@@ -457,6 +457,8 @@ class ClimateMeshPanel extends HTMLElement {
     if (hp.cooling) rows.push(row("snowflake", t.bl_cooling, w(hp.cooling)));
     if (a.heater?.power !== null && a.heater?.power !== undefined) rows.push(row("heat-wave", t.bl_heater, w(a.heater.power)));
     if (a.fuel?.power !== null && a.fuel?.power !== undefined) rows.push(row("fire", t.bl_fuel, w(a.fuel.power)));
+    const vu = a.ventilation ?? {};
+    if (vu.power !== null && vu.power !== undefined) rows.push(row("hvac", t.bl_ventilation, w(vu.power), vu.cooling ? t.bl_vent_split(w(vu.heat ?? 0), w(vu.cooling)) : null));
     const supplyRow = row("sigma", t.bl_supply, w(a.supply), null, "sum");
     const lossRow = row("home-thermometer-outline", t.bl_loss, w(a.loss), [a.learned?.length ? t.bl_learned(a.learned.length) : null, a.missing?.length ? t.bl_missing(a.missing.length) : null].filter(Boolean).join(" · ") || null);
     const net = a.balance;

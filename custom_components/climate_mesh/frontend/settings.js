@@ -47,7 +47,7 @@ const MODULE_ICON = {
   radiators: "radiator", floor_heating: "border-bottom-variant", ceiling_heating: "border-top-variant", fans: "fan", radon: "radioactive",
 };
 // Room parts that belong to a module: offered in the room only while it is on.
-const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", floor_heating: "floor_heating", ceiling_heating: "ceiling_heating", ventilation: "fans", radon_fan: "radon", shading: "shading" };
+const PART_MODULE = { radiator: "radiators", heat_pump: "split_ac", electric_heater: "electric_heaters", fuel_heater: "fuel_heaters", ventilation_unit: "fans", floor_heating: "floor_heating", ceiling_heating: "ceiling_heating", ventilation: "fans", radon_fan: "radon", shading: "shading" };
 // Hub fields shown on a system page instead of their own category.
 const MOVED = { notifications: new Set(["reminder_level", "reminder_interval"]) };
 
@@ -82,6 +82,8 @@ const PARTS = [
   { key: "purifier", icon: "air-purifier", sec: "air", fields: ["purifier"], present: (d) => !!d.purifier },
   { key: "fuel_heater", icon: "fire", sec: "fuel_heater", fields: ["climate", "fuel_rate", "rated_power"],
     present: (d) => !!(d.climate || d.fuel_rate) },
+  { key: "ventilation_unit", icon: "hvac", sec: "ventilation_unit", fields: ["climate", "supply_temperature", "airflow", "heating_power", "running", "idle"],
+    present: (d) => !!(d.climate || d.airflow) },
   { key: "ventilation", icon: "fan", sec: "air",
     fields: ["ventilation", "ventilation_supply", "ventilation_purpose", "ventilation_humidity", "ventilation_abs_start", "ventilation_after_run", "ventilation_interval", "ventilation_interval_run"],
     present: (d) => !!d.ventilation?.length },

@@ -100,3 +100,62 @@ async def test_plan_switches_and_manual_holds(hass: HomeAssistant, hass_ws_clien
 
     reply = await ws(type="climate_mesh/schedule/remove", plan_id=saved["id"])
     assert reply["success"] and [p["name"] for p in reply["result"]] == ["Lüften"]
+
+
+async def test_plan_condition_switches_between_plans(hass: HomeAssistant, hass_ws_client) -> None:
+    """Opening day on: the normal plan; off: the closing-day plan (inverted)."""
+    _set_house(hass)
+    hass.states.async_set("binary_sensor.open_day", "on")
+    entry = await _setup(hass)
+    hub = entry.runtime_data
+    room_id = next(iter(hub.rooms))
+    client = await hass_ws_client(hass)
+
+    async def save(plan: dict) -> dict:
+        await client.send_json_auto_id({"type": "climate_mesh/schedule/save", "plan": plan})
+        reply = await client.receive_json()
+        assert reply["success"], reply
+        return reply
+
+    past = (dt_util.now() - timedelta(minutes=10)).strftime("%H:%M")
+    every = list(range(7))
+    await save(
+        {
+            "name": "Open",
+            "rooms": [room_id],
+            "points": [{"time": past, "days": every, "preset": "comfort"}],
+            "condition": {"entity": "binary_sensor.open_day"},
+        }
+    )
+    await save(
+        {
+            "name": "Closed",
+            "rooms": [room_id],
+            "points": [{"time": past, "days": every, "preset": "eco"}],
+            "condition": {"entity": "binary_sensor.open_day", "invert": True},
+        }
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(THERMOSTAT)
+    assert state.attributes["plan"] == "Open"
+    assert state.attributes["preset_mode"] == "comfort"
+
+    hass.states.async_set("binary_sensor.open_day", "off")
+    await hass.async_block_till_done()
+    state = hass.states.get(THERMOSTAT)
+    assert state.attributes["plan"] == "Closed"
+    assert state.attributes["preset_mode"] == "eco"
+
+    # Unavailable keeps the last known state
+    hass.states.async_set("binary_sensor.open_day", "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(THERMOSTAT).attributes["plan"] == "Closed"
+
+    # Only on/off entities can be conditions
+    await client.send_json_auto_id(
+        {
+            "type": "climate_mesh/schedule/save",
+            "plan": {"name": "X", "rooms": [], "condition": {"entity": "sensor.x"}},
+        }
+    )
+    assert not (await client.receive_json())["success"]

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-beta.29
+
+- **Zeitplan mit Bedingung:** Ein Zeitplan kann an eine Entität gebunden werden (Binärsensor, Input-Boolean oder HA-Zeitplan), auf Wunsch umgekehrt. Er gilt nur, solange die Bedingung erfüllt ist; so lassen sich z. B. ein Plan für Öffnungstage und einer für Ruhetage im Wechsel nutzen. Wird ein Plan aktiv, gilt sein aktueller Schaltpunkt bzw. Block sofort. Ist die Entität nicht verfügbar, bleibt der letzte bekannte Zustand. Die Karte zeigt „Bedingung aus“, wenn ein Plan gerade nicht gilt.
+- **Haus abwesend per Schalter:** Bei der Anwesenheit lässt sich eine Entität eintragen (z. B. für Betriebsurlaub). Solange sie an ist, sind alle Räume abwesend, auch ohne eingetragene Personen.
+- **Lüftungsgerät als Zone:** Neuer Raumbereich „Lüftungsgerät (Zone)“ für ein zentrales Lüftungsgerät mit Zonen: Zonen-Klima, Zulufttemperatur, Zuluftmenge, optional Heizleistung und „Lüfter laufen“.
+  - **Wärme der Zuluft:** 0,34 Wh/(m³·K) × Luftmenge × (Zuluft − Raum), positiv oder negativ. Sie zählt als eigene Quelle in Wärmebilanz, Wärmefluss, Bericht und im gelernten Raummodell, auch im Schattenmodus.
+  - **Strom:** Mit Heizleistung wird der Strom nach Luftmenge auf die Zonen verteilt und im Bericht zum Strompreis gebucht.
+  - **Steuerung (nur aktiv):** Ein Lüftungsblock im Wochenplan setzt das Preset der Zone (Feld „Voreinstellung“ des Blocks). Außerhalb der Blöcke ist die Zone aus oder auf Eco, einstellbar. Ohne Lüftungszeitplan bleibt die Zone unberührt.
+  - Der Außenluftfühler des Geräts wird nicht als Außentemperatur verwendet.
+
 ## 0.8.0-beta.28
 
 - **Zeitpläne für Lüftung, Luftfeuchte und Luftreiniger:** Ein Zeitplan kann neben den Temperatur-Schaltpunkten Zeitblöcke für Lüftung, Luftfeuchte und Luftreiniger setzen, auch nur einzelne davon.

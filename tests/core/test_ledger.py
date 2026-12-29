@@ -81,3 +81,15 @@ def test_split_spread_adds_to_a_rooms_own_split_and_skips_idle_ones():
     rooms = {"a": {"split": (0.0, 0.0)}, "b": {}}
     ldg.spread_split(rooms, {"a": {"b": 1.0}})
     assert rooms == {"a": {"split": (0.0, 0.0)}, "b": {}}
+
+
+def test_ventilation_unit_books_its_electricity():
+    st = ldg.new_state()
+    rooms = {"r": {"ventilation": (1200.0, 600.0)}, "s": {"ventilation": (-300.0, None)}}
+    _book(st, 0, "2026-12-21", rooms)
+    _book(st, 600, "2026-12-21", rooms)
+    s = ldg.summary(st, date(2026, 12, 21), date(2026, 12, 21))
+    assert s["sources"]["ventilation"]["heat"] == 0.2
+    assert s["sources"]["ventilation"]["elec"] == 0.1
+    assert s["cost"] == round(0.1 * 0.30, 2)
+    assert "s" not in s["rooms"]  # cooling is not booked as heat

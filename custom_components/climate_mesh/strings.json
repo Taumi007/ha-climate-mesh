@@ -204,11 +204,13 @@
             "name": "Presence",
             "data": {
               "persons": "People",
+              "away_entity": "House away switch",
               "leave_after": "Away after",
               "return_distance": "Return from"
             },
             "data_description": {
               "persons": "Persons or phones (Home Assistant companion app). When all of them are away, every room holds its away preset.",
+              "away_entity": "Optional. While this entity is on (e.g. a company holiday switch), every room holds its away preset, whoever is home.",
               "leave_after": "Minutes everyone must be gone before the rooms cool down.",
               "return_distance": "Someone coming closer within this distance ends the away time early, so the rooms heat up on the way home. 0 = only on arrival."
             }
@@ -440,11 +442,13 @@
             "name": "Presence",
             "data": {
               "persons": "People",
+              "away_entity": "House away switch",
               "leave_after": "Away after",
               "return_distance": "Return from"
             },
             "data_description": {
               "persons": "Persons or phones (Home Assistant companion app). When all of them are away, every room holds its away preset.",
+              "away_entity": "Optional. While this entity is on (e.g. a company holiday switch), every room holds its away preset, whoever is home.",
               "leave_after": "Minutes everyone must be gone before the rooms cool down.",
               "return_distance": "Someone coming closer within this distance ends the away time early, so the rooms heat up on the way home. 0 = only on arrival."
             }
@@ -597,6 +601,26 @@
                 "climate": "Its climate entity (or a switch / binary sensor that shows it burns). Only read.",
                 "fuel_rate": "Sensor in L/h. 1 L/h of diesel gives about 8.9 kW of heat.",
                 "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
+              }
+            },
+            "ventilation_unit": {
+              "name": "Ventilation unit (zone)",
+              "description": "A central ventilation unit that blows supply air into this room. ClimateMesh counts the heat of the supply air (0.34 Wh/(m³·K) × airflow × (supply − room)) and, in active mode, sets the zone's preset from the weekly plan's ventilation blocks. The unit's own outdoor-air sensor is not used as the outdoor temperature.",
+              "data": {
+                "climate": "Zone",
+                "supply_temperature": "Supply air temperature",
+                "airflow": "Supply airflow",
+                "heating_power": "Heating power of the unit",
+                "running": "Fans running",
+                "idle": "Outside plan blocks"
+              },
+              "data_description": {
+                "climate": "The zone's climate entity of the unit.",
+                "supply_temperature": "Temperature of the air blown into this room.",
+                "airflow": "Sensor in m³/h: the supply air into this room.",
+                "heating_power": "Optional, W of the unit's electric heater. Its electricity is divided between the zones by their airflow.",
+                "running": "Optional: off means no airflow, so no heat.",
+                "idle": "What the zone does when the weekly plan has no ventilation block (active mode only)."
               }
             },
             "floor_heating": {
@@ -869,6 +893,26 @@
                 "climate": "Its climate entity (or a switch / binary sensor that shows it burns). Only read.",
                 "fuel_rate": "Sensor in L/h. 1 L/h of diesel gives about 8.9 kW of heat.",
                 "rated_power": "Used for the utilisation, and as heat while it burns when there is no fuel sensor."
+              }
+            },
+            "ventilation_unit": {
+              "name": "Ventilation unit (zone)",
+              "description": "A central ventilation unit that blows supply air into this room. ClimateMesh counts the heat of the supply air (0.34 Wh/(m³·K) × airflow × (supply − room)) and, in active mode, sets the zone's preset from the weekly plan's ventilation blocks. The unit's own outdoor-air sensor is not used as the outdoor temperature.",
+              "data": {
+                "climate": "Zone",
+                "supply_temperature": "Supply air temperature",
+                "airflow": "Supply airflow",
+                "heating_power": "Heating power of the unit",
+                "running": "Fans running",
+                "idle": "Outside plan blocks"
+              },
+              "data_description": {
+                "climate": "The zone's climate entity of the unit.",
+                "supply_temperature": "Temperature of the air blown into this room.",
+                "airflow": "Sensor in m³/h: the supply air into this room.",
+                "heating_power": "Optional, W of the unit's electric heater. Its electricity is divided between the zones by their airflow.",
+                "running": "Optional: off means no airflow, so no heat.",
+                "idle": "What the zone does when the weekly plan has no ventilation block (active mode only)."
               }
             },
             "floor_heating": {
@@ -1459,6 +1503,12 @@
         "hold": "Hold the position",
         "close": "Close",
         "open": "Open fully"
+      }
+    },
+    "vent_unit_idle": {
+      "options": {
+        "off": "Off",
+        "eco": "Eco"
       }
     }
   },

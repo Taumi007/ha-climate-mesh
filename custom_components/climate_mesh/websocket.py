@@ -238,6 +238,9 @@ POINT = vol.Schema(
             # Blocks of the other tracks (core/air_schedule.py checks them)
             **{vol.Optional(track): vol.Any(None, [dict]) for track in TRACKS},
             **{vol.Optional(f"{track}_demand"): bool for track in TRACKS},
+            vol.Optional("condition"): vol.Any(
+                None, {vol.Required("entity"): str, vol.Optional("invert", default=False): bool}
+            ),
         },
     }
 )

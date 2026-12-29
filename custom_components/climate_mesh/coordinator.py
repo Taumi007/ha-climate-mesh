@@ -159,6 +159,7 @@ from .const import (
     CONF_PREHEAT,
     CONF_PREHEAT_MAX,
     CONF_PRESENCE,
+    CONF_PRESENCE_AWAY,
     CONF_PRESENCE_LEAVE,
     CONF_PRESENCE_PERSONS,
     CONF_PRESENCE_RETURN_KM,
@@ -210,6 +211,12 @@ from .const import (
     CONF_VENT_SUPPLY,
     CONF_VENTILATION,
     CONF_VOC,
+    CONF_VU_AIRFLOW,
+    CONF_VU_CLIMATE,
+    CONF_VU_HEAT_POWER,
+    CONF_VU_IDLE,
+    CONF_VU_RUNNING,
+    CONF_VU_SUPPLY_TEMP,
     CONF_WEATHER,
     CONF_WIND_SPEED,
     CONF_WINDOWS,
@@ -267,6 +274,7 @@ from .const import (
     SECTION_SENSORS,
     SECTION_SHADING,
     SECTION_SOLAR_THERMAL,
+    SECTION_VENT_UNIT,
     STALE_AFTER_SECONDS,
     UPDATE_INTERVAL_SECONDS,
     WIRELESS_AUTO,
@@ -317,6 +325,7 @@ from .core import split_assist as sa
 from .core import sun_control as sunc
 from .core import thermostat_offset as tof
 from .core import valve_control as vctl
+from .core import vent_unit as vu
 from .core import ventilation as vent
 from .core.dispatch import DispatchResult, DispatchSettings, Source, dispatch
 from .core.economy import Tariffs, heat_pump_heat_cost, marginal_electricity_price
@@ -459,6 +468,14 @@ class RoomSnapshot:
     pipe_power: float | None = None
     fuel_heater_load: float | None = None
     fuel_heater_on: bool | None = None
+    # Central ventilation unit (core/vent_unit.py): heat of its supply air
+    # (negative: it cools), the airflow and supply temperature, and its
+    # heater's electricity shared by airflow (set by the hub).
+    vent_unit_power: float | None = None
+    vent_unit_airflow: float | None = None
+    vent_unit_supply: float | None = None
+    vent_unit_running: bool | None = None
+    vent_unit_electric: float | None = None
     # Utilisation 0..1 of each source: split output / its capacity, radiator
     # valve (share of what it gives at the current flow temperature), heater
     # power / its rating.
@@ -1058,7 +1075,9 @@ class ClimateMeshHub:
         self.presets = PresetStore(hass, entry.entry_id)
         self._unsubs.append(self.presets.add_listener(self._presets_changed))
         self.schedules = ScheduleStore(hass, entry.entry_id)
-        self._unsubs.append(self.schedules.add_listener(self.async_evaluate))
+        self._unsubs.append(self.schedules.add_listener(self._schedules_changed))
+        self._condition_unsub: CALLBACK_TYPE | None = None
+        self._condition_ids: tuple[str, ...] = ()
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
         self.plan_images = PlanImages(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
@@ -1130,6 +1149,7 @@ class ClimateMeshHub:
                 self.energy.get(CONF_FEED_IN_TARIFF_ENTITY),
                 self.energy.get(CONF_DISTRICT_HEAT_PRICE_ENTITY),
                 self.presence_conf.get(CONF_PRESENCE_PERSONS),
+                self.presence_conf.get(CONF_PRESENCE_AWAY),
             ]
         )
 
@@ -1172,6 +1192,8 @@ class ClimateMeshHub:
                     self.hass, sorted(set(entities)), self._handle_state_change
                 )
             )
+        self._track_conditions()
+        self._unsubs.append(lambda: self._condition_unsub and self._condition_unsub())
         self._unsubs.append(
             async_track_time_interval(
                 self.hass,
@@ -1372,6 +1394,7 @@ class ClimateMeshHub:
                 rs.heater_power or 0.0,
                 rs.fuel_heater_power or 0.0,
                 rs.pipe_power or 0.0,
+                rs.vent_unit_power or 0.0,
             )
             mean, _ = bal.average(
                 room.valve_history,
@@ -2012,6 +2035,22 @@ class ClimateMeshHub:
             "limit": hc.SHIFT_LIMIT,
         }
 
+    def _vent_unit_pass(self, now: datetime) -> None:
+        """A ventilation unit's heater electricity, divided by airflow."""
+        by_meter: dict[str, dict[str, float | None]] = {}
+        for rid, room in self.rooms.items():
+            room.snapshot.vent_unit_electric = None
+            meter = room.vent_unit_conf.get(CONF_VU_HEAT_POWER)
+            if meter and room.vent_unit_conf.get(CONF_VU_AIRFLOW):
+                flow = room.snapshot.vent_unit_airflow
+                if room.snapshot.vent_unit_running is False:
+                    flow = 0.0
+                by_meter.setdefault(meter, {})[rid] = flow
+        for meter, flows in by_meter.items():
+            power = _power_w(self.hass, meter, now)
+            for rid, share in vu.shares(flows, power).items():
+                self.rooms[rid].snapshot.vent_unit_electric = round(share, 1)
+
     def _pipe_pass(self, now: datetime) -> None:
         """Heat the heating pipes give off, into their rooms (core/pipes.py)."""
         snap = self.snapshot
@@ -2462,6 +2501,7 @@ class ClimateMeshHub:
                     heat_pump_electric=s.heat_pump_electric_power,
                     heater=s.heater_power,
                     fuel=s.fuel_heater_power,
+                    ventilation=s.vent_unit_power,
                     loss=loss,
                     loss_source=source,
                 )
@@ -2489,8 +2529,11 @@ class ClimateMeshHub:
                 "split": max(s.heat_pump_thermal_power or 0.0, 0.0),
                 "heater": max(s.heater_power or 0.0, 0.0),
                 "fuel": max(s.fuel_heater_power or 0.0, 0.0),
+                "ventilation": max(s.vent_unit_power or 0.0, 0.0),
             }
-            supply[rid] = own[rid]["split"] + own[rid]["heater"] + own[rid]["fuel"]
+            supply[rid] = (
+                own[rid]["split"] + own[rid]["heater"] + own[rid]["fuel"] + own[rid]["ventilation"]
+            )
             loss = losses.get(rid)
             demand[rid] = (
                 None if loss is None else max(loss - own[rid]["radiator"] - own[rid]["pipe"], 0.0)
@@ -3311,12 +3354,44 @@ class ClimateMeshHub:
         self.entry.async_create_background_task(self.hass, coro, name)
 
     @callback
+    def _schedules_changed(self) -> None:
+        self._track_conditions()
+        self.async_evaluate()
+
+    @callback
+    def _track_conditions(self) -> None:
+        """Re-evaluate at once when a plan's condition entity changes."""
+        ids = tuple(
+            sorted({c["entity"] for p in self.schedules.plans if (c := p.get("condition"))})
+        )
+        if ids == self._condition_ids:
+            return
+        if self._condition_unsub is not None:
+            self._condition_unsub()
+            self._condition_unsub = None
+        self._condition_ids = ids
+        if ids:
+            self._condition_unsub = async_track_state_change_event(
+                self.hass, list(ids), self._condition_changed
+            )
+
+    @callback
+    def _condition_changed(self, _event: Event[EventStateChangedData]) -> None:
+        self.async_evaluate()
+
+    @callback
     def _handle_tick(self, now: datetime) -> None:
         self.async_evaluate()
 
     @callback
     def _run_schedules(self, now: datetime) -> None:
         """Switch the rooms of every plan whose next switch point has come."""
+
+        def state_of(entity_id: str) -> str | None:
+            st = self.hass.states.get(entity_id)
+            return st.state if st is not None else None
+
+        self.schedules.update_conditions(state_of)
         for plan, switch in self.schedules.due(dt_util.as_local(now)):
             for room_id in plan.get("rooms", []):
                 # A more specific plan of the room (its own) wins over this one.
@@ -3359,6 +3434,7 @@ class ClimateMeshHub:
                 "floor": (s.floor_power, None),
                 "heater": (s.heater_power, None),
                 "fuel": (s.fuel_heater_power, None),
+                "ventilation": (s.vent_unit_power, s.vent_unit_electric),
             }
         # A split's heat counts where it arrives (the same reach as the
         # rooms' "neighbour" heat), not all in the split's own room.
@@ -3434,9 +3510,23 @@ class ClimateMeshHub:
     def _presence(self, now: datetime) -> dict[str, Any] | None:
         """Anyone home, from person or device tracker entities (core/presence.py)."""
         ids = self.presence_conf.get(CONF_PRESENCE_PERSONS) or []
+        hass = self.hass
+        if (
+            (away_id := self.presence_conf.get(CONF_PRESENCE_AWAY))
+            and (st := hass.states.get(away_id)) is not None
+            and st.state == STATE_ON
+        ):
+            name = str(st.attributes.get("friendly_name") or away_id)
+            return {
+                "away": True,
+                "reason": f"{name} on: the house is away",
+                "home": [],
+                "returning": None,
+                "away_since": st.last_changed.isoformat(),
+                "people": {},
+            }
         if not ids:
             return None
-        hass = self.hass
         home_zone = hass.states.get("zone.home")
         h_lat = home_zone.attributes.get("latitude") if home_zone else hass.config.latitude
         h_lon = home_zone.attributes.get("longitude") if home_zone else hass.config.longitude
@@ -3573,6 +3663,7 @@ class ClimateMeshHub:
                     snap.radiator_model_total / snap.space_heating_power * 100.0
                 )
 
+        self._vent_unit_pass(now)
         self._pipe_pass(now)
         self._network_pass()
         self._heat_load_pass()
@@ -3624,6 +3715,7 @@ class RoomController:
         self.air: Mapping[str, Any] = data.get(SECTION_AIR, {})
         self.heater_conf: Mapping[str, Any] = data.get(SECTION_HEATER, {})
         self.fuel_conf: Mapping[str, Any] = data.get(SECTION_FUEL_HEATER, {})
+        self.vent_unit_conf: Mapping[str, Any] = data.get(SECTION_VENT_UNIT) or {}
         # Surface heating: underfloor and ceiling heating, two systems with
         # their own sections and control settings (core/floor_heating.py).
         surface_data = fh.split_sections(data) or data
@@ -3706,6 +3798,7 @@ class RoomController:
             ("purifier", self.air.get(CONF_PURIFIER), fan_calls),
             ("heater", self.heater_conf.get(CONF_HEATER), None),
             ("heater_plug", self.heater_conf.get(CONF_HEATER_PLUG), switch_calls),
+            ("vent_unit", self.vent_unit_conf.get(CONF_VU_CLIMATE), climate_calls),
             *(
                 item
                 for sf in self.surfaces
@@ -4075,6 +4168,7 @@ class RoomController:
         if rated and snap.heater_power is not None:
             snap.heater_load = min(max(snap.heater_power / float(rated), 0.0), 1.0)
         self._fuel_heater(snap, now)
+        self._vent_unit(snap, now)
         self._floor_heating(snap, now)
 
         # --- Air quality ------------------------------------------------------
@@ -4157,6 +4251,26 @@ class RoomController:
         )
         if self.reminder.update(needed, snap.quiet_hours, now):
             self.hub.send_reminder(self)
+
+    def _vent_unit(self, snap: RoomSnapshot, now: datetime) -> None:
+        """Heat the central ventilation unit's supply air brings in."""
+        conf = self.vent_unit_conf
+        if not conf.get(CONF_VU_AIRFLOW):
+            return
+        hass = self.hub.hass
+        running: bool | None = None
+        st = hass.states.get(conf.get(CONF_VU_RUNNING) or "")
+        if st is not None and st.state not in ("unavailable", "unknown"):
+            running = st.state == STATE_ON
+        if running is None and (cid := conf.get(CONF_VU_CLIMATE)):
+            st = hass.states.get(cid)
+            if st is not None and st.state == STATE_OFF:
+                running = False
+        snap.vent_unit_running = running
+        snap.vent_unit_airflow = _float(hass, conf.get(CONF_VU_AIRFLOW), now)
+        snap.vent_unit_supply = _float(hass, conf.get(CONF_VU_SUPPLY_TEMP), now)
+        power = vu.heat(snap.vent_unit_airflow, snap.vent_unit_supply, snap.temperature, running)
+        snap.vent_unit_power = None if power is None else round(power, 1)
 
     def _fuel_heater(self, snap: RoomSnapshot, now: datetime) -> None:
         """Heat of a fuel heater from its fuel rate (or its rating while it burns)."""
@@ -5002,6 +5116,11 @@ class RoomController:
                 pur.reason,
             )
 
+        if (control := self.controls.get("vent_unit")) is not None and (
+            vent_track := self.air_track("ventilation", now)
+        ) is not None:
+            plan["vent_unit"] = self._plan_vent_unit(control, vent_track)
+
         if (m := self.measurement_cmd) is not None:
             # Heat-loss measurement: only the heater, held at the target.
             if "split" in plan:
@@ -5011,6 +5130,26 @@ class RoomController:
             if (control := self.controls.get("heater")) is not None:
                 plan.update(self._plan_heater(control, demand, master_off, window, force=m))
         self.plan = plan
+
+    def _plan_vent_unit(
+        self, control: DeviceControl, track: asch.TrackState
+    ) -> tuple[Desired, str]:
+        """The ventilation unit's zone: preset from the plan's ventilation block."""
+        state = self.hub.hass.states.get(control.entity_id)
+        attrs = state.attributes if state is not None else {}
+        cmd = vu.plan_zone(
+            block_preset=(track.block or {}).get("preset"),
+            in_block=track.block is not None,
+            plan_name=track.plan,
+            idle=self.vent_unit_conf.get(CONF_VU_IDLE) or vu.IDLE_OFF,
+            current=state.state if state is not None else None,
+            hvac_modes=attrs.get("hvac_modes") or (),
+            preset_modes=attrs.get("preset_modes") or (),
+        )
+        reason = cmd.reason
+        if track.block is not None and track.until:
+            reason = reason.replace(": block", f": block until {track.until}", 1)
+        return {"state": cmd.state, "preset_mode": cmd.preset}, reason
 
     def _purifier_inputs(self, state: Any, humidifying: bool) -> actuation.PurifierInputs:
         snap = self.snapshot
@@ -5678,6 +5817,7 @@ class RoomController:
                 snap.fuel_heater_power,
                 snap.floor_power,
                 snap.pipe_power,
+                snap.vent_unit_power,
             )
             if p is not None
         ]

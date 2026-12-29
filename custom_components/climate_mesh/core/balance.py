@@ -7,7 +7,8 @@ Sources:
 * splits: heat given to the rooms and the electricity they draw for it
   (heat while cooling is listed apart, it is taken out of the house);
 * electric heaters: their power is their heat;
-* fuel heaters (diesel): heat from their fuel use.
+* fuel heaters (diesel): heat from their fuel use;
+* a central ventilation unit: heat (or cooling) of its supply air.
 
 The loss is the sum of the rooms' heat loss to outside at the current
 outdoor temperature: from the learned room model where there is one, else
@@ -39,6 +40,8 @@ TOTALS = (
     "electric",
     "heaters",
     "fuel",
+    "vent_heat",
+    "vent_cool",
     "loss",
 )
 
@@ -51,6 +54,7 @@ class RoomHeat:
     heat_pump_electric: float | None = None  # W
     heater: float | None = None  # W
     fuel: float | None = None  # W, fuel heater
+    ventilation: float | None = None  # W, supply air of a ventilation unit (±)
     loss: float | None = None  # W to outside now
     loss_source: str | None = None  # "learned" or "calculated"
 
@@ -115,6 +119,8 @@ def balance(
         "electric": _sum(r.heat_pump_electric for r in rooms),
         "heaters": _sum(r.heater for r in rooms),
         "fuel": _sum(r.fuel for r in rooms),
+        "vent_heat": _sum(max(r.ventilation, 0.0) for r in rooms if r.ventilation is not None),
+        "vent_cool": _sum(min(r.ventilation, 0.0) for r in rooms if r.ventilation is not None),
         "loss": _sum(r.loss for r in rooms),
     }
     covered = 0.0
@@ -125,16 +131,32 @@ def balance(
     heat, cooling = totals["heat"], totals["cooling"]
     electric, heaters, loss = totals["electric"], totals["heaters"], totals["loss"]
     fuel = totals["fuel"]
-    supply = _sum([district, heat, heaters, fuel])
-    now_supply = _sum([current["district"], current["heat"], current["heaters"], current["fuel"]])
+    vent_heat, vent_cool = totals["vent_heat"], totals["vent_cool"]
+    supply = _sum([district, heat, heaters, fuel, vent_heat])
+    now_supply = _sum(
+        [
+            current["district"],
+            current["heat"],
+            current["heaters"],
+            current["fuel"],
+            current["vent_heat"],
+        ]
+    )
     now_net = (
         None
         if now_supply is None or current["loss"] is None
-        else now_supply + (current["cooling"] or 0.0) - current["loss"]
+        else now_supply
+        + (current["cooling"] or 0.0)
+        + (current["vent_cool"] or 0.0)
+        - current["loss"]
     )
     missing = [r.room_id for r in rooms if r.loss is None]
     learned = [r.room_id for r in rooms if r.loss is not None and r.loss_source == "learned"]
-    net = None if supply is None or loss is None else supply + (cooling or 0.0) - loss
+    net = (
+        None
+        if supply is None or loss is None
+        else supply + (cooling or 0.0) + (vent_cool or 0.0) - loss
+    )
 
     if net is None:
         reason = "No heat loss calculated yet" if loss is None else "No heat source measured"
@@ -173,6 +195,11 @@ def balance(
         },
         "heater": {"power": _r(heaters)},
         "fuel": {"power": _r(fuel)},
+        "ventilation": {
+            "heat": _r(vent_heat),
+            "cooling": _r(vent_cool),
+            "power": _r(_sum([vent_heat, vent_cool])),
+        },
         "supply": _r(supply),
         "loss": _r(loss),
         "balance": _r(net),

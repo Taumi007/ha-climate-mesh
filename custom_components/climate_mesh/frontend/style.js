@@ -829,6 +829,7 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
 .src-radiator { background: var(--cm-heat); }
 .src-heater { background: var(--cm-bad); }
 .src-fuel_heater { background: var(--cm-warn); }
+.src-ventilation_unit { background: var(--cm-cool); }
 .fan-timer { align-items: center; margin-top: 8px; }
 .fan-timer .chip { min-height: 44px; }
 .swatch { flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--cm-div); }

@@ -68,6 +68,8 @@ def derive(options: Mapping[str, Any], rooms: Iterable[Mapping[str, Any]]) -> li
             found.add("fuel_heaters")
         if (room.get("air") or {}).get("ventilation"):
             found.add("fans")
+        if (room.get("ventilation_unit") or {}).get("climate"):
+            found.add("fans")
         if (room.get("air") or {}).get("radon_fan"):
             found.add("radon")
         if (room.get("sensors") or {}).get("radon"):
