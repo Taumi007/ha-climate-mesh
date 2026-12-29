@@ -172,6 +172,13 @@ CONF_RAD_POSITION: Final = "position_entity"
 CONF_RAD_MANUAL_MODE: Final = "manual_mode_entity"
 CONF_RAD_KP: Final = "position_kp"  # valve share per K
 CONF_RAD_TI: Final = "position_ti"  # h
+# What a positioned valve does while the circuit's pump is off: nothing flows,
+# so by default it keeps its position (no write, the PI frozen).
+CONF_RAD_PUMP_OFF: Final = "pump_off"
+PUMP_OFF_HOLD: Final = "hold"
+PUMP_OFF_CLOSE: Final = "close"
+PUMP_OFF_OPEN: Final = "open"
+PUMP_OFF_CHOICES: Final = [PUMP_OFF_HOLD, PUMP_OFF_CLOSE, PUMP_OFF_OPEN]
 # Does the thermostat regulate on a wireless room thermostat (tado Smart
 # Thermostat, a wall unit)? Then its own reading is not the valve's and the
 # offset is not moved into the valve. auto: found from the room's devices.

@@ -44,3 +44,32 @@ def test_nearly_closed_is_closed():
     assert _plan(state, 0.0, 22.0, loss=0.0).position == 0
     assert vc.feed_forward(None, 1000.0) == 0.0
     assert vc.feed_forward(3000.0, 1000.0) == 1.0
+
+
+def test_pump_off_holds_or_opens_without_learning():
+    state = vc.new_state()
+    assert _plan(state, 0.0, 20.0).position == 75
+    i_before = state["pid"].get("i", 0.0)
+    held = _plan(state, 600.0, 19.0, hold="circulation pump off")
+    assert held.position is None
+    assert held.reason == "holds the valve at 75 %: circulation pump off"
+    assert state["pid"].get("i", 0.0) == i_before
+    opened = _plan(state, 1200.0, 19.0, open_fully="circulation pump off")
+    assert opened.position == 100 and opened.reason == "open: circulation pump off"
+    # A blocked reason (window) still closes, even with the pump off
+    assert _plan(state, 1800.0, 19.0, blocked="window open", hold="x").position == 0
+
+
+def test_lasting_integral_moves_into_a_learned_feed_forward():
+    # A room that stays warm with the valve mostly shut: the loss estimate is
+    # too high, so the feed-forward scale shrinks and the integral unwinds.
+    state = vc.new_state()
+    assert _plan(state, 0.0, 21.2, loss=1600.0).position == 90
+    t = 0.0
+    for _ in range(int(12 * 3600 / 300)):
+        t += 300.0
+        p = _plan(state, t, 21.2, loss=1600.0)
+    assert state["ff_scale"] < 0.5
+    assert abs(state["pid"]["i"]) < 0.3
+    assert "learned ×" in p.reason
+    assert p.position <= 5

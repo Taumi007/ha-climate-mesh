@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0-beta.27
+
+- **Ventil bei stehender Pumpe einstellbar:** Neue Einstellung beim Heizkörper mit direkt gestelltem Ventil. „Stellung halten“ (Standard) schickt nichts, solange die Umwälzpumpe steht, und friert den Regler ein. „Schließen“ macht wie bisher zu. „Ganz öffnen“ öffnet, damit beim Anlaufen sofort Wasser fließt. Offenes Fenster, Kühlen und Hauptthermostat aus schließen weiterhin.
+- **Grundöffnung lernt mit:** Liegt der geschätzte Wärmeverlust eines Raums daneben (Wärme von Nachbarräumen, größerer Heizkörper als angegeben), wandert ein dauerhafter Integralanteil über einige Stunden in einen gelernten Faktor der Grundöffnung. Das Ventil steht dann schneller richtig, auch nach einem Sollwertwechsel. Der Faktor steht in der Begründung („learned ×0.45“).
+
 ## 0.8.0-beta.26
 
 - **Ventil direkt stellen (z. B. Shelly BLU TRV über Zigbee2MQTT):** Beim Heizkörper lassen sich „Ventilstellung (setzen)“ und „Handbetrieb des Ventils“ eintragen. Im aktiven Modus regelt ClimateMesh das Ventil dann mit eigenem PI-Regler nach dem Raumsensor: Grundöffnung aus dem Wärmeverlust plus PI-Anteil, zu bei offenem Fenster, Kühlen, Hauptthermostat aus oder stehender Pumpe, 2 K tiefer als Reserve, während der Split heizt. Änderungen unter 5 % werden erst nach 30 Minuten geschickt, um die Batterie zu schonen. Anteil je K und Nachstellzeit sind einstellbar.

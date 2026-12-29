@@ -22,11 +22,16 @@ DEFAULT_TI_H = 1.0  # integral time, hours (a radiator answers within the hour)
 STEP = 5  # % a new position must differ to be sent at once
 SETTLE_S = 1800.0  # a smaller change is sent after this long
 MIN_OPEN = 3  # % below this the valve is closed: nothing flows anyway
+# The loss estimate is often off for a room (heat from neighbours, a radiator
+# bigger than rated). A lasting integral is moved into a learned scale of the
+# feed-forward over this time, so the right basic opening stays learned.
+FF_LEARN_S = 6 * 3600.0
+FF_SCALE_MIN, FF_SCALE_MAX = 0.1, 1.5
 
 
 @dataclass(slots=True, frozen=True)
 class ValvePlan:
-    position: int  # % to command
+    position: int | None  # % to command; None: send nothing
     reason: str
 
 
@@ -69,18 +74,34 @@ def plan(
     kp: float = DEFAULT_KP,
     ti_h: float = DEFAULT_TI_H,
     learn: bool = True,
+    hold: str | None = None,
+    open_fully: str | None = None,
 ) -> ValvePlan:
     """Valve position for this cycle.
 
     ``blocked``: a reason to close (window open, cooling, master off …).
+    ``hold``: a reason to keep the last position and send nothing (pump off).
+    ``open_fully``: a reason to open fully (pump off, set to open).
     ``learn``: only a valve that is really commanded lets the integral grow.
     """
+    if blocked is None and (hold is not None or open_fully is not None):
+        # Nothing flows: the controller learns nothing, its integral stays.
+        hpid.hold(state, now=now, temperature=temperature)
+        if open_fully is not None:
+            pos, _ = _sparing(state, now, 100)
+            return ValvePlan(pos, f"open: {open_fully}")
+        last = state.get("sent")
+        kept = "" if last is None else f" at {last} %"
+        return ValvePlan(None, f"holds the valve{kept}: {hold}")
     if blocked is not None or temperature is None:
         hpid.hold(state, now=now, temperature=temperature)
         pos, _ = _sparing(state, now, 0)
         return ValvePlan(pos, f"closed: {blocked or 'room temperature unknown'}")
-    ff = feed_forward(loss, full)
+    raw = feed_forward(loss, full)
+    scale = float(state.get("ff_scale", 1.0))
+    ff = hpid.clamp(raw * scale)
     gains = hpid.Gains(kp, ti_h * 3600.0, 0.0)
+    last_t = state["pid"].get("t")
     pid = hpid.pid_step(
         state,
         now=now,
@@ -91,13 +112,24 @@ def plan(
         low=-1.0,
         bias=ff,
     )
+    dt = 0.0 if last_t is None else now - last_t
+    if learn and raw > 0.05 and 0 < dt <= hpid.MAX_GAP:
+        # Shift part of the integral into the scale; the sum stays the same.
+        i = float(state["pid"].get("i", 0.0))
+        moved = i * min(dt / FF_LEARN_S, 1.0)
+        new = min(max(scale + moved / raw, FF_SCALE_MIN), FF_SCALE_MAX)
+        moved = (new - scale) * raw
+        state["ff_scale"] = new
+        state["pid"]["i"] = i - moved
     share = hpid.clamp(pid + ff)
     wanted = round(share * 100)
     if wanted < MIN_OPEN:
         wanted = 0
     pos, note = _sparing(state, now, wanted)
+    scale = float(state.get("ff_scale", 1.0))
+    learned = f", learned ×{scale:.2f}" if abs(scale - 1.0) >= 0.01 else ""
     reason = (
-        f"valve {wanted} % (loss {ff:.0%} + PI {pid:+.0%}), "
+        f"valve {wanted} % (loss {ff:.0%}{learned} + PI {pid:+.0%}), "
         f"{setpoint - temperature:+.1f} K to {setpoint:g} °C{note}"
     )
     return ValvePlan(pos, reason)

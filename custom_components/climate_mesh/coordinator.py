@@ -177,6 +177,7 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_POSITION,
+    CONF_RAD_PUMP_OFF,
     CONF_RAD_TI,
     CONF_RAD_VALVE,
     CONF_RAD_WIRELESS,
@@ -243,6 +244,9 @@ from .const import (
     MANUAL_VALVE,
     MIN_CYCLE_SECONDS,
     OUTSIDE,
+    PUMP_OFF_CLOSE,
+    PUMP_OFF_HOLD,
+    PUMP_OFF_OPEN,
     REPORT_HOUR,
     SECTION_AIR,
     SECTION_BUFFER,
@@ -5383,10 +5387,12 @@ class RoomController:
             if window
             else "cooling"
             if demand is Demand.COOL
-            else "circulation pump off"
-            if water.pump_on is False
             else None
         )
+        pump_off = "circulation pump off" if water.pump_on is False and blocked is None else None
+        pump_action = conf.get(CONF_RAD_PUMP_OFF) or PUMP_OFF_HOLD
+        if pump_off and pump_action == PUMP_OFF_CLOSE:
+            blocked, pump_off = pump_off, None
         full = None
         if (
             self.radiator is not None
@@ -5409,14 +5415,16 @@ class RoomController:
             kp=float(conf.get(CONF_RAD_KP) or vctl.DEFAULT_KP),
             ti_h=float(conf.get(CONF_RAD_TI) or vctl.DEFAULT_TI_H),
             learn=self.control_mode == CONTROL_ACTIVE,
+            hold=pump_off if pump_action == PUMP_OFF_HOLD else None,
+            open_fully=pump_off if pump_action == PUMP_OFF_OPEN else None,
         )
         reason = result.reason
-        if backup and blocked is None:
+        if backup and blocked is None and pump_off is None:
             off = actuation.BACKUP_OFFSET
             reason = f"backup {off:.0f} K below setpoint while the split heats: {reason}"
-        plan: dict[str, tuple[Desired, str]] = {
-            "radiator_position": ({"state": result.position}, reason)
-        }
+        # No position (pump off, hold): nothing is asked of the valve.
+        desired: Desired = {} if result.position is None else {"state": result.position}
+        plan: dict[str, tuple[Desired, str]] = {"radiator_position": (desired, reason)}
         if "radiator_manual" in self.controls:
             plan["radiator_manual"] = (
                 {"state": STATE_ON},

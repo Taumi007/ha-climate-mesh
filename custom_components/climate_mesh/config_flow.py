@@ -162,6 +162,7 @@ from .const import (
     CONF_RAD_NOMINAL_POWER,
     CONF_RAD_OFFSET,
     CONF_RAD_POSITION,
+    CONF_RAD_PUMP_OFF,
     CONF_RAD_TI,
     CONF_RAD_TYPE,
     CONF_RAD_VALVE,
@@ -223,6 +224,8 @@ from .const import (
     MAX_MORE_RADIATORS,
     NAME,
     OUTSIDE,
+    PUMP_OFF_CHOICES,
+    PUMP_OFF_HOLD,
     RADIATOR_TYPES,
     REPORT_CHOICES,
     SECTION_AIR,
@@ -814,6 +817,9 @@ def room_schema(current: Mapping[str, Any], *, include_name: bool) -> vol.Schema
                         min=0.05, max=3, step=0.05, mode=selector.NumberSelectorMode.BOX
                     )
                 ),
+                vol.Optional(
+                    CONF_RAD_PUMP_OFF, default=rad.get(CONF_RAD_PUMP_OFF, PUMP_OFF_HOLD)
+                ): _choice(PUMP_OFF_CHOICES, CONF_RAD_PUMP_OFF),
                 _opt(CONF_RAD_TI, rad): selector.NumberSelector(
                     selector.NumberSelectorConfig(
                         min=0.1,
