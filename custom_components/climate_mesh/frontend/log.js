@@ -8,7 +8,7 @@ const MODES = ["active", "shadow", "user"];
 // House-wide areas the heating pages show their part of the log for.
 export const HEATING_AREAS = ["heating_curve", "comfort_shift", "split_assist", "base_setpoints", "summer", "sun_coast", "buffer_pv", "heating_controller"];
 const AREA_ICON = {
-  split: "air-conditioner", radiator: "radiator", heater: "radiator-disabled", air: "air-purifier", ventilation: "fan",
+  split: "air-conditioner", radiator: "radiator", heater: "radiator-disabled", air: "air-purifier", ventilation: "fan", air_balance: "scale-balance",
   shading: "blinds", floor_heating: "border-bottom-variant", ceiling_heating: "border-top-variant", heating_curve: "chart-bell-curve", comfort_shift: "thermometer-chevron-down",
   split_assist: "handshake-outline", base_setpoints: "thermostat", summer: "white-balance-sunny", sun_coast: "weather-sunny-alert",
   buffer_pv: "solar-power", measurement: "chart-bell-curve-cumulative", report: "file-chart-outline", heating_controller: "thermostat-box",

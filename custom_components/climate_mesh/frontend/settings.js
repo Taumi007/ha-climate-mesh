@@ -4,6 +4,7 @@
 // same voluptuous schemas as the config flow) and labels from the
 // integration's translations, so the two never drift apart. Saving writes the
 // config entry; ClimateMesh then reloads, which the view waits for.
+import { AirflowPage } from "./airflow.js";
 import { HistoryChart } from "./chart.js";
 import { HeatLoadView } from "./heat-load.js";
 import { openRadiatorAssistant } from "./radiator-assistant.js";
@@ -18,6 +19,7 @@ const CATS = [
   { key: "systems", icon: "transmission-tower" },
   { key: "rooms", icon: "floor-plan" },
   { key: "heat_load", icon: "home-thermometer-outline", desktop: true },
+  { key: "air", icon: "weather-windy" },
   { key: "presence", icon: "home-account", section: "presence" },
   { key: "notify", icon: "bell-outline", section: "notifications" },
 ];
@@ -154,6 +156,7 @@ export class SettingsView {
     this.root = null;
     this.hl = new HeatLoadView(this);
     this.charts = new HistoryChart(this);
+    this.air = new AirflowPage(this);
   }
 
   // Presets and schedules apply at once and follow the live states.
@@ -307,6 +310,11 @@ export class SettingsView {
     if (this.cat === "heat_load" || this.planPage) {
       this.draft = null;
       this.hl.startDraft();
+      return;
+    }
+    if (this.cat === "air") {
+      this.draft = null;
+      this.air.startDraft();
       return;
     }
     if (!this.roomCat) {
@@ -488,6 +496,7 @@ export class SettingsView {
     else if (this.cat === "rooms" && this.sel?.kind === "conn") page = this.connPage();
     else if (this.cat === "rooms") page = [h("p", { class: "empty" }, this.t.st_pick_room)];
     else if (this.cat === "systems") page = this.sysPage();
+    else if (this.cat === "air") page = this.air.page();
     else if (this.cat === "heat_load") {
       page = this.compact ? [h("p", { class: "empty" }, this.t.hl_desktop_only)] : this.hl.page();
     }
@@ -1937,6 +1946,7 @@ export class SettingsView {
     const t = this.t;
     const hass = this.hass;
     this.error = null;
+    if (this.cat === "air") return this.air.save();
     try {
       if (this.radDraft) {
         this.busy = t.st_saving;

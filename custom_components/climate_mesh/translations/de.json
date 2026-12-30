@@ -1311,6 +1311,9 @@
       },
       "return_limit": {
         "name": "Rücklaufbegrenzung aktiv (Tag)"
+      },
+      "air_balance": {
+        "name": "Luftbilanz"
       }
     },
     "select": {

@@ -453,6 +453,25 @@ HUB_SENSORS: tuple[HubSensorDescription, ...] = (
         attrs_fn=lambda s: s.balance or {},
     ),
     HubSensorDescription(
+        key="air_balance",
+        icon="mdi:weather-windy",
+        native_unit_of_measurement="m³/h",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda s: s.air["net"] if s.air else None,
+        attrs_fn=lambda s: (
+            {k: s.air[k] for k in ("moved", "unknown", "leakage", "relative", "balance", "targets")}
+            | {
+                "pressures": {
+                    rid: r["measured"] if r["measured"] is not None else r["pressure"]
+                    for rid, r in s.air["rooms"].items()
+                }
+            }
+            if s.air
+            else {}
+        ),
+    ),
+    HubSensorDescription(
         key="heating_curve",
         icon="mdi:chart-bell-curve-cumulative",
         suggested_display_precision=1,

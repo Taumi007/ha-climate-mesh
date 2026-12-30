@@ -5,7 +5,9 @@
 // opens the editor in the sheet.
 import { h, icon } from "./util.js";
 
-const TRACKS = ["ventilation", "humidity", "purifier"];
+const TRACKS = ["ventilation", "humidity", "purifier", "pressure"];
+// Pressure targets in Pa (core/air_schedule.py MAX_PRESSURE = 30).
+const PA_TARGETS = [-30, -20, -15, -10, -8, -5, -3, -2, -1, 1, 2, 3, 5, 8, 10, 15, 20, 30];
 const PALETTE = ["#00acc1", "#ab47bc", "#8d6e63", "#fdd835", "#26a69a", "#ec407a"];
 const COLOURS = {
   comfort: "var(--state-climate-heat-color, #ff8100)",
@@ -34,6 +36,11 @@ export function humidityColour(target) {
 export function blockColour(track, b) {
   if (track === "humidity") return humidityColour(b.target);
   if (track === "ventilation") return VENT[b.direction ?? "both"];
+  // Under pressure blue-violet, over pressure orange; stronger when larger.
+  if (track === "pressure") {
+    const x = Math.min(1, Math.abs(Number(b.target) || 0) / 20);
+    return Number(b.target) < 0 ? `hsl(250, 55%, ${Math.round(80 - x * 25)}%)` : `hsl(28, 80%, ${Math.round(78 - x * 23)}%)`;
+  }
   return PURIFIER;
 }
 
@@ -314,6 +321,12 @@ export class SchedulesView {
       (v) => t.sch_tri[v || "keep"]);
 
     const blockFields = (track, b) => {
+      if (track === "pressure") {
+        return [
+          field(t.sch_pa_target, choose(b.target ?? -5, PA_TARGETS, (v) => { b.target = Number(v); }, (v) => `${v > 0 ? "+" : ""}${v} Pa`)),
+          field(t.sch_pa_ref, choose(b.ref ?? "house", ["house", "outside"], (v) => { b.ref = v; }, (v) => t.sch_ref[v])),
+        ];
+      }
       if (track === "humidity") {
         return [field(t.sch_target, choose(b.target ?? 50, TARGETS, (v) => { b.target = Number(v); }, (v) => `${v} %`))];
       }
@@ -381,6 +394,7 @@ export class SchedulesView {
       ventilation: { direction: "exhaust", level: 60 },
       humidity: { target: 50 },
       purifier: { mode: "auto" },
+      pressure: { target: -5, ref: "house" },
     };
     const trackSection = (track) => {
       const on = Array.isArray(draft[track]);
@@ -405,7 +419,7 @@ export class SchedulesView {
                 class: "chip act",
                 onclick: () => { draft[track].push({ start: "07:00", end: "08:00", days: [0, 1, 2, 3, 4, 5, 6], ...NEW[track] }); rerender(); },
               }, icon("plus"), t.sch_add_block),
-              track === "humidity" ? null : demandChip(draft, `${track}_demand`, t.sch_demand_outside),
+              track === "humidity" || track === "pressure" ? null : demandChip(draft, `${track}_demand`, t.sch_demand_outside),
               h("div", { class: "hint" }, t.sch_track_hint[track]),
             ]
           : h("div", { class: "hint" }, t.sch_track_unset));

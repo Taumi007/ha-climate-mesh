@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0-beta.30
+
+- **Volumenströme:** Neue Einstellungsseite „Luft & Druck“. Jeder Lüfter bekommt einen Volumenstrom:
+  - **Fest** in m³/h, mit **Anemometer-Rechner** (runder oder eckiger Querschnitt in mm, mehrere Messungen in m/s, Faktor für Gitter). Das Ergebnis lässt sich direkt übernehmen.
+  - **Sensor** in m³/h (z. B. vom Lüftungsgerät); l/s und l/min werden umgerechnet.
+  - **Leistungskurve** (W → m³/h) oder **Stufenkurve** (% → m³/h) aus Kalibrierpunkten, linear dazwischen. Ein Punkt kann mit der aktuellen Leistung oder Stufe aus dem Rechner übernommen werden.
+  - **Nur gemessene Geräte** wie Dunstabzug oder Abluft-Trockner werden einem Raum zugeordnet, mit Richtung und optional eigener Läuft-Erkennung.
+  - **Gehört zum Lüftungsgerät:** Diese Lüfter zählen in der Bilanz, werden aber nicht ausgeglichen.
+- **Druckmodell:** Aus Volumenströmen, Raumvolumen, Luftdichtheit (n50, Standard 3 1/h), Türen, Treppen und offenen Fenstern schätzt ClimateMesh den Druck jedes Raums in Pa.
+  - **Barometer je Raum** (z. B. fest montierte Tablets mit der Companion App) und ein optionales Außenbarometer: Sie werden in ruhigen Phasen gegeneinander genullt (30 Minuten ohne Lüfterwechsel, Fenster zu) und zeigen dann den gemessenen Druck.
+  - **Differenzdrucksensoren** zwischen zwei Räumen oder nach außen.
+  - Mit Barometern lernt ClimateMesh die tatsächliche Undichtheit des Hauses.
+- **Druckausgleich (opt-in):** Saugt ein Gerät mehr ab als nachströmt, schaltet ClimateMesh Zuluft-Lüfter zu, erhöht den Soll-Volumenstrom des Lüftungsgeräts (number-Entität mit Grund-, Min- und Maxwert) und/oder wechselt sein Programm und danach zurück. Er greift ab einer Schwelle (Standard 50 m³/h) und hört bei der halben Schwelle auf. Ohne „Selbst schalten“ wird nur berechnet; Lüfter schalten nur in Räumen im Aktiv-Modus und nie bei offenem Fenster.
+- **Ziel-Druckunterschied im Wochenplan:** Neuer Zeitplan-Bereich „Druck“: ein Zielwert in Pa gegenüber dem Haus oder außen, z. B. −10 Pa in der Küche zu den Kochzeiten. Geregelt wird über die Abluft-Lüfter des Raums (bei Unterdruck) bzw. die Zuluft (bei Überdruck), gemessen am Differenzdrucksensor oder an Barometern, sonst geschätzt. Begrenzt auf ±30 Pa.
+- **Raumplan:** Neue Farbe „Druck“ (Unterdruck blau, Überdruck rot) mit dem Wert je Raum, „≈“ für geschätzt und dem Ziel.
+- **Neuer Sensor „Luftbilanz“** (m³/h) mit Drücken je Raum, Druckausgleich und Zielen als Attributen.
+
 ## 0.8.0-beta.29
 
 - **Zeitplan mit Bedingung:** Ein Zeitplan kann an eine Entität gebunden werden (Binärsensor, Input-Boolean oder HA-Zeitplan), auf Wunsch umgekehrt. Er gilt nur, solange die Bedingung erfüllt ist; so lassen sich z. B. ein Plan für Öffnungstage und einer für Ruhetage im Wechsel nutzen. Wird ein Plan aktiv, gilt sein aktueller Schaltpunkt bzw. Block sofort. Ist die Entität nicht verfügbar, bleibt der letzte bekannte Zustand. Die Karte zeigt „Bedingung aus“, wenn ein Plan gerade nicht gilt.

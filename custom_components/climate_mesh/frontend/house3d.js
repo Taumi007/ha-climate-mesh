@@ -46,6 +46,10 @@ function rgbFor(mode, r) {
     const dev = (r.temp - r.design) / TEMP_SPAN;
     return lerp(MID, dev < 0 ? COLD : HOT, Math.min(1, Math.abs(dev)));
   }
+  if (mode === "pressure" && r.pressure?.pa !== null && r.pressure?.pa !== undefined) {
+    const dev = r.pressure.pa / 10;
+    return lerp(MID, dev < 0 ? COLD : HOT, Math.min(1, Math.abs(dev)));
+  }
   if (mode === "loss" && r.result?.total !== undefined && r.area) {
     return lerp(MID, HOT, Math.min(1, Math.max(0, r.result.total / r.area) / LOSS_SPAN));
   }

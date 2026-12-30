@@ -46,6 +46,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+from .airflow_store import AirflowStore
 from .const import (
     CONF_AREA,
     CONF_AWNINGS,
@@ -293,6 +294,7 @@ from .control import (
 from .core import actuation, air_quality, cop_model, faults, mould, occupancy, psychro
 from .core import advice as adv
 from .core import air_schedule as asch
+from .core import airflow as af
 from .core import assist as ast
 from .core import balance as bal
 from .core import bivalence as biv
@@ -1012,6 +1014,8 @@ class HubSnapshot:
     radiator_model_coverage: float | None = None
     pipes: dict[str, Any] | None = None  # heat of the heating pipes (core/pipes.py)
     heat_flow: dict[str, Any] | None = None  # Sankey of the heat (core/heat_flow.py)
+    # Air volume flows, room pressures, pressure balance (core/airflow.py).
+    air: dict[str, Any] | None = None
     tariffs: Tariffs | None = None
     price_sources: dict[str, str] = field(default_factory=dict)
     # Heat demand of the next 24 h from the weather forecast (core/forecast.py)
@@ -1079,6 +1083,11 @@ class ClimateMeshHub:
         self._condition_unsub: CALLBACK_TYPE | None = None
         self._condition_ids: tuple[str, ...] = ()
         self.heat_load = HeatLoadStore(hass, entry.entry_id)
+        self.airflow = AirflowStore(hass, entry.entry_id)
+        self._unsubs.append(self.airflow.add_listener(self._schedules_changed))
+        self.air_balance: af.BalancePlan | None = None
+        self.pressure_plan: dict[str, dict[str, Any]] = {}
+        self._balance_sent: dict[str, Any] = {}
         self.plan_images = PlanImages(hass, entry.entry_id)
         self._unsubs.append(self.heat_load.add_listener(self.async_evaluate))
         self.measurement = MeasurementStore(hass, entry.entry_id)
@@ -2034,6 +2043,450 @@ class ClimateMeshHub:
             "automatic": auto,
             "limit": hc.SHIFT_LIMIT,
         }
+
+    # --- Air volume flows and pressures (core/airflow.py) --------------------
+
+    def air_devices(self) -> list[dict[str, Any]]:
+        """Every fan with its room, direction and flow settings (or none yet)."""
+        conf = self.airflow.config["devices"]
+        out: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for rid, room in self.rooms.items():
+            for key, direction in ((CONF_VENTILATION, "exhaust"), (CONF_VENT_SUPPLY, "supply")):
+                for entity_id in _flatten([room.air.get(key)]):
+                    if entity_id in seen:
+                        continue
+                    seen.add(entity_id)
+                    out.append(
+                        {
+                            "entity_id": entity_id,
+                            "room": rid,
+                            "direction": direction,
+                            "controlled": True,
+                            "conf": conf.get(entity_id),
+                        }
+                    )
+        for entity_id, dev in conf.items():
+            if entity_id in seen or dev.get("room") not in self.rooms:
+                continue
+            out.append(
+                {
+                    "entity_id": entity_id,
+                    "room": dev["room"],
+                    "direction": dev.get("direction", "exhaust"),
+                    "controlled": False,
+                    "conf": dev,
+                }
+            )
+        return out
+
+    def _device_on(self, entity_id: str, conf: Mapping[str, Any]) -> bool | None:
+        st = self.hass.states.get(conf.get("on_entity") or entity_id)
+        if st is None or st.state in ("unavailable", "unknown"):
+            return None
+        if st.domain in ("sensor", "number", "input_number"):
+            try:
+                return float(st.state) > 0
+            except ValueError:
+                return None
+        return st.state not in (STATE_OFF, "idle", "closed")
+
+    def _flow_m3h(self, entity_id: str | None, now: datetime) -> float | None:
+        """A volume flow sensor in m³/h (l/s, l/min and m³/s converted)."""
+        value = _float(self.hass, entity_id, now)
+        if value is None or entity_id is None:
+            return None
+        st = self.hass.states.get(entity_id)
+        unit = str(st.attributes.get("unit_of_measurement") or "") if st else ""
+        unit = unit.replace(" ", "").lower()
+        factor = {"l/s": 3.6, "l/min": 0.06, "m³/s": 3600.0, "m3/s": 3600.0, "m³/min": 60.0}.get(
+            unit, 1.0
+        )
+        return value * factor
+
+    def _pressure_hpa(self, entity_id: str | None, now: datetime) -> float | None:
+        if not entity_id or (st := self.hass.states.get(entity_id)) is None:
+            return None
+        value = _float(self.hass, entity_id, now)
+        if value is None:
+            return None
+        unit = str(st.attributes.get("unit_of_measurement") or "hPa")
+        return value * {"Pa": 0.01, "kPa": 10.0, "inHg": 33.8639, "psi": 68.9476}.get(unit, 1.0)
+
+    def _air_pass(self, now: datetime) -> None:
+        """Flows of every fan, the air balance and the pressure of every room."""
+        store = self.airflow
+        cfg = store.config
+        hass = self.hass
+        devices = []
+        room_net: dict[str, float] = dict.fromkeys(self.rooms, 0.0)
+        net = 0.0
+        moved = 0.0
+        unknown: list[str] = []
+        surplus = 0.0  # net without the unit and the balancing fans
+        helpers = set((cfg.get("balance") or {}).get("fans") or [])
+        for dev in self.air_devices():
+            entity_id, conf = dev["entity_id"], dev["conf"] or {}
+            st = hass.states.get(entity_id)
+            on = self._device_on(entity_id, conf)
+            flow, how = (None, "no flow set") if not dev["conf"] else (None, "")
+            if dev["conf"]:
+                level = st.attributes.get("percentage") if st is not None else None
+                flow, how = af.device_flow(
+                    conf,
+                    on=on,
+                    sensor=self._flow_m3h(conf.get("sensor"), now),
+                    power=_power_w(hass, conf.get("power"), now),
+                    level=float(level) if level is not None else None,
+                )
+            sign = 1.0 if dev["direction"] == "supply" else -1.0
+            if flow is None:
+                if on:
+                    unknown.append(entity_id)
+            else:
+                room_net[dev["room"]] += sign * flow
+                net += sign * flow
+                moved += flow
+                if not conf.get("unit") and entity_id not in helpers:
+                    surplus += sign * flow
+            devices.append(
+                {
+                    "entity_id": entity_id,
+                    "name": conf.get("name") or (st.name if st is not None else entity_id),
+                    "room": dev["room"],
+                    "direction": dev["direction"],
+                    "controlled": dev["controlled"],
+                    "on": on,
+                    "flow": None if flow is None else round(flow),
+                    "how": how,
+                }
+            )
+        if not devices and not cfg["rooms"] and not cfg["diffs"]:
+            self.snapshot.air = None
+            self.air_balance = None
+            self.pressure_plan = {}
+            return
+
+        # Leakage network: envelope by volume, doors, stairs and open windows.
+        n50 = float(cfg["house"].get("n50") or af.DEFAULT_N50)
+        volumes = {}
+        for rid, room in self.rooms.items():
+            calc = room.snapshot.heat_loss_now or room.snapshot.heat_loss_design or {}
+            volumes[rid] = float(calc.get("volume") or af.DEFAULT_VOLUME)
+        estimate = sum(af.envelope_k(n50, v) for v in volumes.values())
+        scale = store.learned_k / estimate if store.learned_k and estimate else 1.0
+        links = [
+            af.Link(rid, "outside", af.envelope_k(n50, v) * scale, af.N_ENVELOPE)
+            for rid, v in volumes.items()
+        ]
+        for rid, room in self.rooms.items():
+            if room.snapshot.window_open or room.snapshot.exterior_door_open:
+                links.append(af.Link(rid, "outside", af.opening_k(af.AREA_WINDOW_OPEN), 0.5))
+        for edge in self.graph.edges if self.graph else ():
+            if edge.kind is EdgeKind.DOOR:
+                area = af.AREA_DOOR_OPEN if edge.open else af.AREA_DOOR_GAP
+            elif edge.kind is EdgeKind.STAIRS:
+                area = af.AREA_STAIRS if edge.open else af.AREA_DOOR_GAP
+            else:
+                area = af.AREA_PASSAGE if edge.open else af.AREA_DOOR_GAP
+            links.append(af.Link(edge.a, edge.b, af.opening_k(area), af.N_OPENING))
+        pressures = af.solve(list(self.rooms), room_net, links)
+
+        # Measured: barometers (zeroed while calm) and differential sensors.
+        ts = now.timestamp()
+        outdoor = self._pressure_hpa(cfg["house"].get("outdoor_pressure"), now)
+        baro = {
+            rid: self._pressure_hpa(r.get("barometer"), now)
+            for rid, r in cfg["rooms"].items()
+            if rid in self.rooms
+        }
+        diffs = {d["sensor"]: _float(hass, d["sensor"], now) for d in cfg["diffs"]}
+        windows = any(
+            r.snapshot.window_open or r.snapshot.exterior_door_open for r in self.rooms.values()
+        )
+        calm = moved < af.CALM_FLOW and not unknown and not windows
+        keyed = {cfg["rooms"][rid]["barometer"]: v for rid, v in baro.items()}
+        if af.zero(store.zeroing, ts, calm, keyed, outdoor, diffs):
+            store.save_state()
+        by_sensor = af.measured(store.zeroing, keyed, outdoor)
+        measured: dict[str, float] = {}
+        for rid, r in cfg["rooms"].items():
+            if r.get("barometer") in by_sensor:
+                measured[rid] = by_sensor[r["barometer"]]
+        diff_out = []
+        for d in cfg["diffs"]:
+            value = diffs.get(d["sensor"])
+            if value is None:
+                continue
+            value -= store.zeroing.offsets.get(d["sensor"], 0.0)
+            diff_out.append({**d, "pa": round(value, 1)})
+            if d["other"] == "outside":
+                measured.setdefault(d["room"], value)
+        relative = outdoor is None and not any(d["other"] == "outside" for d in cfg["diffs"])
+        if not relative and measured:
+            mean = sum(measured.values()) / len(measured)
+            learned = af.learn_leakage(store.learned_k, estimate, net, mean)
+            if learned != store.learned_k:
+                store.learned_k = learned
+                store.save_state()
+
+        self.pressure_plan = self._pressure_targets(
+            now, devices, room_net, links, volumes, measured, diff_out, relative
+        )
+
+        # Pressure balance.
+        bal_conf = cfg.get("balance") or {}
+        plan = None
+        if bal_conf.get("enabled"):
+            flows = {d["entity_id"]: d for d in devices}
+            help_list = []
+            for entity_id in bal_conf.get("fans") or []:
+                dconf = cfg["devices"].get(entity_id) or {}
+                flow = dconf.get("flow")
+                if flow is None and dconf.get("points"):
+                    flow = max(p[1] for p in dconf["points"])
+                if flow is None and (d := flows.get(entity_id)) is not None:
+                    flow = d["flow"]
+                if flow:
+                    help_list.append((entity_id, float(flow)))
+            plan = af.plan_balance(
+                net=None if unknown else surplus,
+                helpers=help_list,
+                threshold=float(bal_conf.get("threshold") or 50),
+                was_active=store.balancing,
+                unit_base=bal_conf.get("unit_base"),
+                unit_min=bal_conf.get("unit_min"),
+                unit_max=bal_conf.get("unit_max"),
+                preset=bal_conf.get("preset"),
+            )
+            if unknown and not plan.active:
+                plan = af.BalancePlan(
+                    False,
+                    0.0,
+                    (),
+                    bal_conf.get("unit_base"),
+                    None,
+                    f"flow unknown: {', '.join(unknown)}",
+                )
+            if plan.active != store.balancing:
+                store.balancing = plan.active
+                store.save_state()
+                self.log_decision(
+                    area="air_balance",
+                    action="on" if plan.active else "off",
+                    reason=plan.reason,
+                    mode="active" if bal_conf.get("active") else "shadow",
+                )
+            if bal_conf.get("active"):
+                self._apply_balance(plan, bal_conf)
+        self.air_balance = plan
+
+        self.snapshot.air = {
+            "net": round(net),
+            "moved": round(moved),
+            "unknown": unknown,
+            "calm": calm,
+            "n50": n50,
+            "leakage": round(estimate * scale, 1),
+            "leakage_learned": store.learned_k is not None,
+            "relative": relative,
+            "devices": devices,
+            "rooms": {
+                rid: {
+                    "net": round(room_net[rid]),
+                    "pressure": round(pressures.get(rid, 0.0), 1),
+                    "measured": None if rid not in measured else round(measured[rid], 1),
+                }
+                for rid in self.rooms
+            },
+            "links": af.link_flows(pressures, links),
+            "targets": self.pressure_plan,
+            "diffs": diff_out,
+            "balance": None
+            if plan is None
+            else {
+                "active": plan.active,
+                "deficit": round(plan.deficit),
+                "fans": list(plan.fans),
+                "unit_setpoint": None if plan.unit_setpoint is None else round(plan.unit_setpoint),
+                "preset": plan.preset,
+                "reason": plan.reason,
+                "control": bool(bal_conf.get("active")),
+            },
+        }
+
+    def _pressure_targets(
+        self,
+        now: datetime,
+        devices: list[dict[str, Any]],
+        room_net: dict[str, float],
+        links: list[af.Link],
+        volumes: dict[str, float],
+        measured: dict[str, float],
+        diffs: list[dict[str, Any]],
+        relative: bool,
+    ) -> dict[str, dict[str, Any]]:
+        """Fans a room's weekly pressure target needs (a "pressure" block)."""
+        cfg = self.airflow.config["devices"]
+        out: dict[str, dict[str, Any]] = {}
+        for rid, room in self.rooms.items():
+            track = room.air_track("pressure", now)
+            block = track.block if track is not None else None
+            if not block:
+                continue
+            target, ref = float(block["target"]), block.get("ref", "house")
+            direction = "exhaust" if target < 0 else "supply"
+            sign = -1.0 if direction == "exhaust" else 1.0
+            fans = []
+            current = 0.0
+            for d in devices:
+                if d["room"] != rid or not d["controlled"] or d["direction"] != direction:
+                    continue
+                conf = cfg.get(d["entity_id"]) or {}
+                cap = conf.get("flow")
+                if cap is None and conf.get("points"):
+                    cap = max(p[1] for p in conf["points"])
+                if cap:
+                    fans.append((d["entity_id"], float(cap)))
+                    current += d["flow"] or 0.0
+            base = room_net[rid] - sign * current
+
+            def dp(
+                extra: float, rid: str = rid, base: float = base, sign: float = sign, ref: str = ref
+            ) -> float:
+                nets = dict(room_net)
+                nets[rid] = base + sign * extra
+                p = af.solve(list(self.rooms), nets, links)
+                if ref == "outside":
+                    return p[rid]
+                others = [(p[r], volumes[r]) for r in self.rooms if r != rid]
+                weight = sum(v for _, v in others)
+                return p[rid] - (sum(x * v for x, v in others) / weight if weight else 0.0)
+
+            model_now = dp(current)
+            meas = None
+            for d in diffs:
+                other_ok = d["other"] == "outside" if ref == "outside" else d["other"] != "outside"
+                if d["room"] == rid and other_ok:
+                    meas = d["pa"]
+                elif d["other"] == rid and ref == "house" and d["room"] != "outside":
+                    meas = -d["pa"]
+            if meas is None and rid in measured:
+                if ref == "outside" and not relative:
+                    meas = measured[rid]
+                elif ref == "house":
+                    rest = [v for r, v in measured.items() if r != rid]
+                    if rest:
+                        meas = measured[rid] - sum(rest) / len(rest)
+            error = (meas - model_now) if meas is not None else 0.0
+            capacity = sum(c for _, c in fans)
+
+            def short(
+                extra: float, error: float = error, target: float = target
+            ) -> bool:  # target not reached yet
+                value = dp(extra) + error
+                return value > target if target < 0 else value < target
+
+            if not fans:
+                need, reason = 0.0, "no fan with a flow for this direction"
+            elif short(capacity):
+                need, reason = capacity, "target out of reach with all fans"
+            else:
+                lo, hi = 0.0, capacity
+                for _ in range(20):
+                    mid = (lo + hi) / 2
+                    lo, hi = (mid, hi) if short(mid) else (lo, mid)
+                need = hi if short(0.0) else 0.0
+                reason = ""
+            chosen: list[str] = []
+            got = 0.0
+            for entity_id, cap in sorted(fans, key=lambda f: -f[1]):
+                if got >= need - 1:
+                    break
+                chosen.append(entity_id)
+                got += cap
+            ref_name = "outside" if ref == "outside" else "the house"
+            now_value = meas if meas is not None else model_now
+            text = (
+                f"schedule {track.plan}: {target:+.0f} Pa against {ref_name} until {track.until}, "
+                f"now {now_value:+.1f} Pa ({'measured' if meas is not None else 'estimated'})"
+            )
+            if reason:
+                text += f"; {reason}"
+            out[rid] = {
+                "target": target,
+                "ref": ref,
+                "now": round(now_value, 1),
+                "measured": meas is not None,
+                "fans": chosen,
+                "need": round(need),
+                "reason": text,
+            }
+        return out
+
+    def pressure_wants(self, entity_id: str) -> str | None:
+        """Why a room's pressure target runs this fan, or None."""
+        for target in (self.pressure_plan or {}).values():
+            if entity_id in target["fans"]:
+                return target["reason"]
+        return None
+
+    def balance_wants(self, entity_id: str) -> str | None:
+        """Why the pressure balance runs this supply fan, or None."""
+        plan = self.air_balance
+        if plan is None or not plan.active or entity_id not in plan.fans:
+            return None
+        return f"pressure balance: {plan.reason}"
+
+    def _apply_balance(self, plan: af.BalancePlan, conf: Mapping[str, Any]) -> None:
+        """The unit's flow setpoint and preset (opt-in ``active``)."""
+        sent = self._balance_sent
+        if (unit := conf.get("unit_entity")) and plan.unit_setpoint is not None:
+            st = self.hass.states.get(unit)
+            try:
+                current = float(st.state) if st is not None else None
+            except ValueError:
+                current = None
+            target = round(plan.unit_setpoint)
+            if current is not None and abs(current - target) >= 5 and sent.get(unit) != target:
+                sent[unit] = target
+                self.spawn(
+                    self._controller_call(
+                        unit.split(".", 1)[0],
+                        "set_value",
+                        unit,
+                        {"value": target},
+                        area="air_balance",
+                        reason=plan.reason,
+                        old=current,
+                    ),
+                    "climate_mesh air balance",
+                )
+            elif current is not None and abs(current - target) < 5:
+                sent.pop(unit, None)
+        entity = conf.get("preset_entity")
+        if not entity or (st := self.hass.states.get(entity)) is None:
+            return
+        domain = entity.split(".", 1)[0]
+        current = st.state if domain == "select" else st.attributes.get("preset_mode")
+        if plan.active:
+            target = conf.get("preset")
+            sent.setdefault("restore", current if current != target else None)
+        else:
+            target = sent.pop("restore", None)
+        if not target or current == target:
+            return
+        service, data = (
+            ("select_option", {"option": target})
+            if domain == "select"
+            else ("set_preset_mode", {"preset_mode": target})
+        )
+        self.spawn(
+            self._controller_call(
+                domain, service, entity, data, area="air_balance", reason=plan.reason, old=current
+            ),
+            "climate_mesh air balance",
+        )
 
     def _vent_unit_pass(self, now: datetime) -> None:
         """A ventilation unit's heater electricity, divided by airflow."""
@@ -3361,9 +3814,12 @@ class ClimateMeshHub:
     @callback
     def _track_conditions(self) -> None:
         """Re-evaluate at once when a plan's condition entity changes."""
-        ids = tuple(
-            sorted({c["entity"] for p in self.schedules.plans if (c := p.get("condition"))})
-        )
+        ids_set = {c["entity"] for p in self.schedules.plans if (c := p.get("condition"))}
+        # Devices the air balance only measures (a cooker hood): at once too.
+        for entity_id, dev in self.airflow.config["devices"].items():
+            if dev.get("room"):
+                ids_set.add(dev.get("on_entity") or entity_id)
+        ids = tuple(sorted(ids_set))
         if ids == self._condition_ids:
             return
         if self._condition_unsub is not None:
@@ -3667,6 +4123,7 @@ class ClimateMeshHub:
         self._pipe_pass(now)
         self._network_pass()
         self._heat_load_pass()
+        self._air_pass(now)
         self._sun_pass(now)
         self._measurement_pass(now)
         self._learning_pass(now)
@@ -5249,6 +5706,26 @@ class RoomController:
                 plan[key] = ({"current_position": pos}, cmd.reason)
 
     def _plan_fans(self, plan: dict[str, tuple[Desired, str]], now: datetime, window: bool) -> bool:
+        """Plan the room's fans; the pressure balance and target come on top."""
+        drying = self._plan_room_fans(plan, now, window)
+        if window:
+            return drying
+        for key, control in self.controls.items():
+            if key.startswith(("supply:", "fan:")):
+                why = self.hub.pressure_wants(control.entity_id) or (
+                    self.hub.balance_wants(control.entity_id) if key.startswith("supply:") else None
+                )
+            else:
+                continue
+            if why and plan.get(key, ({}, ""))[0].get("state") != "on":
+                desired = dict(plan.get(key, ({}, ""))[0])
+                desired["state"] = "on"
+                plan[key] = (desired, why)
+        return drying
+
+    def _plan_room_fans(
+        self, plan: dict[str, tuple[Desired, str]], now: datetime, window: bool
+    ) -> bool:
         """Plan the room's fans; True when they run to dry the room."""
         hass, snap, targets = self.hub.hass, self.snapshot, self.targets
         exhaust = [k for k in self.controls if k.startswith("fan:")]

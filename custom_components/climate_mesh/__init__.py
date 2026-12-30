@@ -79,6 +79,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateMeshConfigEntry) 
     entry.runtime_data = hub
     await hub.presets.async_load()
     await hub.schedules.async_load()
+    await hub.airflow.async_load()
     await hub.heat_load.async_load()
     await hub.measurement.async_load()
     await hub.learning.async_load()

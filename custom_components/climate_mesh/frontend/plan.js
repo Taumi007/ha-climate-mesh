@@ -12,6 +12,7 @@ const OPPOSITE = { N: "S", S: "N", E: "W", W: "E" };
 const INNER_WALL = 0.12; // m, drawn depth of a door in an inner wall
 export const TEMP_SPAN = 3; // K from the design temperature to the full colour
 export const LOSS_SPAN = 80; // W/m² for the full colour
+export const PA_SPAN = 10; // Pa for the full colour (pressure mode)
 
 export const SIDE_KEYS = ["N", "E", "S", "W"];
 // Mould levels of a surface (core/mould.py) and their colours.
@@ -50,6 +51,12 @@ export function planRooms(data, nameOf, draft = null) {
       elements: (r.elements ?? []).map((e) => ({ ...e, kind: kinds.get(e.construction), ...(glass.has(e.construction) ? { glass: true } : {}) })),
       temp: data.temperatures?.[id] ?? null,
       mould: data.mould?.[id] ?? null,
+      // Pressure in Pa (core/airflow.py): measured if a sensor has it.
+      pressure: (() => {
+        const a = data.air?.rooms?.[id];
+        if (!a) return null;
+        return { pa: a.measured ?? a.pressure, measured: a.measured !== null && a.measured !== undefined, target: data.air.targets?.[id]?.target ?? null };
+      })(),
       design: r.design_temp ?? data.design_inside?.[id] ?? null,
       // Losses at the actual temperatures; at design without an outdoor reading.
       result: res?.now ?? res?.design ?? null,
@@ -69,7 +76,11 @@ export function sideOf(el, elements) {
 }
 
 // Fill of a room: deviation from its design temperature, or loss per m².
-export function fillFor(mode, { temp, design, loss, area, mould }) {
+export function fillFor(mode, { temp, design, loss, area, mould, pressure }) {
+  if (mode === "pressure") {
+    if (!pressure || pressure.pa === null || pressure.pa === undefined) return "var(--hm-mid)";
+    return mix(pressure.pa < 0 ? "var(--hm-cold)" : "var(--hm-hot)", pressure.pa / PA_SPAN);
+  }
   if (mode === "mould") return mould ? mix(MOULD_COLORS[mould.level], 0.35) : "var(--hm-mid)";
   if (mode === "temp" && temp !== null && temp !== undefined && design) {
     const dev = (temp - design) / TEMP_SPAN;
@@ -79,6 +90,14 @@ export function fillFor(mode, { temp, design, loss, area, mould }) {
     return mix("var(--hm-hot)", Math.max(0, loss / area) / LOSS_SPAN);
   }
   return "var(--hm-mid)";
+}
+
+// "−4.2 Pa" (measured) or "≈ −4.2 Pa" (model), with the target if any.
+function paLabel(p) {
+  if (!p || p.pa === null || p.pa === undefined) return "";
+  const v = `${p.pa > 0 ? "+" : p.pa < 0 ? "−" : ""}${Math.abs(p.pa).toFixed(1).replace(".", ",")} Pa`;
+  const tg = p.target !== null && p.target !== undefined ? ` → ${p.target > 0 ? "+" : "−"}${String(Math.abs(p.target)).replace(".", ",")}` : "";
+  return `${p.measured ? "" : "≈ "}${v}${tg}`;
 }
 
 // The edge of a (possibly L-shaped) room at ``pos`` along ``side``: the
@@ -361,7 +380,7 @@ export function drawFloor(opts) {
   for (const r of on) {
     const losses = new Map((r.result?.elements ?? []).map((e) => [e.id, e.loss]));
     const dim = focusRoom && r.id !== focus;
-    const fill = dim ? "var(--hm-mid)" : fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area, mould: r.mould });
+    const fill = dim ? "var(--hm-mid)" : fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area, mould: r.mould, pressure: r.pressure });
     const cls = `pl-room ${r.id === highlight ? "on" : ""} ${dim ? "dim" : ""}`;
     const g = svg("g", { class: cls, tabindex: onRoom ? 0 : undefined, role: onRoom ? "button" : undefined });
     const title = svg("title");
@@ -387,6 +406,7 @@ export function drawFloor(opts) {
     labels.push(text(cx, cy - 0.06, size, r.name, { class: "pl-t b" }));
     const value = mode === "loss" ? (lossM2 !== null ? `${Math.round(lossM2)} W/m²` : "")
       : mode === "mould" ? (r.mould ? `${r.mould.worst.humidity} %` : "")
+      : mode === "pressure" ? paLabel(r.pressure)
       : r.temp !== null && r.temp !== undefined ? fmtT(r.temp) : "";
     if (value) labels.push(text(cx, cy + 0.2, Math.min(20, size), value, { class: "pl-t" }));
     if (flow && r.result) {

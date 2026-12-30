@@ -28,11 +28,15 @@ from typing import Any
 
 from .week import format_minute, parse_minute
 
-TRACKS: tuple[str, ...] = ("ventilation", "humidity", "purifier")
+TRACKS: tuple[str, ...] = ("ventilation", "humidity", "purifier", "pressure")
 DIRECTIONS: tuple[str, ...] = ("exhaust", "supply", "both")
 AIR_DIRECTIONS: tuple[str, ...] = ("forward", "reverse")
 PURIFIER_MODES: tuple[str, ...] = ("auto", "level", "night")
 MIN_TARGET, MAX_TARGET = 30, 70
+# Pressure targets (Pa, negative: below the reference). Beyond ±30 Pa doors
+# get hard to open and a stove would draw smoke into the house.
+MAX_PRESSURE = 30.0
+PRESSURE_REFS: tuple[str, ...] = ("house", "outside")
 MAX_BLOCKS = 48
 DAY = 1440
 
@@ -97,6 +101,14 @@ def clean_block(track: str, raw: Mapping[str, Any]) -> dict[str, Any]:
             out["preset"] = str(raw["preset"])
         if raw.get("oscillate") is not None:
             out["oscillate"] = bool(raw["oscillate"])
+    elif track == "pressure":
+        target = round(float(raw.get("target", -5)), 1)
+        if not -MAX_PRESSURE <= target <= MAX_PRESSURE or target == 0:
+            raise ValueError(f"pressure target {target} Pa outside ±{MAX_PRESSURE:.0f} Pa")
+        ref = str(raw.get("ref") or "house")
+        if ref not in PRESSURE_REFS:
+            raise ValueError(f"unknown reference {ref}")
+        out["target"], out["ref"] = target, ref
     else:
         raise ValueError(f"unknown track {track}")
     return out

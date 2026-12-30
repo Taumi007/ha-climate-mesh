@@ -16,6 +16,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 
+from .airflow_store import AirflowError
 from .const import (
     CONF_AREA,
     CONF_CONTACT,
@@ -44,6 +45,9 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_schedule_save,
         ws_schedule_remove,
         ws_log,
+        ws_airflow_get,
+        ws_airflow_save,
+        ws_airflow_reset,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -297,3 +301,61 @@ def ws_log(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg:
         limit=msg["limit"],
     )
     connection.send_result(msg["id"], {"entries": entries, "facets": log.facets()})
+
+
+def _airflow_result(hub: Any) -> dict[str, Any]:
+    store = hub.airflow
+    return {
+        "config": store.config,
+        "live": hub.snapshot.air,
+        # Fans of the rooms: they need no room or direction of their own.
+        "fans": [
+            {k: d[k] for k in ("entity_id", "room", "direction", "controlled")}
+            for d in hub.air_devices()
+        ],
+        "offsets": store.zeroing.offsets,
+        "learned_k": store.learned_k,
+    }
+
+
+@websocket_api.websocket_command({vol.Required("type"): "climate_mesh/airflow/get"})
+@callback
+def ws_airflow_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Air volume flows, pressure sensors and the pressure balance."""
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    connection.send_result(msg["id"], _airflow_result(entry.runtime_data))
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "climate_mesh/airflow/save", vol.Required("config"): dict}
+)
+@websocket_api.require_admin
+@callback
+def ws_airflow_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    hub = entry.runtime_data
+    try:
+        hub.airflow.save(msg["config"], set(hub.rooms))
+    except AirflowError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], _airflow_result(hub))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "climate_mesh/airflow/reset"})
+@websocket_api.require_admin
+@callback
+def ws_airflow_reset(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Forget the barometer offsets and the learned leakage."""
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    entry.runtime_data.airflow.reset_learning()
+    connection.send_result(msg["id"], _airflow_result(entry.runtime_data))

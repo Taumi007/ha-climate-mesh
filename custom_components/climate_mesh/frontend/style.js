@@ -648,6 +648,13 @@ input.num { width: 72px; flex: none; }
 .prow .grow, input.grow { flex: 1; min-width: 0; }
 input.time { width: 124px; flex: none; }
 .point { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--cm-div); }
+.af-ed { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px 10px; padding: 0 0 8px 12px; border-left: 3px solid var(--cm-div); }
+.af-ed > .chips, .af-ed > .chip { align-self: flex-start; }
+.st-cb .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.af-calc { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; margin: 4px 0; border-radius: 12px; background: var(--cm-raised); }
+.af-calc .st-field:last-of-type { border-bottom: none; }
+.af-ed .st-field, .af-calc .st-field { grid-template-columns: 160px minmax(0, 1fr); }
+.af-ed .st-field .ctl > .prow, .af-calc .st-field .ctl > .prow { flex-wrap: wrap; }
 .days { display: flex; gap: 3px; }
 .daychip { flex: 1; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-card); color: var(--cm-sub); font: inherit; font-size: 13px; font-weight: 500; }
 .daychip.on { background: var(--cm-sel); color: var(--cm-accent); border-color: var(--cm-accent); }
@@ -760,6 +767,9 @@ header { position: relative; }
 .st-field .ctl { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .st-field .help { grid-column: 2; font-size: 12px; color: var(--cm-sub); line-height: 1.4; }
 .st-field select.text, .st-field input.text { width: 100%; }
+.st-field input.text.num { width: 96px; flex: none; }
+.af-ed .st-field .ctl > .chip, .af-calc .st-field .ctl > .chip, .af-ed .multi > .chip, .af-calc .multi > .chip { align-self: flex-start; }
+.af-calc .multi .prow, .af-ed .multi .prow { flex-wrap: nowrap; }
 .st-field input.time { width: 130px; }
 .st-field textarea.text { width: 100%; min-height: 72px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--cm-div); background: var(--cm-raised); color: var(--cm-text); font: 13px/1.4 monospace; }
 .num { display: flex; align-items: center; gap: 8px; }
@@ -809,6 +819,8 @@ button.picker.empty { gap: 8px; padding: 0 12px; color: var(--cm-sub); text-alig
   .st-cat .chev { display: inline-flex; }
   .st-detail { padding: 8px 12px calc(48px + env(safe-area-inset-bottom)); }
   .st-field { grid-template-columns: minmax(0, 1fr); }
+  .af-ed .st-field, .af-calc .st-field { grid-template-columns: minmax(0, 1fr); }
+  .af-ed { margin-left: 0; padding-left: 8px; }
   .st-field .help { grid-column: 1; }
   .picker .eid { display: none; }
   .st-note.save { top: -8px; }

@@ -111,7 +111,7 @@ export function drawSection(o) {
     for (const c of cutRooms) {
       const r = c.r;
       const hgt = r.height || l.room;
-      const fill = fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area });
+      const fill = fillFor(mode, { temp: r.temp, design: r.design, loss: r.result?.total, area: r.area, pressure: r.pressure });
       const g = svg("g", { class: `pl-room ${r.id === o.highlight ? "on" : ""}`, tabindex: o.onRoom ? 0 : undefined, role: o.onRoom ? "button" : undefined });
       const title = svg("title");
       title.textContent = [r.name, r.temp !== null && r.temp !== undefined ? fmtT(r.temp) : null, r.result ? fmtW(r.result.total) : null].filter(Boolean).join(" · ");

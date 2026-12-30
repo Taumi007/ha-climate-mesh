@@ -143,6 +143,8 @@ def payload(hub: Any) -> dict[str, Any]:
         "outdoor": hub.snapshot.outdoor_temperature,
         # Sankey of the heat over the last hour (core/heat_flow.py).
         "flow": hub.snapshot.heat_flow,
+        # Air flows and room pressures (core/airflow.py).
+        "air": hub.snapshot.air,
         "measurements": _measurements(hub),
         "learning": {rid: r.snapshot.learned for rid, r in hub.rooms.items()},
         "cop": {

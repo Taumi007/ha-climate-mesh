@@ -1311,6 +1311,9 @@
       },
       "return_limit": {
         "name": "Return limit active (day)"
+      },
+      "air_balance": {
+        "name": "Air balance"
       }
     },
     "select": {
