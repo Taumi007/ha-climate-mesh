@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_mock_service
+
+from custom_components.climate_mesh.airflow_store import AirflowError
 
 from .test_active_control import NOON, _devices
 from .test_integration import _set_house, _setup
@@ -96,3 +100,78 @@ async def test_weekly_pressure_target_runs_the_exhaust(
     attrs = hass.states.get("select.schlafzimmer_control").attributes
     assert attrs["fan:fan.bath"]["plan"]["state"] == "on"
     assert "-2 Pa against outside" in attrs["fan:fan.bath"]["reason"]
+
+
+async def _save(hass: HomeAssistant, hub, **balance) -> None:
+    conf = {**hub.airflow.config, "balance": {"enabled": True, "fans": ["fan.fresh"], **balance}}
+    hub.airflow.save(conf, set(hub.rooms))
+    await hass.async_block_till_done()
+
+
+async def test_balance_needs_opt_in_to_set_the_unit(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Shadow rooms never switch fans; the unit's setpoint only with "active"."""
+    hub, _room = await _house(hass, freezer)
+    hass.states.async_set("input_number.unit_flow", "150")
+    set_value = async_mock_service(hass, "input_number", "set_value")
+    calls = []
+    hass.bus.async_listen("call_service", lambda event: calls.append(event))
+    await _save(hass, hub, unit_entity="input_number.unit_flow", unit_base=150, unit_max=400)
+    hass.states.async_set("switch.hood", "on")
+    await hass.async_block_till_done()
+    assert hub.snapshot.air["balance"]["unit_setpoint"] > 150
+    assert calls == []  # computed only
+
+    await _save(
+        hass, hub, active=True, unit_entity="input_number.unit_flow", unit_base=150, unit_max=400
+    )
+    await hass.async_block_till_done()
+    assert [c.data["value"] for c in set_value] == [400]
+    # The supply fan of the shadow room is never switched.
+    assert not [c for c in calls if c.data.get("domain") == "fan"]
+
+
+async def test_airflow_store_refuses_bad_config(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    hub, room_id = await _house(hass, freezer)
+    rooms = set(hub.rooms)
+    bad = [
+        {"devices": {"switch.hood": {"source": "fixed", "flow": 300, "room": "nowhere"}}},
+        {"diffs": [{"sensor": "sensor.dp", "room": room_id, "other": room_id}]},
+        {"balance": {"enabled": True, "unit_entity": "input_number.unit_flow"}},
+        {"balance": {"enabled": True, "preset_entity": "climate.unit"}},
+        {"devices": {"switch.hood": {"source": "fixed", "flow": 99999}}},
+    ]
+    for raw in bad:
+        with pytest.raises(AirflowError):
+            hub.airflow.save(raw, rooms)
+
+
+async def test_airflow_websocket(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, hass_ws_client
+) -> None:
+    client = await hass_ws_client(hass)  # before the clock moves (token)
+    hub, room_id = await _house(hass, freezer)
+    await client.send_json_auto_id({"type": "climate_mesh/airflow/get"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert {f["entity_id"] for f in msg["result"]["fans"]} >= {"fan.bath", "fan.fresh"}
+    assert msg["result"]["live"]["net"] == 0
+
+    config = {**msg["result"]["config"], "house": {"n50": 1.5}}
+    await client.send_json_auto_id({"type": "climate_mesh/airflow/save", "config": config})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert hub.airflow.config["house"]["n50"] == 1.5
+
+    bad = {**config, "diffs": [{"sensor": "sensor.dp", "room": room_id, "other": room_id}]}
+    await client.send_json_auto_id({"type": "climate_mesh/airflow/save", "config": bad})
+    msg = await client.receive_json()
+    assert not msg["success"] and msg["error"]["code"] == "invalid"
+
+    hub.airflow.zeroing.offsets["sensor.baro"] = 1.0
+    await client.send_json_auto_id({"type": "climate_mesh/airflow/reset"})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["offsets"] == {}

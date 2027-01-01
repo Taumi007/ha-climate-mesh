@@ -15,7 +15,10 @@
   heating-controller automatics (curve step, comfort shift, summer preset,
   sun-ahead setback, flow after the split's help, base setpoints) call the
   controller only when their opt-in options are on (default off); so does
-  the buffer tank's PV-surplus setpoint (`buffer.pv_charge_auto`). Device
+  the buffer tank's PV-surplus setpoint (`buffer.pv_charge_auto`) and the
+  pressure balance's ventilation-unit setpoint and preset (`balance.active`
+  in the airflow store, `airflow_store.py`); fans it starts, and those of a
+  room's pressure target, switch only in rooms in active mode. Device
   plans are pure functions in `core/actuation.py`; `control.py` executes them
   only for rooms in active mode.
 - Code, comments and commit messages in English; UI strings in `strings.json`,

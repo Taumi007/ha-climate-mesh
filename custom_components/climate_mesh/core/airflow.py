@@ -365,6 +365,18 @@ class BalancePlan:
     reason: str
 
 
+PRESSURE_DEAD_BAND = 0.5  # Pa a target must be passed before its fans stop
+
+
+def pressure_goal(target: float, holding: bool) -> float:
+    """The pressure a room must reach: past the target by a dead band while
+    its fans already run for it, so noisy readings do not toggle them."""
+    if not holding:
+        return target
+    band = max(PRESSURE_DEAD_BAND, 0.1 * abs(target))
+    return target - band if target < 0 else target + band
+
+
 def plan_balance(
     *,
     net: float | None,
@@ -379,7 +391,7 @@ def plan_balance(
     """Supply to add when exhaust outweighs supply (``net`` without the helpers)."""
     if net is None:
         return BalancePlan(False, 0.0, (), unit_base, None, "air balance unknown")
-    deficit = max(-net, 0.0)
+    deficit = max(0.0, -net)  # never -0
     # Hysteresis: start above the threshold, stop below half of it.
     active = deficit > threshold or (was_active and deficit > threshold / 2)
     if not active:

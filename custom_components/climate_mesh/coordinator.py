@@ -2328,6 +2328,7 @@ class ClimateMeshHub:
     ) -> dict[str, dict[str, Any]]:
         """Fans a room's weekly pressure target needs (a "pressure" block)."""
         cfg = self.airflow.config["devices"]
+        previous = self.pressure_plan or {}
         out: dict[str, dict[str, Any]] = {}
         for rid, room in self.rooms.items():
             track = room.air_track("pressure", now)
@@ -2381,11 +2382,18 @@ class ClimateMeshHub:
             error = (meas - model_now) if meas is not None else 0.0
             capacity = sum(c for _, c in fans)
 
+            # Hysteresis: fans that already run for this target stay on until
+            # the room is past the target by a dead band, so noisy readings
+            # near the target do not toggle them.
+            prev = previous.get(rid)
+            holding = bool(prev and prev["fans"] and prev["target"] == target)
+            goal = af.pressure_goal(target, holding)
+
             def short(
-                extra: float, error: float = error, target: float = target
+                extra: float, error: float = error, goal: float = goal
             ) -> bool:  # target not reached yet
                 value = dp(extra) + error
-                return value > target if target < 0 else value < target
+                return value > goal if goal < 0 else value < goal
 
             if not fans:
                 need, reason = 0.0, "no fan with a flow for this direction"

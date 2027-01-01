@@ -7,32 +7,32 @@ P = pres.Person
 
 def test_someone_home_is_not_away():
     st = pres.new_state()
-    out = pres.step(st, 0, [P("Michael", True), P("Rosi", False)])
-    assert not out.away and out.home == ("Michael",)
+    out = pres.step(st, 0, [P("Alex", True), P("Sam", False)])
+    assert not out.away and out.home == ("Alex",)
 
 
 def test_away_after_the_delay():
     st = pres.new_state()
-    gone = [P("Michael", False, 20.0), P("Rosi", False, 25.0)]
+    gone = [P("Alex", False, 20.0), P("Sam", False, 25.0)]
     assert not pres.step(st, 0, gone, leave_after=15).away
     assert not pres.step(st, 10 * 60, gone, leave_after=15).away
     out = pres.step(st, 16 * 60, gone, leave_after=15)
     assert out.away and "everyone away" in out.reason
     # Back home: not away at once.
-    assert not pres.step(st, 20 * 60, [P("Michael", True), P("Rosi", False)]).away
+    assert not pres.step(st, 20 * 60, [P("Alex", True), P("Sam", False)]).away
 
 
 def test_return_starts_on_the_way_home():
     st = pres.new_state()
-    pres.step(st, 0, [P("Rosi", False, 30.0)])
-    assert pres.step(st, 3600, [P("Rosi", False, 12.0)]).away
+    pres.step(st, 0, [P("Sam", False, 30.0)])
+    assert pres.step(st, 3600, [P("Sam", False, 12.0)]).away
     # Within 10 km and closer than before: on the way back.
-    out = pres.step(st, 3700, [P("Rosi", False, 8.0)])
-    assert not out.away and out.returning == "Rosi"
+    out = pres.step(st, 3700, [P("Sam", False, 8.0)])
+    assert not out.away and out.returning == "Sam"
     # Stays a return while driving, also without a new position.
-    assert not pres.step(st, 3800, [P("Rosi", False, 8.0)]).away
+    assert not pres.step(st, 3800, [P("Sam", False, 8.0)]).away
     # Turned around and stayed out: away again after the hold.
-    assert pres.step(st, 3700 + 2 * 3600, [P("Rosi", False, 9.0)]).away
+    assert pres.step(st, 3700 + 2 * 3600, [P("Sam", False, 9.0)]).away
 
 
 def test_staying_near_home_is_no_return():
@@ -44,7 +44,7 @@ def test_staying_near_home_is_no_return():
 
 def test_unknown_is_not_away():
     st = pres.new_state()
-    assert not pres.step(st, 0, [P("Michael", None)]).away
+    assert not pres.step(st, 0, [P("Alex", None)]).away
     assert not pres.step(st, 9999, []).away
 
 

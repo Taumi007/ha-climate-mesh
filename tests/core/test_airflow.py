@@ -85,3 +85,12 @@ def test_balance_switches_supply_fans_then_the_unit() -> None:
     # Hysteresis
     assert af.plan_balance(net=-40, helpers=[], threshold=50, was_active=True).active
     assert not af.plan_balance(net=-20, helpers=[], threshold=50, was_active=True).active
+
+
+def test_no_negative_zero_and_pressure_dead_band():
+    plan = af.plan_balance(net=0.0, helpers=[], threshold=50, was_active=False)
+    assert "-0" not in plan.reason
+    assert af.pressure_goal(-10, holding=False) == -10
+    assert af.pressure_goal(-10, holding=True) == -11  # 10 % of the target
+    assert af.pressure_goal(-2, holding=True) == -2.5  # at least 0.5 Pa
+    assert af.pressure_goal(3, holding=True) == 3.5

@@ -582,7 +582,7 @@ Autotune, Fußboden-/Deckenheizung, zentrale Wärmepumpe, Puffer, Solarthermie,
 Luftreiniger nach Feinstaub außen). Seit 0.8.0-beta.11 auch Rücklaufkennzahl
 der Fernwärme (`core/return_index.py`, Sensor `return_index`, Tagesmittel
 leistungsgewichtet) und Vorhänge (`shading.curtain`/`curtain_drawn`,
-`core/solar.curtain_factor`). Offen: Differenzdruck (braucht einen Sensor).
+`core/solar.curtain_factor`). Differenzdruck: seit 0.8.0-beta.30, siehe unten.
 
 Seit 0.8.0-beta.12: Empfehlungen (`core/advice.py`, `_advice_pass` im Hub,
 Sensor `advice`, Panel `frontend/advice.js`). Dringende Punkte (Urgency 3)
@@ -605,3 +605,27 @@ L/h × 8900 W, in `heat_supply`, Bilanz (`fuel`) und Lernen.
 Vom Nutzer vorgemerkte Ideen (Personen als Wärmequelle, Vorlauf- und
 Heizkörperbewertung, Fußboden-/Deckenheizung, zentrale Wärmepumpe,
 Pufferspeicher, Solarthermie): `docs/DESIGN.md` → *Ideen für später*.
+
+## Luft und Druck (0.8.0-beta.30)
+
+- `core/airflow.py` (rein): Volumenstrom je Gerät (`fixed`, `sensor`,
+  `power`- oder `level`-Kurve), Anemometer-Rechnung, Leckage-Netz je Raum
+  (Hülle aus n50 mit n = 0,65, Türen/Treppen/Fenster als Öffnungen mit
+  n = 0,5), Newton-Löser `solve`, Barometer-Nullung in Ruhe (`zero`),
+  gelernte Undichtheit, `plan_balance` (Hysterese: Start über der Schwelle,
+  Stopp unter der halben) und `pressure_goal` (Totband 0,5 Pa bzw. 10 %).
+- `airflow_store.py`: eigener Store je Eintrag (Geräte, Barometer je Raum,
+  Differenzdrucksensoren, Haus n50 / Außenbarometer, Druckausgleich) plus
+  Lernstand. Websocket `climate_mesh/airflow/get|save|reset` in
+  `websocket.py`; `heat_load/get` liefert `air` für den Raumplan.
+- Hub: `_air_pass` nach `_heat_load_pass`, `snapshot.air`, Sensor
+  `air_balance`. `_pressure_targets` regelt den Wochenplan-Bereich
+  `pressure` (Ziel in Pa gegen Haus oder außen, ±30 Pa) über Abluft bzw.
+  Zuluft des Raums. Der Raum-Wrapper `_plan_fans` erzwingt `fan:`/`supply:`
+  aus `pressure_wants` und `balance_wants`, nie bei offenem Fenster; nur
+  aktive Räume schalten. `_apply_balance` setzt Soll-Volumenstrom und
+  Programm des Lüftungsgeräts nur mit `balance.active`.
+- Panel: Einstellungen → „Luft & Druck“ (`frontend/airflow.js`), Zeitplan
+  „Druck“ (`schedules.js`), Raumplan-Farbe „Druck“ (`plan.js`, `floorplan.js`).
+- Offen: Pfeile der Luftströme im Raumplan; Barometer/Differenzdruck im
+  echten Haus noch nicht erprobt.
