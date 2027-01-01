@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0-beta.31
+
+- **Druckziel ohne Flattern:** Lüfter, die für ein Ziel-Druckunterschied laufen, bleiben an, bis der Raum das Ziel um mindestens 0,5 Pa bzw. 10 % überschritten hat.
+- Der Druckausgleich zeigt nicht mehr „-0 m³/h“.
+- Mehr Tests für Luft & Druck (Einstellungen, Websocket, Schattenmodus); Doku ergänzt.
+
 ## 0.8.0-beta.30
 
 - **Volumenströme:** Neue Einstellungsseite „Luft & Druck“. Jeder Lüfter bekommt einen Volumenstrom:
